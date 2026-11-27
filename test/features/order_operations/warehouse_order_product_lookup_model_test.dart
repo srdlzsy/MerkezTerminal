@@ -48,4 +48,35 @@ void main() {
     expect(item.isUsableInOperation, isTrue);
     expect(item.operationDecision, isEmpty);
   });
+
+  test('warehouse order detail reads barcode and green grocer estimate', () {
+    final item = WarehouseOrderDetailItem.fromJson(<String, dynamic>{
+      'lineNo': 1,
+      'stockCode': '015792',
+      'stockName': 'MNV DOMATES KG',
+      'barcode': '2900729',
+      'modelCode': '10',
+      'quantity': 24,
+      'remainingQuantity': 24,
+      'greenGrocerCase': <String, dynamic>{
+        'inputQuantity': 2,
+        'inputMode': 'Case',
+        'conversionMode': 'LabelAverageKgPerCase',
+        'estimatedQuantity': 24,
+        'microUnit': 'KG',
+        'averageKgPerCase': 12,
+        'averageSource': 'LabelHistory',
+        'confidence': 'High',
+        'allowOrderLinking': true,
+        'isCaseCountEstimated': true,
+      },
+    });
+
+    expect(item.barcode, '2900729');
+    expect(item.modelCode, '10');
+    expect(item.greenGrocerCase, isNotNull);
+    expect(item.greenGrocerCase!.isCaseCountEstimated, isTrue);
+    expect(item.greenGrocerCase!.overDeliveryTolerancePercent, 20);
+    expect(item.greenGrocerCase!.severeOverDeliveryMultiplier, 1.5);
+  });
 }

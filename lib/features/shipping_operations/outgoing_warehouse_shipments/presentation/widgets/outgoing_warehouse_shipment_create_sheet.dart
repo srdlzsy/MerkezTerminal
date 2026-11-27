@@ -90,6 +90,8 @@ class _OutgoingWarehouseShipmentCreateSheetState
   late final CreateDraftSession _draftSession;
   String? _lastAddedProductKey;
   GreenGrocerProductCaseCapabilities? _greenGrocerCapabilities;
+  late final Future<void> _greenGrocerCapabilitiesLoad;
+  bool _isGreenGrocerCapabilitiesLoading = false;
   bool _isSetupExpanded = false;
   final TerminalLineAccordionController _accordionController =
       TerminalLineAccordionController();
@@ -178,17 +180,24 @@ class _OutgoingWarehouseShipmentCreateSheetState
       _documentNoController,
       _descriptionController,
     ]);
-    unawaited(_loadGreenGrocerCapabilities());
+    _isGreenGrocerCapabilitiesLoading =
+        widget.greenGrocerProductCasesRepository != null;
+    _greenGrocerCapabilitiesLoad = _loadGreenGrocerCapabilities();
     if (widget.autoOpenOrderPicker &&
         _mode == _ShipmentCreateMode.orderLinked &&
         _selectedOrder == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted &&
-            _mode == _ShipmentCreateMode.orderLinked &&
-            _selectedOrder == null) {
-          unawaited(_pickWarehouseOrder());
-        }
+        unawaited(_openInitialOrderPicker());
       });
+    }
+  }
+
+  Future<void> _openInitialOrderPicker() async {
+    await _greenGrocerCapabilitiesLoad;
+    if (mounted &&
+        _mode == _ShipmentCreateMode.orderLinked &&
+        _selectedOrder == null) {
+      await _pickWarehouseOrder();
     }
   }
 
@@ -199,15 +208,19 @@ class _OutgoingWarehouseShipmentCreateSheetState
     }
 
     try {
-      final capabilities = await repository.getCapabilities(
-        accessToken: widget.accessToken,
-      );
+      final capabilities = await repository
+          .getCapabilities(accessToken: widget.accessToken)
+          .timeout(AppConfig.barcodeLookupTimeout);
       if (mounted) {
         setState(() => _greenGrocerCapabilities = capabilities);
       }
     } on Object {
       // Older API releases may not expose capabilities yet. The API still
       // validates shipment safety; keep the legacy terminal fallback here.
+    } finally {
+      if (mounted) {
+        setState(() => _isGreenGrocerCapabilitiesLoading = false);
+      }
     }
   }
 
@@ -314,6 +327,11 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   Future<void> _pickWarehouseOrder() async {
+    await _greenGrocerCapabilitiesLoad;
+    if (!mounted) {
+      return;
+    }
+
     final targetWarehouseNo = _parseInt(_targetWarehouseNoController.text);
     final initialTargetWarehouseNo =
         targetWarehouseNo != null && targetWarehouseNo > 0
@@ -1224,15 +1242,41 @@ class _OutgoingWarehouseShipmentCreateSheetState
       return true;
     }
 
-    final overPercent = ((actual - expected) / expected * 100).round();
+    final overPercent = ((total - expected) / expected * 100).round();
+    final previousCaseCount = snapshot.actualShippedCaseCount ?? 0;
+    final currentCaseCount =
+        _estimateCurrentGreenGrocerCaseCount(targetLine, actual) ?? 0;
+    final totalCaseCount = previousCaseCount + currentCaseCount;
+    final caseCountExceeded =
+        snapshot.inputQuantity > 0 && totalCaseCount > snapshot.inputQuantity;
     unawaited(TerminalFeedback.warning());
-    _showFeedback(
-      'TOLERANS ASILDI: ${product.stockName} — Beklenen '
-      '${AppFormatters.quantity(expected)} ${snapshot.microUnit}, '
-      'Fiili ${AppFormatters.quantity(actual)} ${snapshot.microUnit} '
-      '(+%$overPercent).',
-      tone: TerminalFeedbackTone.warning,
-    );
+    if (total > expected) {
+      _showFeedback(
+        'SIPARIS MIKTARI ASILDI: ${product.stockName} — Siparis '
+        '${AppFormatters.quantity(expected)} ${snapshot.microUnit}, '
+        'onceki ${AppFormatters.quantity(previous)}, '
+        'bu sevk ${AppFormatters.quantity(actual)}, '
+        'toplam ${AppFormatters.quantity(total)} ${snapshot.microUnit} '
+        '(+%$overPercent). Kayit engellenmedi.',
+        tone: TerminalFeedbackTone.warning,
+      );
+    } else if (caseCountExceeded) {
+      _showFeedback(
+        'TAHMINI KASA SAYISI ASILDI: ${product.stockName} — Siparis '
+        '${AppFormatters.quantity(snapshot.inputQuantity)} kasa, '
+        'onceki ${AppFormatters.quantity(previousCaseCount)}, '
+        'bu sevk yaklasik ${AppFormatters.quantity(currentCaseCount)}, '
+        'toplam ${AppFormatters.quantity(totalCaseCount)} kasa. '
+        'Kayit engellenmedi.',
+        tone: TerminalFeedbackTone.warning,
+      );
+    } else {
+      _showFeedback(
+        'KONTROL UYARISI: ${product.stockName} icin tahmini kasa bilgisi '
+        'kontrol gerektiriyor. Kayit engellenmedi.',
+        tone: TerminalFeedbackTone.warning,
+      );
+    }
     return true;
   }
 
@@ -2355,9 +2399,20 @@ class _OutgoingWarehouseShipmentCreateSheetState
             SizedBox(
               width: double.infinity,
               child: OutlinedButton.icon(
-                onPressed: _pickWarehouseOrder,
-                icon: const Icon(Icons.fact_check_outlined, size: 19),
-                label: const Text('Depo Siparisi Sec'),
+                onPressed: _isGreenGrocerCapabilitiesLoading
+                    ? null
+                    : _pickWarehouseOrder,
+                icon: _isGreenGrocerCapabilitiesLoading
+                    ? const SizedBox.square(
+                        dimension: 17,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.fact_check_outlined, size: 19),
+                label: Text(
+                  _isGreenGrocerCapabilitiesLoading
+                      ? 'Manav Ayarlari Aliniyor'
+                      : 'Depo Siparisi Sec',
+                ),
                 style: OutlinedButton.styleFrom(
                   minimumSize: const Size.fromHeight(42),
                   visualDensity: VisualDensity.standard,

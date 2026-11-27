@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:furpa_merkez_terminal/features/green_grocer/product_cases/data/green_grocer_product_cases_repository.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/received_warehouse_orders/data/received_warehouse_orders_repository.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/shared/data/models/warehouse_order_models.dart';
 import 'package:furpa_merkez_terminal/features/return_operations/warehouse_returns/data/models/warehouse_return_models.dart';
@@ -45,6 +47,45 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Yeni Giden Depolar Arasi Sevk'), findsOneWidget);
     expect(find.text('Hedef depo no*'), findsOneWidget);
+  });
+
+  testWidgets('waits for server capabilities before enabling order picker', (
+    tester,
+  ) async {
+    final capabilitiesRepository = _DelayedGreenGrocerProductCasesRepository();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: OutgoingWarehouseShipmentCreateSheet(
+            repository: _FakeOutgoingWarehouseShipmentsRepository(),
+            receivedWarehouseOrdersRepository:
+                _FakeReceivedWarehouseOrdersRepository(),
+            greenGrocerProductCasesRepository: capabilitiesRepository,
+            accessToken: 'token',
+            defaultWarehouseNo: '56',
+            initialOrderLinked: true,
+            mobileWarehouseCatalogRepository:
+                _emptyWarehouseCatalogRepository(),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('Manav Ayarlari Aliniyor'), findsOneWidget);
+    final loadingButton = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Manav Ayarlari Aliniyor'),
+    );
+    expect(loadingButton.onPressed, isNull);
+
+    capabilitiesRepository.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('Depo Siparisi Sec'), findsOneWidget);
+    final readyButton = tester.widget<OutlinedButton>(
+      find.widgetWithText(OutlinedButton, 'Depo Siparisi Sec'),
+    );
+    expect(readyButton.onPressed, isNotNull);
   });
 
   testWidgets('opens create lookup sheets on terminal width without overflow', (
@@ -828,6 +869,10 @@ void main() {
       expect(find.text('Bekleyen (1)'), findsOneWidget);
       expect(find.text('Okutulan (1)'), findsOneWidget);
       expect(find.text('Uyari'), findsOneWidget);
+      expect(
+        find.textContaining('toplam 30 KG (+%20). Kayit engellenmedi.'),
+        findsOneWidget,
+      );
 
       // Filtering must keep the original order line number so the operator can
       // reconcile the screen with the selected order without paper.
@@ -1315,6 +1360,38 @@ class _FakeOutgoingWarehouseShipmentsRepository
         province: 'Bursa',
       ),
     ];
+  }
+}
+
+class _DelayedGreenGrocerProductCasesRepository
+    implements GreenGrocerProductCasesRepository {
+  final Completer<GreenGrocerProductCaseCapabilities> _completer =
+      Completer<GreenGrocerProductCaseCapabilities>();
+
+  void complete() {
+    _completer.complete(
+      const GreenGrocerProductCaseCapabilities(
+        enabled: true,
+        orderLinkingEnabled: true,
+        sourceWarehouseNo: 56,
+        modelCodes: <String>['10', '11', '12', '23'],
+        defaultOverDeliveryTolerancePercent: 20,
+        severeOverDeliveryMultiplier: 1.5,
+      ),
+    );
+  }
+
+  @override
+  Future<GreenGrocerProductCaseCapabilities> getCapabilities({
+    required String accessToken,
+  }) => _completer.future;
+
+  @override
+  Future<GreenGrocerProductCaseResolutionResult> resolvePreview({
+    required String accessToken,
+    required GreenGrocerProductCaseResolutionRequest request,
+  }) {
+    throw UnimplementedError();
   }
 }
 
