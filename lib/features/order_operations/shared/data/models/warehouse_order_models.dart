@@ -179,6 +179,7 @@ class WarehouseOrderLineGreenGrocerCase {
     this.driftPercent,
     this.manualApprovalConfirmed = false,
     this.approvedKgPerCase,
+    this.isCaseCountEstimated = false,
   });
 
   final double inputQuantity;
@@ -207,6 +208,7 @@ class WarehouseOrderLineGreenGrocerCase {
   final double? driftPercent;
   final bool manualApprovalConfirmed;
   final double? approvedKgPerCase;
+  final bool isCaseCountEstimated;
 
   String get displayInputMode {
     return switch (inputMode.trim().toLowerCase()) {
@@ -249,6 +251,7 @@ class WarehouseOrderLineGreenGrocerCase {
       if (driftPercent != null) 'driftPercent': driftPercent,
       if (manualApprovalConfirmed) 'manualApprovalConfirmed': true,
       if (approvedKgPerCase != null) 'approvedKgPerCase': approvedKgPerCase,
+      if (isCaseCountEstimated) 'isCaseCountEstimated': true,
     };
   }
 
@@ -299,6 +302,7 @@ class WarehouseOrderLineGreenGrocerCase {
       driftPercent: _readNullableDouble(json['driftPercent']),
       manualApprovalConfirmed: _readBool(json['manualApprovalConfirmed']),
       approvedKgPerCase: _readNullableDouble(json['approvedKgPerCase']),
+      isCaseCountEstimated: _readBool(json['isCaseCountEstimated']),
     );
   }
 }
@@ -763,6 +767,7 @@ class WarehouseOrderDetailItem {
     required this.packageCode,
     required this.projectCode,
     this.modelCode = '',
+    this.barcode = '',
     this.lineGuid = '',
     this.greenGrocerCase,
   });
@@ -782,6 +787,7 @@ class WarehouseOrderDetailItem {
   final String packageCode;
   final String projectCode;
   final String modelCode;
+  final String barcode;
   final String lineGuid;
   final WarehouseOrderLineGreenGrocerCase? greenGrocerCase;
 
@@ -806,6 +812,7 @@ class WarehouseOrderDetailItem {
         'productModelCode',
         'stockModelCode',
       ]),
+      barcode: _readString(json['barcode']),
       lineGuid: _readString(json['lineGuid']),
       greenGrocerCase: _readGreenGrocerCase(json['greenGrocerCase']),
     );

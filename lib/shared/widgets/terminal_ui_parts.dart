@@ -2425,6 +2425,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
     required this.quantityController,
     this.unitLabel,
     this.priceLabel,
+    this.metadataLabel,
     this.barcode,
     this.packageLabel,
     this.packageFactor,
@@ -2452,6 +2453,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
   final TextEditingController quantityController;
   final String? unitLabel;
   final String? priceLabel;
+  final String? metadataLabel;
   final String? barcode;
   final String? packageLabel;
   final double? packageFactor;
@@ -2589,6 +2591,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
             stockName: stockName,
             unitLabel: unitLabel,
             priceLabel: priceLabel,
+            metadataLabel: metadataLabel,
             barcode: barcode,
             packageLabel: packageLabel,
             density: density,
@@ -2929,6 +2932,7 @@ class TerminalCompactProductLineSummary extends StatelessWidget {
     required this.stockName,
     this.unitLabel,
     this.priceLabel,
+    this.metadataLabel,
     this.barcode,
     this.packageLabel,
     this.warningLabel,
@@ -2941,6 +2945,7 @@ class TerminalCompactProductLineSummary extends StatelessWidget {
   final String stockName;
   final String? unitLabel;
   final String? priceLabel;
+  final String? metadataLabel;
   final String? barcode;
   final String? packageLabel;
   final String? warningLabel;
@@ -2995,6 +3000,7 @@ class TerminalCompactProductLineSummary extends StatelessWidget {
                 stockName: stockName,
                 unitLabel: unitLabel,
                 priceLabel: priceLabel,
+                metadataLabel: metadataLabel,
                 barcode: barcode,
                 packageLabel: packageLabel,
                 density: density,
@@ -3352,6 +3358,7 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
     required this.stockName,
     required this.unitLabel,
     required this.priceLabel,
+    this.metadataLabel,
     required this.barcode,
     required this.packageLabel,
     required this.density,
@@ -3364,6 +3371,7 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
   final String stockName;
   final String? unitLabel;
   final String? priceLabel;
+  final String? metadataLabel;
   final String? barcode;
   final String? packageLabel;
   final _TerminalProductCardDensity density;
@@ -3487,6 +3495,7 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
     final unit = (unitLabel ?? '').trim();
     final packageInfo = _packageInfoValue;
     final price = (priceLabel ?? '').trim();
+    final operationalMetadata = (metadataLabel ?? '').trim();
 
     return showDialog<void>(
       context: context,
@@ -3502,6 +3511,8 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
               if (unit.isNotEmpty) Text('Birim: $unit'),
               if (packageInfo.isNotEmpty) Text('Koli ici: $packageInfo'),
               if (price.isNotEmpty) Text('Fiyat: $price'),
+              if (operationalMetadata.isNotEmpty)
+                Text('Islem bilgisi: $operationalMetadata'),
             ],
           ),
           actions: <Widget>[
@@ -3534,7 +3545,8 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
     final codeBarcode = (barcode ?? '').trim();
     final unit = (unitLabel ?? '').trim();
     final packageInfo = _packageInfoValue;
-    final price = (priceLabel ?? '').trim();
+    final operationalMetadata = (metadataLabel ?? '').trim();
+    final price = operationalMetadata.isEmpty ? (priceLabel ?? '').trim() : '';
 
     final baseStyle = theme.textTheme.labelSmall?.copyWith(
       fontSize: density == _TerminalProductCardDensity.narrow ? 10.8 : 11.2,
@@ -3566,7 +3578,8 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
 
     // Normal terminal widths keep operational identity on one line. Values
     // scale down only when needed, so none of them turn into an ellipsis.
-    if (density != _TerminalProductCardDensity.ultraNarrow) {
+    if (operationalMetadata.isNotEmpty ||
+        density != _TerminalProductCardDensity.ultraNarrow) {
       final identitySegments = <Widget>[];
       void addIdentity(Widget widget) {
         if (identitySegments.isNotEmpty) {
@@ -3586,6 +3599,17 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
       }
       if (packageInfo.isNotEmpty) {
         addIdentity(Text('Koli ici $packageInfo', style: packageStyle));
+      }
+      if (operationalMetadata.isNotEmpty) {
+        addIdentity(
+          Text(
+            operationalMetadata,
+            style: baseStyle?.copyWith(
+              color: theme.colorScheme.primary,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        );
       }
 
       if (identitySegments.isEmpty && price.isEmpty) {

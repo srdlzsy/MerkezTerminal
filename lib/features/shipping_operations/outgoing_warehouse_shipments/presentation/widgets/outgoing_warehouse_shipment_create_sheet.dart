@@ -435,7 +435,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       item,
       onChanged: _draftSession.scheduleSave,
     );
-    if (_shouldDetachGreenGrocerOrderLink(line)) {
+    if (_isGreenGrocerShipmentLine(line)) {
       line.clearShipmentQuantity();
     }
     return line;
@@ -1841,31 +1841,13 @@ class _OutgoingWarehouseShipmentCreateSheetState
       return;
     }
 
-    var requestLines = switch (_mode) {
+    final requestLines = switch (_mode) {
       _ShipmentCreateMode.manual => _buildManualRequestLines(),
       _ShipmentCreateMode.orderLinked => _buildLinkedRequestLines(),
     };
 
     if (requestLines == null || requestLines.isEmpty) {
       return;
-    }
-
-    if (_mode == _ShipmentCreateMode.orderLinked) {
-      final greenGrocerWarnings = _greenGrocerWarningLines();
-      if (greenGrocerWarnings.isNotEmpty) {
-        final confirmed = await _confirmGreenGrocerWarnings(
-          greenGrocerWarnings,
-        );
-        if (!confirmed || !mounted) {
-          return;
-        }
-      }
-      requestLines = _buildLinkedRequestLines(
-        greenGrocerWarningsConfirmed: greenGrocerWarnings.isNotEmpty,
-      );
-      if (requestLines == null || requestLines.isEmpty) {
-        return;
-      }
     }
 
     final request = WarehouseShipmentCreateRequest(
@@ -1950,9 +1932,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return lines;
   }
 
-  List<WarehouseShipmentCreateLine>? _buildLinkedRequestLines({
-    bool greenGrocerWarningsConfirmed = false,
-  }) {
+  List<WarehouseShipmentCreateLine>? _buildLinkedRequestLines() {
     if (_selectedOrder == null) {
       setState(() {
         _validationMessage =
@@ -1974,7 +1954,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
 
     for (var index = 0; index < activeLines.length; index += 1) {
       final line = activeLines[index];
-      if (_shouldDetachGreenGrocerOrderLink(line) &&
+      if (_isGreenGrocerShipmentLine(line) &&
           line.quantityController.text.trim().isEmpty) {
         continue;
       }
@@ -2002,24 +1982,6 @@ class _OutgoingWarehouseShipmentCreateSheetState
         return null;
       }
 
-      if (_greenGrocerShipmentSeverity(line, quantity) ==
-          _GreenGrocerShipmentSeverity.critical) {
-        final snapshot = line.greenGrocerCase;
-        final expected = snapshot?.estimatedQuantity ?? 0;
-        final previous = snapshot?.actualShippedQuantity ?? 0;
-        _accordionController.expand(ObjectKey(line));
-        setState(() {
-          _validationMessage =
-              '$lineLabel kritik manav sevk sinirini asiyor. '
-              'Beklenen ${AppFormatters.quantity(expected)}, '
-              'onceki ${AppFormatters.quantity(previous)}, '
-              'bu sevk ${AppFormatters.quantity(quantity)}, '
-              'toplam ${AppFormatters.quantity(previous + quantity)}. '
-              'Miktari duzeltin.';
-        });
-        return null;
-      }
-
       final isQuantityLimited = _isLinkedLineQuantityLimited(line);
       if (isQuantityLimited && quantity > line.maxQuantity) {
         setState(() {
@@ -2037,8 +1999,11 @@ class _OutgoingWarehouseShipmentCreateSheetState
           greenGrocerReferenceOrderLineGuid: line.greenGrocerCase == null
               ? null
               : line.lineGuid,
-          greenGrocerOverDeliveryConfirmed:
-              line.greenGrocerCase != null && greenGrocerWarningsConfirmed,
+          greenGrocerOverDeliveryConfirmed: false,
+          greenGrocerActualCaseCount: _estimateCurrentGreenGrocerCaseCount(
+            line,
+            quantity,
+          ),
           stockCode: stockCode,
           quantity: quantity,
           unitPrice: line.selectedProduct?.price ?? line.unitPrice,
@@ -2062,63 +2027,6 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return lines;
   }
 
-  List<String> _greenGrocerWarningLines() {
-    final warningLines = <String>[];
-    for (final line in _committedLinkedLines()) {
-      final greenGrocerCase = line.greenGrocerCase;
-      if (greenGrocerCase == null) {
-        continue;
-      }
-      final quantity = productEntryController.readQuantity(
-        line.quantityController.text,
-        fallback: 0,
-      );
-      if (quantity <= 0) {
-        continue;
-      }
-      final severity = _greenGrocerShipmentSeverity(line, quantity);
-      if (severity == _GreenGrocerShipmentSeverity.warning ||
-          greenGrocerCase.requiresManualApproval) {
-        final previous = greenGrocerCase.actualShippedQuantity ?? 0;
-        warningLines.add(
-          '${line.stockCode}: beklenen '
-          '${AppFormatters.quantity(greenGrocerCase.estimatedQuantity)} '
-          '${greenGrocerCase.microUnit}, onceki '
-          '${AppFormatters.quantity(previous)}, bu sevk '
-          '${AppFormatters.quantity(quantity)}, toplam '
-          '${AppFormatters.quantity(previous + quantity)} '
-          '${greenGrocerCase.microUnit}',
-        );
-      }
-    }
-
-    return warningLines;
-  }
-
-  Future<bool> _confirmGreenGrocerWarnings(List<String> warningLines) async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Manav sevk miktarini onayla'),
-            content: Text(
-              'Asagidaki satirlar tolerans disinda veya manuel onayli:\n\n'
-              '${warningLines.join('\n')}\n\nFiili miktarlar dogruysa devam edin.',
-            ),
-            actions: <Widget>[
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Geri Don'),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Onayla ve Devam Et'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
-
   _GreenGrocerShipmentSeverity _greenGrocerShipmentSeverity(
     _LinkedShipmentLineDraft line,
     double actualQuantity,
@@ -2130,18 +2038,35 @@ class _OutgoingWarehouseShipmentCreateSheetState
 
     final totalActualQuantity =
         (snapshot.actualShippedQuantity ?? 0) + actualQuantity;
-    final warningLimit =
-        snapshot.estimatedQuantity *
-        (1 + (snapshot.overDeliveryTolerancePercent / 100));
     final criticalLimit =
         snapshot.estimatedQuantity * snapshot.severeOverDeliveryMultiplier;
     if (totalActualQuantity >= criticalLimit) {
       return _GreenGrocerShipmentSeverity.critical;
     }
-    if (totalActualQuantity > warningLimit) {
+    final estimatedTotalCaseCount =
+        (snapshot.actualShippedCaseCount ?? 0) +
+        (_estimateCurrentGreenGrocerCaseCount(line, actualQuantity) ?? 0);
+    final caseCountExceeded =
+        snapshot.inputQuantity > 0 &&
+        estimatedTotalCaseCount > snapshot.inputQuantity;
+    if (totalActualQuantity > snapshot.estimatedQuantity ||
+        caseCountExceeded ||
+        snapshot.requiresManualApproval) {
       return _GreenGrocerShipmentSeverity.warning;
     }
     return _GreenGrocerShipmentSeverity.normal;
+  }
+
+  double? _estimateCurrentGreenGrocerCaseCount(
+    _LinkedShipmentLineDraft line,
+    double quantity,
+  ) {
+    final averageKgPerCase = line.greenGrocerCase?.averageKgPerCase;
+    if (quantity <= 0 || averageKgPerCase == null || averageKgPerCase <= 0) {
+      return null;
+    }
+
+    return double.parse((quantity / averageKgPerCase).toStringAsFixed(2));
   }
 
   double? _readValidShipmentQuantity({
@@ -2479,9 +2404,16 @@ class _OutgoingWarehouseShipmentCreateSheetState
         var pendingCount = 0;
         var exceededCount = 0;
         var totalShipped = 0.0;
+        var orderedGreenGrocerKg = 0.0;
+        var estimatedGreenGrocerCases = 0.0;
 
         for (final index in allIndexes) {
           final line = _linkedLines[index];
+          final greenGrocerCase = line.greenGrocerCase;
+          if (greenGrocerCase != null) {
+            orderedGreenGrocerKg += greenGrocerCase.estimatedQuantity;
+            estimatedGreenGrocerCases += greenGrocerCase.inputQuantity;
+          }
           final qty = productEntryController.readQuantity(
             line.quantityController.text,
             fallback: 0,
@@ -2539,7 +2471,8 @@ class _OutgoingWarehouseShipmentCreateSheetState
                         Text(
                           '${selectedOrder.item.documentNoLabel} · '
                           '$readyCount/$totalLines satir · '
-                          'Toplam ${AppFormatters.quantity(totalShipped)}',
+                          '${orderedGreenGrocerKg > 0 ? 'Sip. ${AppFormatters.quantity(orderedGreenGrocerKg)} KG | Tah. ${AppFormatters.quantity(estimatedGreenGrocerCases)} kasa | ' : ''}'
+                          'Sevk ${AppFormatters.quantity(totalShipped)}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
@@ -2845,7 +2778,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
               line: line,
               isReadyForScanning: _hasTargetWarehouseSelection,
               isQuantityLimited: _isLinkedLineQuantityLimited(line),
-              allowEmptyQuantity: _shouldDetachGreenGrocerOrderLink(line),
+              allowEmptyQuantity: _isGreenGrocerShipmentLine(line),
               canRemove: true,
               onPickProduct: () => _pickLinkedProduct(line),
               onScanWithCamera: () => _scanLinkedProductWithCamera(line),
@@ -2931,7 +2864,20 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   bool _isLinkedLineQuantityLimited(_LinkedShipmentLineDraft line) {
-    return line.isOrderLinked && !_shouldDetachGreenGrocerOrderLink(line);
+    if (_isGreenGrocerShipmentLine(line)) {
+      return false;
+    }
+
+    return line.isOrderLinked;
+  }
+
+  bool _isGreenGrocerShipmentLine(_LinkedShipmentLineDraft line) {
+    return line.greenGrocerCase != null ||
+        (_isGreenGrocerSourceWarehouse &&
+            _isGreenGrocerShipmentModel(
+              modelCode: line.modelCode,
+              stockName: line.stockName,
+            ));
   }
 
   bool _shouldDetachGreenGrocerOrderLink(_LinkedShipmentLineDraft line) {
@@ -3287,6 +3233,33 @@ class _LinkedShipmentLineCard extends StatelessWidget {
     }
 
     if (!isFreshEntry) {
+      final greenGrocerCase = line.greenGrocerCase;
+      final currentQuantity = productEntryController.readQuantity(
+        line.quantityController.text,
+        fallback: 0,
+      );
+      final currentCaseCount =
+          greenGrocerCase?.averageKgPerCase != null &&
+              greenGrocerCase!.averageKgPerCase! > 0
+          ? currentQuantity / greenGrocerCase.averageKgPerCase!
+          : 0.0;
+      final greenGrocerExceeded =
+          greenGrocerCase != null &&
+          ((greenGrocerCase.actualShippedQuantity ?? 0) + currentQuantity >
+                  greenGrocerCase.estimatedQuantity ||
+              (greenGrocerCase.inputQuantity > 0 &&
+                  (greenGrocerCase.actualShippedCaseCount ?? 0) +
+                          currentCaseCount >
+                      greenGrocerCase.inputQuantity));
+      final orderMetadata = greenGrocerCase != null
+          ? 'Sip. ${AppFormatters.quantity(greenGrocerCase.estimatedQuantity)} ${greenGrocerCase.microUnit} | '
+                'Tah. ${AppFormatters.quantity(greenGrocerCase.inputQuantity)} kasa | '
+                '${currentQuantity > 0 ? 'Sevk ${AppFormatters.quantity(currentQuantity)} ${line.unitName}' : 'Bekliyor'}'
+          : line.isOrderLinked
+          ? 'Sip. ${AppFormatters.quantity(line.orderQuantity)} | '
+                'Kalan ${AppFormatters.quantity(line.maxQuantity)} | '
+                'Sevk ${AppFormatters.quantity(currentQuantity)} ${line.unitName}'
+          : null;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: <Widget>[
@@ -3300,14 +3273,18 @@ class _LinkedShipmentLineCard extends StatelessWidget {
             packageLabel: product != null && product.unitMultiplier > 1
                 ? AppFormatters.quantity(product.unitMultiplier)
                 : null,
-            barcode: product?.barcode,
+            barcode: product?.barcode ?? line.barcodeController.text,
             quantityStep: line.quantityStep,
             priceLabel: isQuantityLimited
                 ? 'Kalan ${AppFormatters.quantity(line.maxQuantity)} · Siparisli'
                 : line.isOrderLinked
                 ? 'Sip. ${AppFormatters.quantity(line.orderQuantity)} · Manav'
                 : null,
-            warningLabel: productStatusWarning,
+            metadataLabel: orderMetadata,
+            warningLabel: _joinShipmentWarningLabels(<String>[
+              ?productStatusWarning,
+              if (greenGrocerExceeded) 'Uyari',
+            ]),
             maximumQuantity: _effectiveShipmentMaximumQuantity(
               isQuantityLimited ? line.maxQuantity : null,
             ),
@@ -3327,17 +3304,15 @@ class _LinkedShipmentLineCard extends StatelessWidget {
             canDelete: canRemove,
             onDelete: onRemove,
             onMinimumReached: canRemove ? onRemove : null,
+            expandedExtraChild: greenGrocerCase != null
+                ? _GreenGrocerShipmentBand(line: line)
+                : line.isOrderLinked
+                ? _OrderLinkedLineProgressBand(
+                    line: line,
+                    isQuantityLimited: isQuantityLimited,
+                  )
+                : null,
           ),
-          if (line.greenGrocerCase != null) ...<Widget>[
-            const SizedBox(height: 6),
-            _GreenGrocerShipmentBand(line: line),
-          ] else if (line.isOrderLinked) ...<Widget>[
-            const SizedBox(height: 6),
-            _OrderLinkedLineProgressBand(
-              line: line,
-              isQuantityLimited: isQuantityLimited,
-            ),
-          ],
         ],
       );
     }
@@ -4781,7 +4756,7 @@ class _LinkedShipmentLineDraft {
     WarehouseOrderDetailItem item, {
     VoidCallback? onChanged,
   }) {
-    return _LinkedShipmentLineDraft(
+    final draft = _LinkedShipmentLineDraft(
       lineGuid: item.lineGuid,
       modelCode: item.modelCode,
       stockCode: item.stockCode,
@@ -4799,6 +4774,8 @@ class _LinkedShipmentLineDraft {
       greenGrocerCase: item.greenGrocerCase,
       onChanged: onChanged,
     );
+    draft.barcodeController.text = item.barcode;
+    return draft;
   }
 
   factory _LinkedShipmentLineDraft.fromDraftJson(
@@ -5445,6 +5422,17 @@ class _GreenGrocerShipmentBand extends StatelessWidget {
         final expected = snapshot.estimatedQuantity;
         final previous = snapshot.actualShippedQuantity ?? 0;
         final total = previous + actual;
+        final currentEstimatedCases =
+            snapshot.averageKgPerCase != null &&
+                snapshot.averageKgPerCase! > 0 &&
+                actual > 0
+            ? actual / snapshot.averageKgPerCase!
+            : 0.0;
+        final totalEstimatedCases =
+            (snapshot.actualShippedCaseCount ?? 0) + currentEstimatedCases;
+        final caseCountExceeded =
+            snapshot.inputQuantity > 0 &&
+            totalEstimatedCases > snapshot.inputQuantity;
         final isPending = actual <= 0;
         final warningLimit = expected > 0
             ? expected * (1 + (snapshot.overDeliveryTolerancePercent / 100))
@@ -5456,7 +5444,9 @@ class _GreenGrocerShipmentBand extends StatelessWidget {
             ? _GreenGrocerShipmentSeverity.normal
             : total >= criticalLimit
             ? _GreenGrocerShipmentSeverity.critical
-            : total > warningLimit || snapshot.requiresManualApproval
+            : total > expected ||
+                  caseCountExceeded ||
+                  snapshot.requiresManualApproval
             ? _GreenGrocerShipmentSeverity.warning
             : _GreenGrocerShipmentSeverity.normal;
 
@@ -5488,9 +5478,9 @@ class _GreenGrocerShipmentBand extends StatelessWidget {
         } else if (severity == _GreenGrocerShipmentSeverity.warning) {
           if (expected > 0 && total > warningLimit) {
             final overPercent = ((total - expected) / expected * 100).round();
-            status = '+%$overPercent Onay';
+            status = '+%$overPercent Uyari';
           } else {
-            status = 'Onay gerekli';
+            status = 'Kontrol';
           }
         } else {
           status = 'Uygun';
@@ -5501,11 +5491,9 @@ class _GreenGrocerShipmentBand extends StatelessWidget {
         final progress = expected > 0
             ? (total / expected).clamp(0.0, 1.0)
             : 0.0;
-        final caseCountInfo =
-            snapshot.actualShippedCaseCount != null &&
-                snapshot.actualShippedCaseCount! > 0
-            ? 'Fiziksel kasa: ${AppFormatters.quantity(snapshot.actualShippedCaseCount!)} kasa'
-            : 'Kasa adedi bilinmiyor';
+        final caseCountInfo = totalEstimatedCases > 0
+            ? 'Tah. sevk kasa: ${AppFormatters.quantity(totalEstimatedCases)} / ${AppFormatters.quantity(snapshot.inputQuantity)}'
+            : 'Tahmini sevk kasa hesabi yok';
         final coeffInfo =
             snapshot.averageKgPerCase != null && snapshot.averageKgPerCase! > 0
             ? ' | Katsayi ${AppFormatters.quantity(snapshot.averageKgPerCase!)} KG/kasa'
@@ -5533,10 +5521,10 @@ class _GreenGrocerShipmentBand extends StatelessWidget {
                   '${AppFormatters.quantity(difference)} | '
                   '$caseCountInfo$coeffInfo$priorInfo';
         final compactText =
-            '${AppFormatters.quantity(snapshot.inputQuantity)} ${snapshot.displayInputMode}'
-            ' | Hedef ${AppFormatters.quantity(expected)}'
-            ' | Sevk ${AppFormatters.quantity(total)}'
-            ' | Kalan ${AppFormatters.quantity(remaining)} ${snapshot.microUnit}';
+            'Sip. ${AppFormatters.quantity(expected)} ${snapshot.microUnit}'
+            ' | Tah. ${AppFormatters.quantity(snapshot.inputQuantity)} kasa'
+            ' | Sevk ${AppFormatters.quantity(total)} ${snapshot.microUnit}'
+            '${totalEstimatedCases > 0 ? ' / ${AppFormatters.quantity(totalEstimatedCases)} kasa' : ''}';
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),

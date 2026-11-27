@@ -735,7 +735,7 @@ void main() {
   );
 
   testWidgets(
-    'shows order filter bar, pending/critical badges, and allows partial manav submit',
+    'shows compact order kg and case estimate, warns on excess, and allows partial manav submit',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1000);
       tester.view.devicePixelRatio = 1;
@@ -819,17 +819,15 @@ void main() {
       expect(find.text('Tumu (2)'), findsOneWidget);
       expect(find.text('Bekleyen (2)'), findsOneWidget);
       expect(find.text('Okutulan (0)'), findsOneWidget);
-      expect(find.text('Bekliyor'), findsNWidgets(2));
-      expect(
-        find.textContaining('3 kasa | Hedef 25 | Sevk 10 | Kalan 15 KG'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('Bekliyor'), findsNWidgets(2));
+      expect(find.textContaining('Sip. 25 KG | Tah. 3 kasa'), findsOneWidget);
 
-      // Previous 10 + current 20 reaches the inclusive 30 KG tolerance limit.
+      // Previous 10 + current 20 exceeds the ordered 25 KG. It warns but does
+      // not block the operator from completing the shipment.
       await _enterShipmentBarcode(tester, barcode: '2700000020000');
       expect(find.text('Bekleyen (1)'), findsOneWidget);
       expect(find.text('Okutulan (1)'), findsOneWidget);
-      expect(find.text('Uygun'), findsOneWidget);
+      expect(find.text('Uyari'), findsOneWidget);
 
       // Filtering must keep the original order line number so the operator can
       // reconcile the screen with the selected order without paper.
@@ -858,6 +856,14 @@ void main() {
       expect(request!.lines, hasLength(1));
       expect(request!.lines.single.stockCode, '015792');
       expect(request!.lines.single.quantity, closeTo(20, 0.000001));
+      expect(
+        request!.lines.single.warehouseOrderLineGuid,
+        'manav-order-line-guid-1',
+      );
+      expect(
+        request!.lines.single.greenGrocerActualCaseCount,
+        closeTo(2.4, 0.001),
+      );
     },
   );
 
@@ -935,9 +941,8 @@ void main() {
         expect(find.text('172 · GEMLIK 3 HISAR'), findsOneWidget);
         expect(find.textContaining('D172.2044 · 0/1 satir'), findsOneWidget);
         expect(find.text('Siparis Urun'), findsOneWidget);
-        expect(find.text('Bekliyor'), findsOneWidget);
         expect(
-          find.textContaining('Sip. 6 · Kalan 4 · Sevk 0 AD'),
+          find.textContaining('Sip. 6 | Kalan 4 | Sevk 0 AD'),
           findsOneWidget,
         );
 
@@ -1009,7 +1014,9 @@ void main() {
       await tester.tap(find.text('Ac'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.widgetWithText(OutlinedButton, 'Depo Siparisi Sec'));
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Depo Siparisi Sec'),
+      );
       await tester.pumpAndSettle();
       await tester.tap(find.text('D172.2044'));
       await tester.pumpAndSettle();
@@ -1601,7 +1608,7 @@ class _TwoLineGreenGrocerReceivedWarehouseOrdersRepository
           averageKgPerCase: 8.333,
           averageSource: 'LabelHistory',
           confidence: 'High',
-          allowOrderLinking: false,
+          allowOrderLinking: true,
           overDeliveryTolerancePercent: 20,
           severeOverDeliveryMultiplier: 1.5,
           actualShippedQuantity: 10,
@@ -1633,7 +1640,7 @@ class _TwoLineGreenGrocerReceivedWarehouseOrdersRepository
           averageKgPerCase: 7.5,
           averageSource: 'LabelHistory',
           confidence: 'High',
-          allowOrderLinking: false,
+          allowOrderLinking: true,
           overDeliveryTolerancePercent: 20,
           severeOverDeliveryMultiplier: 1.5,
         ),
