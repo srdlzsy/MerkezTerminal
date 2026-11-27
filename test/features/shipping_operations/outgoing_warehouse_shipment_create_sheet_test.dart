@@ -860,8 +860,8 @@ void main() {
       expect(find.text('Tumu (2)'), findsOneWidget);
       expect(find.text('Bekleyen (2)'), findsOneWidget);
       expect(find.text('Okutulan (0)'), findsOneWidget);
-      expect(find.textContaining('Bekliyor'), findsNWidgets(2));
-      expect(find.textContaining('Sip. 25 KG | Tah. 3 kasa'), findsOneWidget);
+      expect(find.text('Kasa 3'), findsOneWidget);
+      expect(find.textContaining('Sip. 25 KG | Tah. 3 kasa'), findsNothing);
 
       // Previous 10 + current 20 exceeds the ordered 25 KG. It warns but does
       // not block the operator from completing the shipment.

@@ -1968,12 +1968,6 @@ class _OfflineCompanyAcceptanceCreateSheetState
         packageLabel: selectedProduct.unitMultiplier > 1
             ? AppFormatters.quantity(selectedProduct.unitMultiplier)
             : null,
-        priceLabel: line.unitPrice > 0
-            ? _purchasePriceLabel(
-                line.unitPrice,
-                selectedProduct.purchaseGrossPrice,
-              )
-            : null,
         warningLabel: selectedProduct.needsStatusAttention
             ? selectedProduct.statusWarningLabel
             : null,
@@ -2017,12 +2011,6 @@ class _OfflineCompanyAcceptanceCreateSheetState
             ? AppFormatters.quantity(line.selectedProduct!.unitMultiplier)
             : null,
         barcode: line.barcodeController.text.trim(),
-        priceLabel: line.unitPrice > 0
-            ? _purchasePriceLabel(
-                line.unitPrice,
-                line.selectedProduct?.purchaseGrossPrice ?? 0,
-              )
-            : null,
         statusBadge: (line.orderGuid ?? '').trim().isNotEmpty
             ? const TerminalBadge(label: 'Siparisli')
             : null,
@@ -2324,15 +2312,6 @@ class _OfflineCompanyAcceptanceCreateSheetState
       },
     );
   }
-}
-
-String _purchasePriceLabel(double netPrice, double grossPrice) {
-  final netLabel = 'Net ${AppFormatters.currency(netPrice)}';
-  if (grossPrice <= 0 || (grossPrice - netPrice).abs() < 0.0001) {
-    return netLabel;
-  }
-
-  return '$netLabel | Brut ${AppFormatters.currency(grossPrice)}';
 }
 
 class _OfflineCompanyAcceptanceLineDraft {

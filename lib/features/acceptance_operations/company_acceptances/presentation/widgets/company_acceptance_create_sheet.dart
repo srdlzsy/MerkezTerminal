@@ -2239,12 +2239,6 @@ class _CompanyAcceptanceCreateSheetState
         packageLabel: selectedProduct.unitMultiplier > 1
             ? AppFormatters.quantity(selectedProduct.unitMultiplier)
             : null,
-        priceLabel: line.unitPrice > 0
-            ? _purchasePriceLabel(
-                line.unitPrice,
-                selectedProduct.purchaseGrossPrice,
-              )
-            : null,
         warningLabel: selectedProduct.needsStatusAttention
             ? selectedProduct.statusWarningLabel
             : null,
@@ -2291,12 +2285,6 @@ class _CompanyAcceptanceCreateSheetState
             ? AppFormatters.quantity(line.selectedProduct!.unitMultiplier)
             : null,
         barcode: line.selectedProduct?.barcode,
-        priceLabel: line.unitPrice > 0
-            ? _purchasePriceLabel(
-                line.unitPrice,
-                line.selectedProduct?.purchaseGrossPrice ?? 0,
-              )
-            : null,
         statusBadge: (line.orderGuid ?? '').isNotEmpty
             ? const TerminalBadge(label: 'Siparisli')
             : null,
@@ -2837,15 +2825,6 @@ class _CompanyAcceptanceCreateSheetState
   static DateTime _normalizedDate(DateTime value) {
     return DateTime(value.year, value.month, value.day);
   }
-}
-
-String _purchasePriceLabel(double netPrice, double grossPrice) {
-  final netLabel = 'Net ${AppFormatters.currency(netPrice)}';
-  if (grossPrice <= 0 || (grossPrice - netPrice).abs() < 0.0001) {
-    return netLabel;
-  }
-
-  return '$netLabel | Brut ${AppFormatters.currency(grossPrice)}';
 }
 
 bool _quantitiesEqual(double first, double second) {

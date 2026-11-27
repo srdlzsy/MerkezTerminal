@@ -3307,9 +3307,9 @@ class _LinkedShipmentLineCard extends StatelessWidget {
                           currentCaseCount >
                       greenGrocerCase.inputQuantity));
       final orderMetadata = greenGrocerCase != null
-          ? 'Sip. ${AppFormatters.quantity(greenGrocerCase.estimatedQuantity)} ${greenGrocerCase.microUnit} | '
-                'Tah. ${AppFormatters.quantity(greenGrocerCase.inputQuantity)} kasa | '
-                '${currentQuantity > 0 ? 'Sevk ${AppFormatters.quantity(currentQuantity)} ${line.unitName}' : 'Bekliyor'}'
+          ? greenGrocerCase.inputQuantity > 0
+                ? 'Kasa ${AppFormatters.quantity(greenGrocerCase.inputQuantity)}'
+                : null
           : line.isOrderLinked
           ? 'Sip. ${AppFormatters.quantity(line.orderQuantity)} | '
                 'Kalan ${AppFormatters.quantity(line.maxQuantity)} | '

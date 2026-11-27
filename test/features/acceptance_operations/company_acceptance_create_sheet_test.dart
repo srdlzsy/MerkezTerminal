@@ -268,7 +268,7 @@ void main() {
     expect(find.text('12 KL'), findsOneWidget);
   });
 
-  testWidgets('shows net and gross purchase price without sales price', (
+  testWidgets('keeps purchase prices out of the operator product card', (
     tester,
   ) async {
     final repository = _FakeCompanyAcceptancesRepository()
@@ -279,8 +279,13 @@ void main() {
     await _pumpCompanyAcceptance(tester, repository);
     await _selectProductWithoutConfirm(tester);
 
-    expect(find.text('Net 100 TL | Brut 120 TL'), findsOneWidget);
+    expect(find.text('Net 100 TL | Brut 120 TL'), findsNothing);
     expect(find.text('125 TL'), findsNothing);
+
+    await _confirmPendingProduct(tester);
+
+    expect(find.text('Net 100 TL | Brut 120 TL'), findsNothing);
+    expect(find.text('Test Urun'), findsOneWidget);
   });
 
   testWidgets('rejects company acceptance quantity above shared maximum', (
