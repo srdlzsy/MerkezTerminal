@@ -3423,7 +3423,8 @@ class _TerminalCompactProductLineDetails extends StatelessWidget {
     final useFullWidthMeta =
         density == _TerminalProductCardDensity.ultraNarrow ||
         density == _TerminalProductCardDensity.narrow ||
-        (priceLabel ?? '').trim().isNotEmpty;
+        (priceLabel ?? '').trim().isNotEmpty ||
+        (metadataLabel ?? '').trim().isNotEmpty;
     final stackTrailing =
         density == _TerminalProductCardDensity.ultraNarrow ||
         (density == _TerminalProductCardDensity.narrow &&
@@ -4852,6 +4853,7 @@ class _TerminalCreateInputDockState extends State<TerminalCreateInputDock> {
         children: <Widget>[
           if (showHeader && widget.children.isNotEmpty)
             Focus(
+              key: const ValueKey<String>('terminal-create-input-dock-header'),
               skipTraversal: true,
               onFocusChange: (hasFocus) {
                 if (_headerHasFocus != hasFocus) {
@@ -4864,7 +4866,12 @@ class _TerminalCreateInputDockState extends State<TerminalCreateInputDock> {
                 children: widget.children,
               ),
             ),
-          widget.compactChild,
+          KeyedSubtree(
+            key: const ValueKey<String>(
+              'terminal-create-input-dock-compact-child',
+            ),
+            child: widget.compactChild,
+          ),
         ],
       ),
     );

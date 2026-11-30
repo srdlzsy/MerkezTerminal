@@ -14,7 +14,7 @@ icindeki temel build numarasindan farkli olabilir.
 Ornek:
 
 ```yaml
-version: 1.1.112+2112
+version: 1.1.113+2113
 ```
 
 Kontrol:
@@ -67,8 +67,8 @@ adi kullanmalidir. Sunucu klasorunu kendi ortamina gore degistir.
 
 ```powershell
 $ServerPath = "\\10.0.0.100\Terminal"
-$VersionName = "1.1.112"
-$BuildNumber = "2112"
+$VersionName = "1.1.113"
+$BuildNumber = "2113"
 $ReleaseId = "$VersionName-$BuildNumber"
 
 Copy-Item "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "$ServerPath\furpa-terminal-$ReleaseId-arm64-v8a.apk" -Force
@@ -85,34 +85,34 @@ gercek `versionCode` degerleri tasidigi icin manifestte tek bir global
 `buildNumber` yayinlama. Guncelleme karari `version` uzerinden verilir; indirilen
 APK'nin gercek yapi numarasi kurulumdan once cihazdaki APK ile karsilastirilir.
 
-Ornek yeni manifest (`version: 1.1.112+2112` icin):
+Ornek yeni manifest (`version: 1.1.113+2113` icin):
 
 ```json
 {
-  "version": "1.1.112",
-  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.112-2112-universal.apk",
+  "version": "1.1.113",
+  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.113-2113-universal.apk",
   "android": {
-    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.112-2112-universal.apk",
+    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.113-2113-universal.apk",
     "apks": {
-      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.112-2112-arm64-v8a.apk",
-      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.112-2112-armeabi-v7a.apk",
-      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.112-2112-x86_64.apk"
+      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.113-2113-arm64-v8a.apk",
+      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.113-2113-armeabi-v7a.apk",
+      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.113-2113-x86_64.apk"
     }
   }
 }
 ```
 
-`version: 1.1.112+2112` ile uretilen APK'larda beklenen gercek kodlar:
+`version: 1.1.113+2113` ile uretilen APK'larda beklenen gercek kodlar:
 
 ```text
-universal:   2112
-armeabi-v7a: 3112
-arm64-v8a:   4112
-x86_64:      6112
+universal:   2113
+armeabi-v7a: 3113
+arm64-v8a:   4113
+x86_64:      6113
 ```
 
-Bu nedenle arm64 terminalde `4112` gorulmesi normaldir. Manifestte global
-`buildNumber: 2112` verilirse arm64 cihazdaki kurulu `4111` ile yanlis
+Bu nedenle arm64 terminalde `4113` gorulmesi normaldir. Manifestte global
+`buildNumber: 2113` verilirse arm64 cihazdaki kurulu `4112` ile yanlis
 karsilastirma yapilip guncelleme bulunamayabilir.
 
 Eski uygulamalar sadece `apk` alanini okur. Yeni uygulamalar cihaz ABI'sine uygun APK'yi `android.apks` icinden secer.
@@ -125,8 +125,8 @@ sunulursa kurulum ekrani acilmaz ve kullaniciya Turkce hata gosterilir.
 
 ```powershell
 Invoke-WebRequest "http://10.0.0.100:802/Terminal/version.json" | Select-Object -ExpandProperty Content
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.112-2112-arm64-v8a.apk" -Method Head
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.112-2112-armeabi-v7a.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.113-2113-arm64-v8a.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.113-2113-armeabi-v7a.apk" -Method Head
 ```
 
 Kontrol listesi:
@@ -246,7 +246,7 @@ git switch -c hotfix/1.1.111-from-108 728d572
 Ardindan `pubspec.yaml` surumunu eskiye dusurmeden ileri al:
 
 ```yaml
-version: 1.1.112+2112
+version: 1.1.113+2113
 ```
 
 Bu paket 108'in uygulama kodunu tasir fakat Android tarafinda 109/110 kurulu
@@ -291,6 +291,6 @@ Tavsiye edilen sira:
    cihazlara devam et.
 
 Farkli kurulu surumler ayni anda bulunabilir. Ornegin `1.1.108`, `1.1.109`,
-`1.1.110` ve `1.1.111` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
-dogrudan `1.1.112` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
+`1.1.110`, `1.1.111` ve `1.1.112` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
+dogrudan `1.1.113` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
 

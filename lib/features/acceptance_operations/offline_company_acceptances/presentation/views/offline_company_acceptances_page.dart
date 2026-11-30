@@ -1653,6 +1653,9 @@ class _OfflineCompanyAcceptanceCreateSheetState
               ] else
                 const SizedBox(height: 2),
               Expanded(
+                key: const ValueKey<String>(
+                  'offline-company-acceptance-step-body',
+                ),
                 child: isDocumentStep
                     ? _buildDocumentStep()
                     : _buildLinesStep(),

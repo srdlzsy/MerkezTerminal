@@ -1426,7 +1426,10 @@ class _CompanyAcceptanceCreateSheetState
     final usedOrderGuids = <String>{};
     void failLine(_AcceptanceLineDraft line, String message) {
       _accordionController.expand(ObjectKey(line));
-      _showStepError(step: _CompanyAcceptanceCreateStep.lines, message: message);
+      _showStepError(
+        step: _CompanyAcceptanceCreateStep.lines,
+        message: message,
+      );
     }
 
     for (var index = 0; index < activeLines.length; index += 1) {
@@ -1869,6 +1872,7 @@ class _CompanyAcceptanceCreateSheetState
                   ] else
                     const SizedBox(height: 2),
                   Expanded(
+                    key: const ValueKey<String>('company-acceptance-step-body'),
                     child: isDocumentStep
                         ? _buildDocumentStep()
                         : _buildLinesStep(),

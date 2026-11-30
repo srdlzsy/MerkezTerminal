@@ -967,8 +967,15 @@ void main() {
       );
 
       await _pickWarehouseOrderProduct(tester);
-      // Preserves resolved KG estimate after Ekle commits the line.
+      // Preserves resolved KG estimate after Ekle commits the line, on the same
+      // single row as stock code and barcode.
       expect(find.text('1 kasa ~= 3,75 KG'), findsOneWidget);
+      expect(find.byIcon(Icons.payments_outlined), findsNothing);
+      final codeRect = tester.getRect(find.text('015792'));
+      final barcodeRect = tester.getRect(find.text('8690000000012'));
+      final estimateRect = tester.getRect(find.text('1 kasa ~= 3,75 KG'));
+      expect((codeRect.center.dy - barcodeRect.center.dy).abs(), lessThan(2));
+      expect((codeRect.center.dy - estimateRect.center.dy).abs(), lessThan(2));
       await tester.tap(find.text('MNV Test Urun'));
       await tester.pumpAndSettle();
 

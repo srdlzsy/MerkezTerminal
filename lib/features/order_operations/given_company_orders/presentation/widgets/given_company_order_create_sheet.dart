@@ -1467,12 +1467,6 @@ class _GivenCompanyOrderCreateSheetState
         packageLabel: product.unitMultiplier > 1
             ? AppFormatters.quantity(product.unitMultiplier)
             : null,
-        priceLabel: AppFormatters.currency(
-          productEntryController.readQuantity(
-            line.unitPriceController.text,
-            fallback: product.price,
-          ),
-        ),
         warningLabel: product.needsStatusAttention
             ? product.statusWarningLabel
             : null,
@@ -1524,12 +1518,6 @@ class _GivenCompanyOrderCreateSheetState
         packageLabel: product.unitMultiplier > 1
             ? AppFormatters.quantity(product.unitMultiplier)
             : null,
-        priceLabel: AppFormatters.currency(
-          productEntryController.readQuantity(
-            line.unitPriceController.text,
-            fallback: product.price,
-          ),
-        ),
         barcode: product.barcode,
         highlightOnMount: displayLineNo == 1,
         canDelete: _lines.length > 1,
@@ -1584,10 +1572,6 @@ class _GivenCompanyOrderCreateSheetState
               items: <TerminalPdaInfo>[
                 TerminalPdaInfo(label: 'Kod', value: product.stockCode),
                 TerminalPdaInfo(label: 'Birim', value: product.unitName),
-                TerminalPdaInfo(
-                  label: 'Fiyat',
-                  value: AppFormatters.currency(product.price),
-                ),
                 if (product.barcode.isNotEmpty)
                   TerminalPdaInfo(label: 'Barkod', value: product.barcode),
               ],

@@ -2258,7 +2258,7 @@ class _GivenWarehouseOrderCreateSheetState
         unitLabel: _greenGrocerUnitLabel(line, product),
         packageLabel: _productPackageLabel(product),
         barcode: product.barcode,
-        priceLabel: _greenGrocerMetaLabel(line),
+        metadataLabel: _greenGrocerMetaLabel(line),
         warningLabel: _greenGrocerWarningLabel(line, product),
         highlightOnMount: displayLineNo == 1,
         canDelete: _lines.length > 1,

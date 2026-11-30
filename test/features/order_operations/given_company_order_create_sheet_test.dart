@@ -166,6 +166,8 @@ void main() {
 
     expect(find.text('Test Cari Urunu'), findsOneWidget);
     expect(find.textContaining('Koli ici 12'), findsWidgets);
+    expect(find.textContaining('15,75'), findsNothing);
+    expect(find.byIcon(Icons.payments_outlined), findsNothing);
     expect(find.widgetWithText(FilledButton, 'Boslari sil'), findsOneWidget);
   });
 }

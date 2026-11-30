@@ -112,17 +112,23 @@ class ProductDraftEntryPanel extends StatelessWidget {
         builder: (context, constraints) {
           final keyboardHeight = mediaQuery.viewInsets.bottom;
           final usableHeight = mediaQuery.size.height - keyboardHeight;
+          // Keep the outer card shell stable when the soft keyboard opens or
+          // closes on phones (>= 380x700), otherwise swapping TerminalPdaLineCard
+          // <-> _CompactDraftEntryCard unmounts ProductLookupField, drops focus,
+          // and immediately hides the keyboard.
           final isCompact =
               mediaQuery.size.width < 380 ||
-              usableHeight < 700 ||
-              keyboardHeight > 0 ||
+              mediaQuery.size.height < 700 ||
               (constraints.hasBoundedHeight && constraints.maxHeight < 360);
           final isTightHeight =
               constraints.hasBoundedHeight && constraints.maxHeight <= 240;
+          final collapseExpandedInfo =
+              !isCompact && keyboardHeight > 0 && usableHeight < 520;
           final body = _buildBody(
             context,
             isCompact: isCompact,
             isTightHeight: isTightHeight,
+            collapseExpandedInfo: collapseExpandedInfo,
             includeActions: true,
           );
 
@@ -157,6 +163,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
     BuildContext context, {
     required bool isCompact,
     required bool isTightHeight,
+    required bool collapseExpandedInfo,
     required bool includeActions,
   }) {
     final effectiveScanRow = _scanRowFor(isCompact: isCompact);
@@ -166,10 +173,13 @@ class ProductDraftEntryPanel extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: <Widget>[
         if (effectiveScanRow != null) ...<Widget>[
-          effectiveScanRow,
+          KeyedSubtree(
+            key: const ValueKey<String>('product-draft-scan-row'),
+            child: effectiveScanRow,
+          ),
           SizedBox(height: isTightHeight ? 3 : (isCompact ? 5 : 10)),
         ],
-        if (!isCompact)
+        if (!isCompact && !collapseExpandedInfo)
           TerminalPdaInfoGrid(minTileWidth: 92, spacing: 6, items: _infoItems),
         if (isCompact && _compactInfoItems.isNotEmpty) ...<Widget>[
           _CompactProductInfoStrip(
@@ -178,7 +188,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
           ),
           SizedBox(height: isTightHeight ? 2 : 4),
         ],
-        if (!isCompact) const SizedBox(height: 10),
+        if (!isCompact && !collapseExpandedInfo) const SizedBox(height: 10),
         _buildQuantityInputs(isCompact: isCompact),
         _buildQuantityAdvisory(context, isCompact: isCompact),
         if (includeActions) ...<Widget>[

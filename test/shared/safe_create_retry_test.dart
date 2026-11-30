@@ -107,6 +107,27 @@ void main() {
     expect(safeCreateRetryErrorMessage(conflict), contains('Kaydet'));
   });
 
+  test(
+    'missing status lookup closes stale pending state but keeps the draft',
+    () {
+      const missingStatus = ApiException(
+        statusCode: 404,
+        title: 'Not Found',
+        detail: 'Offline sync request was not found.',
+      );
+
+      final kind = classifySafeCreateException(missingStatus);
+
+      expect(kind, SafeCreateFailureKind.statusNotFound);
+      expect(shouldKeepSafeCreatePending(kind), isFalse);
+      expect(safeCreatePendingActionLabel(kind), 'Taslakta Korundu');
+      expect(
+        safeCreateRetryErrorMessage(missingStatus),
+        contains('taslakta korundu'),
+      );
+    },
+  );
+
   test('uncertain results are reconciled without a manual check action', () {
     const conflict = ApiException(
       statusCode: 409,

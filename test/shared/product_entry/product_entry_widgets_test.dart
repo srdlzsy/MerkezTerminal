@@ -841,4 +841,164 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'ProductDraftEntryPanel keeps lookup focus and soft keyboard open when keyboard opens on phone (392x872)',
+    (tester) async {
+      final lookupController = TextEditingController(text: '8690000000011');
+      final lookupFocusNode = FocusNode();
+      final quantityController = TextEditingController(text: '1');
+      final keyboardInset = ValueNotifier<double>(0);
+      addTearDown(lookupController.dispose);
+      addTearDown(lookupFocusNode.dispose);
+      addTearDown(quantityController.dispose);
+      addTearDown(keyboardInset.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<double>(
+          valueListenable: keyboardInset,
+          builder: (context, bottomInset, _) {
+            return MediaQuery(
+              data: MediaQueryData(
+                size: const Size(392, 872),
+                viewInsets: EdgeInsets.only(bottom: bottomInset),
+              ),
+              child: MaterialApp(
+                home: Scaffold(
+                  resizeToAvoidBottomInset: false,
+                  body: SingleChildScrollView(
+                    padding: const EdgeInsets.all(8),
+                    child: TerminalCreateInputDock(
+                      compactChild: ProductDraftEntryPanel(
+                        stockCode: '006541',
+                        stockName: 'COCA COLA 2 LT ZERO SUGAR',
+                        quantityController: quantityController,
+                        unitLabel: 'ADET',
+                        barcode: '8690000000011',
+                        scanRow: ProductLookupField(
+                          controller: lookupController,
+                          focusNode: lookupFocusNode,
+                          onSubmit: () {},
+                        ),
+                        onConfirm: () {},
+                        onCancel: () {},
+                      ),
+                      children: const <Widget>[Text('Belge Basligi')],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TerminalPdaLineCard), findsOneWidget);
+
+      final lookupField = find.descendant(
+        of: find.byType(ProductLookupField),
+        matching: find.byType(TextFormField),
+      );
+      await tester.tap(lookupField);
+      await tester.pump();
+      await tester.pump();
+
+      expect(lookupFocusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      keyboardInset.value = 280;
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TerminalPdaLineCard), findsOneWidget);
+      expect(lookupFocusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      tester.testTextInput.enterText('8690000000099');
+      await tester.pump();
+
+      expect(lookupController.text, '8690000000099');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'TerminalCreateInputDock preserves lookup focus and keyboard when header hides on small screen (360x640)',
+    (tester) async {
+      final lookupController = TextEditingController(text: '8690000000011');
+      final lookupFocusNode = FocusNode();
+      final quantityController = TextEditingController(text: '1');
+      final keyboardInset = ValueNotifier<double>(0);
+      addTearDown(lookupController.dispose);
+      addTearDown(lookupFocusNode.dispose);
+      addTearDown(quantityController.dispose);
+      addTearDown(keyboardInset.dispose);
+
+      await tester.pumpWidget(
+        ValueListenableBuilder<double>(
+          valueListenable: keyboardInset,
+          builder: (context, bottomInset, _) {
+            return MediaQuery(
+              data: MediaQueryData(
+                size: const Size(360, 640),
+                viewInsets: EdgeInsets.only(bottom: bottomInset),
+              ),
+              child: MaterialApp(
+                home: Scaffold(
+                  resizeToAvoidBottomInset: false,
+                  body: SingleChildScrollView(
+                    padding: const EdgeInsets.all(8),
+                    child: TerminalCreateInputDock(
+                      compactChild: ProductDraftEntryPanel(
+                        stockCode: '006541',
+                        stockName: 'COCA COLA 2 LT ZERO SUGAR',
+                        quantityController: quantityController,
+                        unitLabel: 'ADET',
+                        barcode: '8690000000011',
+                        scanRow: ProductLookupField(
+                          controller: lookupController,
+                          focusNode: lookupFocusNode,
+                          onSubmit: () {},
+                        ),
+                        onConfirm: () {},
+                        onCancel: () {},
+                      ),
+                      children: const <Widget>[Text('Belge Basligi')],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belge Basligi'), findsOneWidget);
+
+      final lookupField = find.descendant(
+        of: find.byType(ProductLookupField),
+        matching: find.byType(TextFormField),
+      );
+      await tester.tap(lookupField);
+      await tester.pump();
+      await tester.pump();
+
+      expect(lookupFocusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      keyboardInset.value = 240;
+      await tester.pumpAndSettle();
+
+      expect(find.text('Belge Basligi'), findsNothing);
+      expect(lookupFocusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+
+      tester.testTextInput.enterText('8690000000077');
+      await tester.pump();
+
+      expect(lookupController.text, '8690000000077');
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

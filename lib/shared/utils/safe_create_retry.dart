@@ -78,7 +78,10 @@ SafeCreateFailureKind classifySafeCreateFailure({
 
   final normalized = (message ?? '').trim().toLowerCase();
   if (statusCode == 404) {
-    return SafeCreateFailureKind.retrySameRequest;
+    // A direct status lookup can legitimately return 404 when a locally
+    // preserved request never reached the API. It is not an uncertain write
+    // and must not remain in the automatic status-check rotation.
+    return SafeCreateFailureKind.statusNotFound;
   }
   if (statusCode == 409) {
     if (normalized.contains('multiple mikro documents') ||
@@ -263,8 +266,8 @@ String safeCreatePendingActionLabel(SafeCreateFailureKind kind) {
     SafeCreateFailureKind.officialDocumentAlreadyReceived => 'Listeyi Yenile',
     SafeCreateFailureKind.recheckExisting => 'Taslakta Korundu',
     SafeCreateFailureKind.manualReview ||
-    SafeCreateFailureKind.multipleDocuments ||
-    SafeCreateFailureKind.statusNotFound => 'Destek gerekli',
+    SafeCreateFailureKind.multipleDocuments => 'Destek gerekli',
+    SafeCreateFailureKind.statusNotFound => 'Taslakta Korundu',
     SafeCreateFailureKind.notRetryable => 'Islem Kullanilamaz',
     SafeCreateFailureKind.cancelled => 'Yetkili Tarafindan Iptal Edildi',
     SafeCreateFailureKind.waitAndCheck ||
@@ -340,8 +343,9 @@ String _safeCreateRetryErrorMessageForKind(
       'Kaydin Mikro\'ya ulasmadigi kesinlesti. Bilgiler cihaz taslaginda '
           'korundu. Baglantiyi kontrol edip Kaydet dugmesine yeniden basin.',
     SafeCreateFailureKind.statusNotFound =>
-      'Bu guvenli kaydin sunucu durum izi bulunamadi. Yeni kimlik uretmeyin; '
-          'destek birimine bildirin.',
+      'Bu kayit icin sunucuda baslamis bir islem bulunamadi. Bekleyen teknik '
+          'kayit kapatildi; girdiginiz bilgiler taslakta korundu. Baglantiyi '
+          'kontrol edip taslagi yeniden kaydedebilirsiniz.',
     SafeCreateFailureKind.uncertain =>
       error.statusCode == 409 || _isLegacyCancellationMessage(error.message)
           ? safeCreateRetryConflictMessage
