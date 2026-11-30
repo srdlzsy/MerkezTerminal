@@ -72,6 +72,7 @@ class _GivenWarehouseOrderCreateSheetState
   bool _isPreparingSubmit = false;
   bool _isGreenGrocerPreviewEnabled = true;
   late bool _isGreenGrocerFeatureEnabled;
+  bool _isGreenGrocerCaseRequestReferenceMode = false;
   int _greenGrocerSourceWarehouseNo = 56;
   bool _greenGrocerRequireOrderUserManualApproval = false;
   bool _greenGrocerAuthDbTrackingEnabled = false;
@@ -119,6 +120,11 @@ class _GivenWarehouseOrderCreateSheetState
         widget.greenGrocerProductCasesRepository != null &&
         _isGreenGrocerPreviewEnabled;
   }
+
+  bool get _isGreenGrocerCaseRequestFlow =>
+      !_isGreenGrocerCapabilitiesLoading &&
+      _selectedSourceWarehouseNo == _greenGrocerSourceWarehouseNo &&
+      _isGreenGrocerCaseRequestReferenceMode;
 
   @override
   void initState() {
@@ -177,7 +183,9 @@ class _GivenWarehouseOrderCreateSheetState
         return;
       }
       setState(() {
-        _isGreenGrocerFeatureEnabled = capabilities.enabled;
+        _isGreenGrocerFeatureEnabled = capabilities.quantityConversionEnabled;
+        _isGreenGrocerCaseRequestReferenceMode =
+            capabilities.isCaseRequestReferenceMode;
         _greenGrocerRequireOrderUserManualApproval =
             capabilities.requireOrderUserManualApproval;
         _greenGrocerAuthDbTrackingEnabled = capabilities.authDbTrackingEnabled;
@@ -1576,6 +1584,10 @@ class _GivenWarehouseOrderCreateSheetState
     _CreateLineDraft line,
     ProductLookupItem product,
   ) {
+    if (_isGreenGrocerCaseRequestLine(line)) {
+      return 'kasa';
+    }
+
     if (!_shouldResolveGreenGrocerLine(line)) {
       return product.unitName;
     }
@@ -1590,6 +1602,10 @@ class _GivenWarehouseOrderCreateSheetState
   }
 
   String _greenGrocerQuantityLabel(_CreateLineDraft line) {
+    if (_isGreenGrocerCaseRequestLine(line)) {
+      return 'Miktar (kasa)';
+    }
+
     if (!_shouldResolveGreenGrocerLine(line)) {
       return 'Miktar';
     }
@@ -1601,6 +1617,20 @@ class _GivenWarehouseOrderCreateSheetState
     }
 
     return 'Miktar (kasa/koli)';
+  }
+
+  bool _isGreenGrocerCaseRequestLine(_CreateLineDraft line) {
+    if (!_isGreenGrocerCaseRequestFlow) {
+      return false;
+    }
+
+    final product = line.selectedProduct;
+    if (product == null || product.unitName.trim().toUpperCase() != 'KG') {
+      return false;
+    }
+
+    final modelCode = product.modelCode.trim().toUpperCase();
+    return modelCode.isEmpty || _greenGrocerModelCodes.contains(modelCode);
   }
 
   String? _productPackageLabel(ProductLookupItem product) {

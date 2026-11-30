@@ -66325,7 +66325,7 @@
             "in": "query",
             "schema": {
               "maximum": 2147483647,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer",
               "format": "int32"
             }
@@ -66335,7 +66335,7 @@
             "in": "query",
             "schema": {
               "maximum": 2147483647,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer",
               "format": "int32"
             }
@@ -66713,7 +66713,7 @@
             "in": "query",
             "schema": {
               "maximum": 2147483647,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer",
               "format": "int32"
             }
@@ -66723,7 +66723,7 @@
             "in": "query",
             "schema": {
               "maximum": 2147483647,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer",
               "format": "int32"
             }
@@ -66949,7 +66949,7 @@
             "in": "query",
             "schema": {
               "maximum": 2147483647,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer",
               "format": "int32"
             }
@@ -66959,7 +66959,7 @@
             "in": "query",
             "schema": {
               "maximum": 2147483647,
-              "minimum": 1,
+              "minimum": 0,
               "type": "integer",
               "format": "int32"
             }
@@ -122213,6 +122213,16 @@
           "severeOverDeliveryMultiplier": {
             "type": "number",
             "format": "double"
+          },
+          "workflowMode": {
+            "type": "string",
+            "nullable": true
+          },
+          "workflowEnabled": {
+            "type": "boolean"
+          },
+          "quantityConversionEnabled": {
+            "type": "boolean"
           }
         },
         "additionalProperties": false
@@ -128187,6 +128197,29 @@
             "items": {
               "type": "string"
             },
+            "nullable": true
+          },
+          "alreadyInMicro": {
+            "type": "boolean"
+          },
+          "existingMicroDocument": {
+            "type": "string",
+            "nullable": true
+          },
+          "suggestedDocumentSeries": {
+            "type": "string",
+            "nullable": true
+          },
+          "suggestedDocumentOrderNo": {
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "canTransferToMicro": {
+            "type": "boolean"
+          },
+          "microTransferMessage": {
+            "type": "string",
             "nullable": true
           }
         },
@@ -137281,6 +137314,27 @@
         },
         "additionalProperties": false
       },
+      "FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerRequestDto": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestedCaseCount": {
+            "type": "number",
+            "format": "double"
+          },
+          "displayUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "isReferenceOnly": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
       "FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineItemDto": {
         "type": "object",
         "properties": {
@@ -137354,6 +137408,9 @@
           "barcode": {
             "type": "string",
             "nullable": true
+          },
+          "greenGrocerRequest": {
+            "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerRequestDto"
           }
         },
         "additionalProperties": false
@@ -142178,14 +142235,14 @@
           },
           "inputWarehouseNo": {
             "maximum": 2147483647,
-            "minimum": 1,
+            "minimum": 0,
             "type": "integer",
             "format": "int32",
             "nullable": true
           },
           "outputWarehouseNo": {
             "maximum": 2147483647,
-            "minimum": 1,
+            "minimum": 0,
             "type": "integer",
             "format": "int32",
             "nullable": true
@@ -146344,6 +146401,18 @@
             "type": "string",
             "nullable": true
           },
+          "invoiceUuid": {
+            "maxLength": 50,
+            "minLength": 0,
+            "type": "string",
+            "nullable": true
+          },
+          "invoiceDocumentId": {
+            "maxLength": 25,
+            "minLength": 0,
+            "type": "string",
+            "nullable": true
+          },
           "mikroUserNo": {
             "maximum": 32767,
             "minimum": 0,
@@ -146434,7 +146503,6 @@
       "FurpaMerkezApi.WebApi.Controllers.Modules.KasaIslemleri.ManavMalKabulVeEtiket.SaveManavMalKabulVeEtiketAcceptanceRecordHttpRequest": {
         "required": [
           "caseType",
-          "documentNo",
           "receivedBy",
           "stockBarcode",
           "stockCode",
@@ -146463,7 +146531,8 @@
           "documentNo": {
             "maxLength": 25,
             "minLength": 0,
-            "type": "string"
+            "type": "string",
+            "nullable": true
           },
           "stockCode": {
             "maxLength": 25,

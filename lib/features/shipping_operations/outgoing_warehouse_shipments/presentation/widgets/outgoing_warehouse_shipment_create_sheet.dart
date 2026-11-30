@@ -357,8 +357,12 @@ class _OutgoingWarehouseShipmentCreateSheetState
       return;
     }
 
-    final linkedLines = selectedOrder.detail.items
-        .where(_shouldIncludeOrderItemForShipment)
+    final orderedItems =
+        selectedOrder.detail.items
+            .where(_shouldIncludeOrderItemForShipment)
+            .toList(growable: false)
+          ..sort(_compareOrderItemsByStockName);
+    final linkedLines = orderedItems
         .map(_createLinkedOrderLine)
         .toList(growable: false);
 
@@ -1029,6 +1033,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
 
     final increment = addedQuantity ?? 1;
     setState(() {
+      line.recordLabelScan();
       line.quantityController.text = productEntryController.formatQuantity(
         productEntryController.readQuantity(
               line.quantityController.text,
@@ -1570,6 +1575,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       unitMultiplier: product.unitMultiplier,
     );
     existingLine.applyScannedProduct(product);
+    existingLine.recordLabelScan();
     existingLine.quantityController.text = quantityText;
     if (syncQuantityStep) {
       existingLine.quantityStep = line.quantityStep;
@@ -2044,10 +2050,9 @@ class _OutgoingWarehouseShipmentCreateSheetState
               ? null
               : line.lineGuid,
           greenGrocerOverDeliveryConfirmed: false,
-          greenGrocerActualCaseCount: _estimateCurrentGreenGrocerCaseCount(
-            line,
-            quantity,
-          ),
+          greenGrocerActualCaseCount: line.greenGrocerRequest != null
+              ? line.scannedLabelCount.toDouble()
+              : _estimateCurrentGreenGrocerCaseCount(line, quantity),
           stockCode: stockCode,
           quantity: quantity,
           unitPrice: line.selectedProduct?.price ?? line.unitPrice,
@@ -2904,14 +2909,42 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return int.tryParse(value.trim());
   }
 
+  static int _compareOrderItemsByStockName(
+    WarehouseOrderDetailItem left,
+    WarehouseOrderDetailItem right,
+  ) {
+    final nameComparison = _turkishSortKey(
+      left.stockName,
+    ).compareTo(_turkishSortKey(right.stockName));
+    if (nameComparison != 0) {
+      return nameComparison;
+    }
+
+    return left.stockCode.compareTo(right.stockCode);
+  }
+
+  static String _turkishSortKey(String value) {
+    return value
+        .trim()
+        .toUpperCase()
+        .replaceAll('Ç', 'C~')
+        .replaceAll('Ğ', 'G~')
+        .replaceAll('İ', 'I~')
+        .replaceAll('Ö', 'O~')
+        .replaceAll('Ş', 'S~')
+        .replaceAll('Ü', 'U~');
+  }
+
   bool _shouldIncludeOrderItemForShipment(WarehouseOrderDetailItem item) {
     if (item.remainingQuantity > 0) {
       return true;
     }
 
     return item.greenGrocerCase != null ||
+        item.greenGrocerRequest != null ||
         (!_isGreenGrocerOrderLinkingEnabled &&
             _isGreenGrocerSourceWarehouse &&
+            _isGreenGrocerCaseRequestUnit(item.unitName) &&
             _isGreenGrocerShipmentModel(
               modelCode: item.modelCode,
               stockName: item.stockName,
@@ -2928,7 +2961,9 @@ class _OutgoingWarehouseShipmentCreateSheetState
 
   bool _isGreenGrocerShipmentLine(_LinkedShipmentLineDraft line) {
     return line.greenGrocerCase != null ||
+        line.greenGrocerRequest != null ||
         (_isGreenGrocerSourceWarehouse &&
+            _isGreenGrocerCaseRequestUnit(line.unitName) &&
             _isGreenGrocerShipmentModel(
               modelCode: line.modelCode,
               stockName: line.stockName,
@@ -2936,16 +2971,25 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   bool _shouldDetachGreenGrocerOrderLink(_LinkedShipmentLineDraft line) {
+    if (line.greenGrocerRequest != null) {
+      return true;
+    }
+
     if (line.greenGrocerCase != null) {
       return !line.greenGrocerCase!.allowOrderLinking;
     }
 
     return !_isGreenGrocerOrderLinkingEnabled &&
         _isGreenGrocerSourceWarehouse &&
+        _isGreenGrocerCaseRequestUnit(line.unitName) &&
         _isGreenGrocerShipmentModel(
           modelCode: line.modelCode,
           stockName: line.stockName,
         );
+  }
+
+  bool _isGreenGrocerCaseRequestUnit(String unitName) {
+    return unitName.trim().toUpperCase() == 'KG';
   }
 
   bool get _isGreenGrocerOrderLinkingEnabled {
@@ -2956,7 +3000,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
   bool get _isGreenGrocerSourceWarehouse {
     final capabilities = _greenGrocerCapabilities;
     if (capabilities != null) {
-      return capabilities.enabled &&
+      return capabilities.workflowEnabled &&
           _parseInt(widget.defaultWarehouseNo) ==
               capabilities.sourceWarehouseNo;
     }
@@ -3289,6 +3333,7 @@ class _LinkedShipmentLineCard extends StatelessWidget {
 
     if (!isFreshEntry) {
       final greenGrocerCase = line.greenGrocerCase;
+      final greenGrocerRequest = line.greenGrocerRequest;
       final currentQuantity = productEntryController.readQuantity(
         line.quantityController.text,
         fallback: 0,
@@ -3306,7 +3351,10 @@ class _LinkedShipmentLineCard extends StatelessWidget {
                   (greenGrocerCase.actualShippedCaseCount ?? 0) +
                           currentCaseCount >
                       greenGrocerCase.inputQuantity));
-      final orderMetadata = greenGrocerCase != null
+      final orderMetadata = greenGrocerRequest != null
+          ? 'Talep ${AppFormatters.quantity(greenGrocerRequest.requestedCaseCount)} kasa | '
+                'Okutulan ${line.scannedLabelCount}'
+          : greenGrocerCase != null
           ? greenGrocerCase.inputQuantity > 0
                 ? 'Kasa ${AppFormatters.quantity(greenGrocerCase.inputQuantity)}'
                 : null
@@ -3359,7 +3407,9 @@ class _LinkedShipmentLineCard extends StatelessWidget {
             canDelete: canRemove,
             onDelete: onRemove,
             onMinimumReached: canRemove ? onRemove : null,
-            expandedExtraChild: greenGrocerCase != null
+            expandedExtraChild: greenGrocerRequest != null
+                ? _GreenGrocerCaseRequestBand(line: line)
+                : greenGrocerCase != null
                 ? _GreenGrocerShipmentBand(line: line)
                 : line.isOrderLinked
                 ? _OrderLinkedLineProgressBand(
@@ -4725,6 +4775,8 @@ class _LinkedShipmentLineDraft {
     required this.projectCode,
     required this.warehouseOrderNo,
     this.greenGrocerCase,
+    this.greenGrocerRequest,
+    this.scannedLabelCount = 0,
     this.quantityStep = 1,
     this.selectedProduct,
     this.onChanged,
@@ -4754,6 +4806,8 @@ class _LinkedShipmentLineDraft {
   final String projectCode;
   final String warehouseOrderNo;
   final WarehouseOrderLineGreenGrocerCase? greenGrocerCase;
+  final WarehouseOrderLineGreenGrocerRequest? greenGrocerRequest;
+  int scannedLabelCount;
   final TextEditingController quantityController;
   final FocusNode barcodeFocusNode = FocusNode();
   final VoidCallback? onChanged;
@@ -4827,6 +4881,7 @@ class _LinkedShipmentLineDraft {
       projectCode: item.projectCode,
       warehouseOrderNo: '',
       greenGrocerCase: item.greenGrocerCase,
+      greenGrocerRequest: item.greenGrocerRequest,
       onChanged: onChanged,
     );
     draft.barcodeController.text = item.barcode;
@@ -4842,6 +4897,9 @@ class _LinkedShipmentLineDraft {
         ? null
         : ProductLookupItem.fromJson(productJson);
     final greenGrocerJson = _shipmentDraftMap(json['greenGrocerCase']);
+    final greenGrocerRequestJson = _shipmentDraftMap(
+      json['greenGrocerRequest'],
+    );
     final draft = _LinkedShipmentLineDraft(
       lineGuid: json['lineGuid']?.toString() ?? '',
       modelCode: json['modelCode']?.toString() ?? '',
@@ -4861,6 +4919,13 @@ class _LinkedShipmentLineDraft {
       greenGrocerCase: greenGrocerJson == null
           ? null
           : WarehouseOrderLineGreenGrocerCase.fromJson(greenGrocerJson),
+      greenGrocerRequest: greenGrocerRequestJson == null
+          ? null
+          : WarehouseOrderLineGreenGrocerRequest.fromJson(
+              greenGrocerRequestJson,
+            ),
+      scannedLabelCount:
+          int.tryParse(json['scannedLabelCount']?.toString() ?? '') ?? 0,
       quantityStep: _shipmentQuantityStep(json['quantityStep']),
       selectedProduct: selectedProduct,
       onChanged: onChanged,
@@ -4874,6 +4939,7 @@ class _LinkedShipmentLineDraft {
 
   void applyProduct(ProductLookupItem product) {
     applyScannedProduct(product);
+    recordLabelScan();
     if (quantityController.text.trim().isEmpty) {
       quantityController.text = productEntryController.formatQuantity(1);
     }
@@ -4895,6 +4961,11 @@ class _LinkedShipmentLineDraft {
 
   void clearShipmentQuantity() {
     quantityController.clear();
+    scannedLabelCount = 0;
+  }
+
+  void recordLabelScan() {
+    scannedLabelCount += 1;
   }
 
   void clear() {
@@ -4904,6 +4975,7 @@ class _LinkedShipmentLineDraft {
     stockNameController.clear();
     unitNameController.clear();
     quantityController.clear();
+    scannedLabelCount = 0;
     selectedProduct = null;
     quantityStep = 1;
     _lookupStatusMessage = null;
@@ -4954,6 +5026,8 @@ class _LinkedShipmentLineDraft {
       'projectCode': projectCode,
       'warehouseOrderNo': warehouseOrderNo,
       'greenGrocerCase': greenGrocerCase?.toJson(),
+      'greenGrocerRequest': greenGrocerRequest?.toJson(),
+      'scannedLabelCount': scannedLabelCount,
       'quantity': quantityController.text,
       'quantityStep': quantityStep,
       'selectedProduct': selectedProduct == null
@@ -5455,6 +5529,93 @@ class _OrderLinkedLineProgressBand extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _GreenGrocerCaseRequestBand extends StatelessWidget {
+  const _GreenGrocerCaseRequestBand({required this.line});
+
+  final _LinkedShipmentLineDraft line;
+
+  @override
+  Widget build(BuildContext context) {
+    final request = line.greenGrocerRequest!;
+    final requested = request.requestedCaseCount;
+    final scanned = line.scannedLabelCount.toDouble();
+    final exceeded = requested > 0 && scanned > requested;
+    final complete = requested > 0 && scanned >= requested;
+    final color = exceeded
+        ? Theme.of(context).colorScheme.error
+        : complete
+        ? Colors.teal.shade700
+        : Colors.blueGrey.shade700;
+    final status = exceeded
+        ? 'Talep asildi'
+        : complete
+        ? 'Etiket tamam'
+        : 'Etiket bekliyor';
+    final progress = requested > 0
+        ? (scanned / requested).clamp(0.0, 1.0)
+        : 0.0;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        border: Border.all(color: color.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(
+                exceeded
+                    ? Icons.warning_amber_rounded
+                    : complete
+                    ? Icons.check_circle_outline_rounded
+                    : Icons.qr_code_scanner_rounded,
+                size: 15,
+                color: color,
+              ),
+              const SizedBox(width: 5),
+              Expanded(
+                child: Text(
+                  'Sube talebi ${AppFormatters.quantity(requested)} kasa | '
+                  'Okutulan ${line.scannedLabelCount}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Text(
+                status,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: color,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          if (requested > 0) ...<Widget>[
+            const SizedBox(height: 4),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(2),
+              child: LinearProgressIndicator(
+                value: progress,
+                minHeight: 3,
+                backgroundColor: color.withValues(alpha: 0.16),
+                valueColor: AlwaysStoppedAnimation<Color>(color),
+              ),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

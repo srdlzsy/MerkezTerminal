@@ -7,7 +7,7 @@ Kapsam: kayitli HTTP method/route ve alias'lar, binding kaynagi, request alanlar
 
 `bildirilmemis` response tipi, runtime cevabinin bos oldugu anlamina gelmez. Anonim endpointler konfigurasyon/ag/servis kontrollerine tabi olabilir. JWT fallback policy, acik Authorize olmasa da uygulanir.
 
-Endpoint sayisi (method + route): 870. Model sayisi: 859.
+Endpoint sayisi (method + route): 870. Model sayisi: 860.
 
 Bunlara ek olarak EndpointDataSource uzerinden dogrulanan iki health route'u vardir: `/health/live`, `/health/ready`. Bu middleware route'larinda method kisiti yoktur; istemci GET kullanmalidir. Anonimdir, JSON dondurur; Healthy/Degraded=200, Unhealthy=503. `live` yalniz prosesi, `ready` core_dependencies, operations_export_path ve background_workers kontrollerini olcer. Alanlar: status (string), durationMilliseconds (number), checks (ad -> status/durationMilliseconds/description/data). Tum runtime route'lari envanterde yer alir; yeni ve ApiExplorer disinda kalan route eklenirse test basarisiz olur.
 
@@ -5513,9 +5513,12 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `enabled` | boolean | Hayir |  |
 | `modelCodes` | string[] | Hayir | nullable |
 | `orderLinkingEnabled` | boolean | Hayir |  |
+| `quantityConversionEnabled` | boolean | Hayir |  |
 | `requireOrderUserManualApproval` | boolean | Hayir |  |
 | `severeOverDeliveryMultiplier` | number (double) | Hayir |  |
 | `sourceWarehouseNo` | integer (int32) | Hayir |  |
+| `workflowEnabled` | boolean | Hayir |  |
+| `workflowMode` | string | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Modules.GreenGrocer.ProductCases.GreenGrocerProductCaseProfileDto
 
@@ -7384,10 +7387,13 @@ Enum degerleri JSON sozlesmesinde bulunur.
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
+| `alreadyInMicro` | boolean | Hayir |  |
 | `canStartAcceptance` | boolean | Hayir |  |
+| `canTransferToMicro` | boolean | Hayir |  |
 | `despatchId` | string | Hayir | nullable |
 | `documentCurrencyCode` | string | Hayir | nullable |
 | `documentId` | string | Hayir | nullable |
+| `existingMicroDocument` | string | Hayir | nullable |
 | `invoiceId` | string | Hayir | nullable |
 | `invoiceLookupId` | string | Hayir | nullable |
 | `invoiceTypeCode` | string | Hayir | nullable |
@@ -7395,7 +7401,10 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `lines` | FurpaMerkezApi.Application.Modules.KasaIslemleri.ManavMalKabulVeEtiket.ManavMalKabulVeEtiketInvoiceLineDto[] | Hayir | nullable |
 | `matchedSupplierCode` | string | Hayir | nullable |
 | `matchedSupplierName` | string | Hayir | nullable |
+| `microTransferMessage` | string | Hayir | nullable |
 | `payableAmount` | number (double) | Hayir |  |
+| `suggestedDocumentOrderNo` | integer (int32) | Hayir | nullable |
+| `suggestedDocumentSeries` | string | Hayir | nullable |
 | `supplierTaxNo` | string | Hayir | nullable |
 | `supplierTitle` | string | Hayir | nullable |
 | `taxExclusiveAmount` | number (double) | Hayir |  |
@@ -10285,6 +10294,15 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `status` | string | Hayir | nullable |
 | `unitsPerCase` | number (double) | Hayir | nullable |
 
+### FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerRequestDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `displayUnit` | string | Hayir | nullable |
+| `isReferenceOnly` | boolean | Hayir |  |
+| `mode` | string | Hayir | nullable |
+| `requestedCaseCount` | number (double) | Hayir |  |
+
 ### FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineItemDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -10293,6 +10311,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `deliveredQuantity` | number (double) | Hayir |  |
 | `description` | string | Hayir | nullable |
 | `greenGrocerCase` | FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerCaseDto | Hayir |  |
+| `greenGrocerRequest` | FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerRequestDto | Hayir |  |
 | `isClosed` | boolean | Hayir |  |
 | `lineAmount` | number (double) | Hayir |  |
 | `lineGuid` | string (uuid) | Hayir | nullable |
@@ -11579,11 +11598,11 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `documentSerie` | string | Evet | minLength=0; maxLength=20 |
 | `documentType` | integer (int32) | Hayir | min=0; max=255; nullable |
 | `hardDelete` | boolean | Hayir |  |
-| `inputWarehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
+| `inputWarehouseNo` | integer (int32) | Hayir | min=0; max=2147483647; nullable |
 | `movementKind` | integer (int32) | Hayir | min=0; max=255; nullable |
 | `movementType` | integer (int32) | Hayir | min=0; max=255; nullable |
 | `normalReturn` | integer (int32) | Hayir | min=0; max=255; nullable |
-| `outputWarehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
+| `outputWarehouseNo` | integer (int32) | Hayir | min=0; max=2147483647; nullable |
 | `warehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
 
 ### FurpaMerkezApi.WebApi.Controllers.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.StockMovementHeaderPatchHttpRequest
@@ -12682,6 +12701,8 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `documentNo` | string | Hayir | minLength=0; maxLength=25; nullable |
 | `documentOrderNo` | integer (int32) | Hayir | min=0; max=2147483647; nullable |
 | `documentSeries` | string | Hayir | minLength=0; maxLength=25; nullable |
+| `invoiceDocumentId` | string | Hayir | minLength=0; maxLength=25; nullable |
+| `invoiceUuid` | string | Hayir | minLength=0; maxLength=50; nullable |
 | `lines` | FurpaMerkezApi.WebApi.Controllers.Modules.KasaIslemleri.ManavMalKabulVeEtiket.ManavMalKabulVeEtiketCreateMicroGoodsReceiptLineHttpRequest[] | Evet |  |
 | `markAcceptanceRecordsTransferred` | boolean | Hayir |  |
 | `mikroUserNo` | integer (int32) | Hayir | min=0; max=32767; nullable |
@@ -12708,7 +12729,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `caseCount` | integer (int32) | Hayir | nullable |
 | `caseTare` | number (double) | Hayir |  |
 | `caseType` | string | Evet | minLength=0; maxLength=20 |
-| `documentNo` | string | Evet | minLength=0; maxLength=25 |
+| `documentNo` | string | Hayir | minLength=0; maxLength=25; nullable |
 | `documentSeries` | string | Hayir | minLength=0; maxLength=25; nullable |
 | `grossWeight` | number (double) | Hayir |  |
 | `palletTare` | number (double) | Hayir | nullable |

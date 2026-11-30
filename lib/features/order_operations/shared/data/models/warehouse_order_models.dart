@@ -770,6 +770,7 @@ class WarehouseOrderDetailItem {
     this.barcode = '',
     this.lineGuid = '',
     this.greenGrocerCase,
+    this.greenGrocerRequest,
   });
 
   final int lineNo;
@@ -790,6 +791,7 @@ class WarehouseOrderDetailItem {
   final String barcode;
   final String lineGuid;
   final WarehouseOrderLineGreenGrocerCase? greenGrocerCase;
+  final WarehouseOrderLineGreenGrocerRequest? greenGrocerRequest;
 
   factory WarehouseOrderDetailItem.fromJson(JsonMap json) {
     return WarehouseOrderDetailItem(
@@ -815,8 +817,38 @@ class WarehouseOrderDetailItem {
       barcode: _readString(json['barcode']),
       lineGuid: _readString(json['lineGuid']),
       greenGrocerCase: _readGreenGrocerCase(json['greenGrocerCase']),
+      greenGrocerRequest: _readGreenGrocerRequest(json['greenGrocerRequest']),
     );
   }
+}
+
+class WarehouseOrderLineGreenGrocerRequest {
+  const WarehouseOrderLineGreenGrocerRequest({
+    required this.mode,
+    required this.requestedCaseCount,
+    required this.displayUnit,
+    required this.isReferenceOnly,
+  });
+
+  final String mode;
+  final double requestedCaseCount;
+  final String displayUnit;
+  final bool isReferenceOnly;
+
+  JsonMap toJson() => <String, dynamic>{
+    'mode': mode,
+    'requestedCaseCount': requestedCaseCount,
+    'displayUnit': displayUnit,
+    'isReferenceOnly': isReferenceOnly,
+  };
+
+  factory WarehouseOrderLineGreenGrocerRequest.fromJson(JsonMap json) =>
+      WarehouseOrderLineGreenGrocerRequest(
+        mode: _readString(json['mode']),
+        requestedCaseCount: _readDouble(json['requestedCaseCount']),
+        displayUnit: _readString(json['displayUnit']),
+        isReferenceOnly: _readBool(json['isReferenceOnly']),
+      );
 }
 
 WarehouseOrderLineGreenGrocerCase? _readGreenGrocerCase(Object? value) {
@@ -826,6 +858,13 @@ WarehouseOrderLineGreenGrocerCase? _readGreenGrocerCase(Object? value) {
   }
 
   return WarehouseOrderLineGreenGrocerCase.fromJson(map);
+}
+
+WarehouseOrderLineGreenGrocerRequest? _readGreenGrocerRequest(Object? value) {
+  final map = _readJsonMap(value);
+  return map == null
+      ? null
+      : WarehouseOrderLineGreenGrocerRequest.fromJson(map);
 }
 
 bool _readBool(Object? value) {

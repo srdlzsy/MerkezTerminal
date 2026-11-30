@@ -268,7 +268,11 @@ class GreenGrocerProductCaseCapabilities {
     required this.modelCodes,
     required this.defaultOverDeliveryTolerancePercent,
     required this.severeOverDeliveryMultiplier,
-  });
+    this.workflowMode = 'Disabled',
+    bool? workflowEnabled,
+    bool? quantityConversionEnabled,
+  }) : workflowEnabled = workflowEnabled ?? enabled,
+       quantityConversionEnabled = quantityConversionEnabled ?? enabled;
 
   final bool enabled;
   final bool orderLinkingEnabled;
@@ -279,8 +283,16 @@ class GreenGrocerProductCaseCapabilities {
   final List<String> modelCodes;
   final double defaultOverDeliveryTolerancePercent;
   final double severeOverDeliveryMultiplier;
+  final String workflowMode;
+  final bool workflowEnabled;
+  final bool quantityConversionEnabled;
+
+  bool get isCaseRequestReferenceMode =>
+      workflowEnabled &&
+      workflowMode.trim().toLowerCase() == 'caserequestreference';
 
   factory GreenGrocerProductCaseCapabilities.fromJson(JsonMap json) {
+    final enabled = _readBool(json['enabled']);
     final defaultOverDeliveryTolerancePercent = _readNullableDouble(
       json['defaultOverDeliveryTolerancePercent'],
     );
@@ -292,7 +304,7 @@ class GreenGrocerProductCaseCapabilities {
         : const <String>['10', '11', '12', '23'];
 
     return GreenGrocerProductCaseCapabilities(
-      enabled: _readBool(json['enabled']),
+      enabled: enabled,
       orderLinkingEnabled: _readBool(json['orderLinkingEnabled']),
       requireOrderUserManualApproval: _readBool(
         json['requireOrderUserManualApproval'],
@@ -313,6 +325,15 @@ class GreenGrocerProductCaseCapabilities {
               severeOverDeliveryMultiplier > 1
           ? severeOverDeliveryMultiplier
           : 1.5,
+      workflowMode: _readString(json['workflowMode']).trim().isEmpty
+          ? 'Disabled'
+          : _readString(json['workflowMode']).trim(),
+      workflowEnabled: json.containsKey('workflowEnabled')
+          ? _readBool(json['workflowEnabled'])
+          : null,
+      quantityConversionEnabled: json.containsKey('quantityConversionEnabled')
+          ? _readBool(json['quantityConversionEnabled'])
+          : null,
     );
   }
 }

@@ -59,6 +59,24 @@ void main() {
     expect(capabilities.modelCodes, isEmpty);
   });
 
+  test('case request reference mode does not enable quantity conversion', () {
+    final capabilities = GreenGrocerProductCaseCapabilities.fromJson(
+      const <String, dynamic>{
+        'enabled': false,
+        'workflowMode': 'CaseRequestReference',
+        'workflowEnabled': true,
+        'quantityConversionEnabled': false,
+        'orderLinkingEnabled': false,
+        'sourceWarehouseNo': 56,
+        'modelCodes': <String>['10', '11', '12', '23'],
+      },
+    );
+
+    expect(capabilities.isCaseRequestReferenceMode, isTrue);
+    expect(capabilities.quantityConversionEnabled, isFalse);
+    expect(capabilities.orderLinkingEnabled, isFalse);
+  });
+
   test(
     'explicit zero tolerance remains valid while invalid multiplier falls back',
     () {
