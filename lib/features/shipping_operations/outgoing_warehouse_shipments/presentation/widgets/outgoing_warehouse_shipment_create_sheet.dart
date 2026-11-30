@@ -2046,7 +2046,8 @@ class _OutgoingWarehouseShipmentCreateSheetState
           warehouseOrderLineGuid: _shouldDetachGreenGrocerOrderLink(line)
               ? null
               : line.lineGuid,
-          greenGrocerReferenceOrderLineGuid: line.greenGrocerCase == null
+          greenGrocerReferenceOrderLineGuid:
+              line.greenGrocerCase == null && line.greenGrocerRequest == null
               ? null
               : line.lineGuid,
           greenGrocerOverDeliveryConfirmed: false,

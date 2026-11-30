@@ -776,6 +776,109 @@ void main() {
   );
 
   testWidgets(
+    'submits manav case request with scanned label count and order reference',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      WarehouseShipmentCreateRequest? request;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                return FilledButton(
+                  onPressed: () async {
+                    request =
+                        await showModalBottomSheet<
+                          WarehouseShipmentCreateRequest
+                        >(
+                          context: context,
+                          isScrollControlled: true,
+                          builder: (_) => OutgoingWarehouseShipmentCreateSheet(
+                            repository:
+                                _FakeOutgoingWarehouseShipmentsRepository(
+                                  barcodeResolutionBuilder: (request) {
+                                    return buildBarcodeResolutionResult(
+                                      barcode: request.barcode,
+                                      warehouseNo: 56,
+                                      stockCode: '015792',
+                                      stockName: 'MNV Test Urun',
+                                      unitName: 'KG',
+                                      unitMultiplier: 1,
+                                      isVariableWeightBarcode: true,
+                                      embeddedQuantity: 4.25,
+                                      embeddedQuantityUnit: 'KG',
+                                      operationType:
+                                          request.operationType ?? '',
+                                      screenCode: request.screenCode ?? '',
+                                    );
+                                  },
+                                ),
+                            receivedWarehouseOrdersRepository:
+                                _GreenGrocerRequestReceivedWarehouseOrdersRepository(),
+                            accessToken: 'token',
+                            defaultWarehouseNo: '56',
+                            mobileWarehouseCatalogRepository:
+                                _emptyWarehouseCatalogRepository(),
+                          ),
+                        );
+                  },
+                  child: const Text('Ac'),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Ac'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(TextField, 'Hedef depo no*'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('50 - MERKEZ DEPO'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Siparisli'));
+      await tester.pumpAndSettle();
+      await _dragShipmentCreateScroll(tester);
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Depo Siparisi Sec'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MNV.3001'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Talep 2 kasa | Okutulan 0'), findsOneWidget);
+
+      await _enterShipmentBarcode(tester, barcode: '2700000004250');
+      await _enterShipmentBarcode(tester, barcode: '2700000004250');
+
+      expect(find.textContaining('Okutulan 2'), findsWidgets);
+
+      await tester.scrollUntilVisible(
+        find.text('Kaydet'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await tester.pumpAndSettle();
+
+      expect(request, isNotNull);
+      expect(request!.lines, hasLength(1));
+      expect(request!.lines.single.quantity, closeTo(8.5, 0.000001));
+      expect(request!.lines.single.warehouseOrderLineGuid, isNull);
+      expect(
+        request!.lines.single.greenGrocerReferenceOrderLineGuid,
+        'manav-request-line-guid',
+      );
+      expect(request!.lines.single.greenGrocerActualCaseCount, 2);
+    },
+  );
+
+  testWidgets(
     'shows compact order kg and case estimate, warns on excess, and allows partial manav submit',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1000);
@@ -1516,6 +1619,92 @@ class _GreenGrocerReceivedWarehouseOrdersRepository
   }) async {
     return const <WarehouseLookupItem>[];
   }
+}
+
+class _GreenGrocerRequestReceivedWarehouseOrdersRepository
+    extends _GreenGrocerReceivedWarehouseOrdersRepository {
+  @override
+  Future<WarehouseOrderDetail> fetchOrderDetail({
+    required String accessToken,
+    required String documentSerie,
+    required int documentOrderNo,
+    required String warehouseNo,
+  }) async => const WarehouseOrderDetail(
+    header: WarehouseOrderDetailHeader(
+      documentKey: 'MNV-3001',
+      documentDate: null,
+      deliveryDate: null,
+      documentSerie: 'MNV',
+      documentOrderNo: 3001,
+      documentNumber: 'MNV.3001',
+      warehouseNo: 56,
+      warehouseName: 'MANAV DEPO',
+      relatedWarehouseNo: 50,
+      relatedWarehouseName: 'MERKEZ DEPO',
+      inWarehouseNo: 56,
+      inWarehouseName: 'MANAV DEPO',
+      outWarehouseNo: 50,
+      outWarehouseName: 'MERKEZ DEPO',
+      lineCount: 1,
+      totalQuantity: 2,
+      totalDeliveredQuantity: 0,
+      totalRemainingQuantity: 0,
+      totalAmount: 0,
+      isClosed: false,
+    ),
+    items: <WarehouseOrderDetailItem>[
+      WarehouseOrderDetailItem(
+        lineNo: 1,
+        stockCode: '015792',
+        stockName: 'MNV Test Urun',
+        unitName: 'KG',
+        unitPointer: 1,
+        quantity: 2,
+        deliveredQuantity: 0,
+        remainingQuantity: 0,
+        unitPrice: 0,
+        lineAmount: 0,
+        isClosed: false,
+        description: '',
+        packageCode: '',
+        projectCode: '',
+        modelCode: '10',
+        lineGuid: 'manav-request-line-guid',
+        greenGrocerRequest: WarehouseOrderLineGreenGrocerRequest(
+          mode: 'CaseRequest',
+          requestedCaseCount: 2,
+          displayUnit: 'Kasa',
+          isReferenceOnly: true,
+        ),
+      ),
+    ],
+  );
+
+  @override
+  Future<List<WarehouseOrderListItem>> fetchOrders({
+    required String accessToken,
+    required WarehouseOrderListFilter filter,
+  }) async => const <WarehouseOrderListItem>[
+    WarehouseOrderListItem(
+      documentKey: 'MNV-3001',
+      documentDate: null,
+      documentSerie: 'MNV',
+      documentOrderNo: 3001,
+      documentNumber: 'MNV.3001',
+      warehouseNo: 56,
+      warehouseName: 'MANAV DEPO',
+      relatedWarehouseNo: 50,
+      relatedWarehouseName: 'MERKEZ DEPO',
+      inWarehouseNo: 56,
+      inWarehouseName: 'MANAV DEPO',
+      outWarehouseNo: 50,
+      outWarehouseName: 'MERKEZ DEPO',
+      lineCount: 1,
+      totalQuantity: 2,
+      totalAmount: 0,
+      deliveryDate: null,
+    ),
+  ];
 }
 
 class _FakeReceivedWarehouseOrdersRepository

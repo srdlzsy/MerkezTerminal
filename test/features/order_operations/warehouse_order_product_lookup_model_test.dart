@@ -79,4 +79,26 @@ void main() {
     expect(item.greenGrocerCase!.overDeliveryTolerancePercent, 20);
     expect(item.greenGrocerCase!.severeOverDeliveryMultiplier, 1.5);
   });
+
+  test('warehouse order detail reads green grocer case request', () {
+    final item = WarehouseOrderDetailItem.fromJson(<String, dynamic>{
+      'lineNo': 1,
+      'stockCode': '015792',
+      'stockName': 'MNV DOMATES KG',
+      'unitName': 'KG',
+      'lineGuid': 'manav-request-line-guid',
+      'greenGrocerRequest': <String, dynamic>{
+        'mode': 'CaseRequest',
+        'requestedCaseCount': 3,
+        'displayUnit': 'Kasa',
+        'isReferenceOnly': true,
+      },
+    });
+
+    expect(item.greenGrocerRequest, isNotNull);
+    expect(item.greenGrocerRequest!.mode, 'CaseRequest');
+    expect(item.greenGrocerRequest!.requestedCaseCount, 3);
+    expect(item.greenGrocerRequest!.displayUnit, 'Kasa');
+    expect(item.greenGrocerRequest!.isReferenceOnly, isTrue);
+  });
 }
