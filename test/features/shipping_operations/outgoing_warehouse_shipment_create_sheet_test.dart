@@ -1262,7 +1262,7 @@ void main() {
   );
 
   testWidgets(
-    'allows over-delivery on Depot 56 ADET manav lines, starts empty, keeps warehouseOrderLineGuid, and excludes closed lines',
+    'keeps Depot 56 ADET lines in normal piece-based order flow',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1000);
       tester.view.devicePixelRatio = 1;
@@ -1313,7 +1313,7 @@ void main() {
       await tester.tap(find.text('MNV.3050'));
       await tester.pumpAndSettle();
 
-      // Open ADET manav line loads with empty (0) initial quantity; closed line is excluded.
+      // ADET lines stay in the normal order flow; closed lines remain excluded.
       expect(find.text('DERE OTU'), findsOneWidget);
       expect(find.text('PITAHAYA KAPALI'), findsNothing);
       expect(
@@ -1321,14 +1321,14 @@ void main() {
         findsOneWidget,
       );
 
-      // Expand DERE OTU and enter 8 (> remainingQuantity 5) -> must NOT block!
+      // Three means exactly three pieces, not three cases.
       await tester.tap(find.text('DERE OTU').first);
       await tester.pumpAndSettle();
       final qtyField = find.descendant(
         of: find.byType(TerminalCompactProductLineCard),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(qtyField.first, '8');
+      await tester.enterText(qtyField.first, '3');
       await tester.pumpAndSettle();
 
       expect(find.text('Kalan asildi'), findsNothing);
@@ -1344,7 +1344,7 @@ void main() {
       expect(submittedRequest, isNotNull);
       expect(submittedRequest!.lines, hasLength(1));
       expect(submittedRequest!.lines.single.stockCode, '020111');
-      expect(submittedRequest!.lines.single.quantity, 8);
+      expect(submittedRequest!.lines.single.quantity, 3);
       expect(
         submittedRequest!.lines.single.warehouseOrderLineGuid,
         'adet-manav-open-guid',
@@ -1354,6 +1354,93 @@ void main() {
         isNull,
       );
       expect(submittedRequest!.lines.single.greenGrocerActualCaseCount, isNull);
+    },
+  );
+
+  testWidgets(
+    'disabled manav workflow keeps Depot 56 order lines on normal quantity rules',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      WarehouseShipmentCreateRequest? submittedRequest;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () async {
+                  submittedRequest =
+                      await showModalBottomSheet<
+                        WarehouseShipmentCreateRequest
+                      >(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => OutgoingWarehouseShipmentCreateSheet(
+                          repository:
+                              _FakeOutgoingWarehouseShipmentsRepository(),
+                          receivedWarehouseOrdersRepository:
+                              _PlainKgManavReceivedWarehouseOrdersRepository(),
+                          greenGrocerProductCasesRepository:
+                              const _StaticGreenGrocerProductCasesRepository(
+                                GreenGrocerProductCaseCapabilities(
+                                  enabled: false,
+                                  workflowMode: 'Disabled',
+                                  workflowEnabled: false,
+                                  quantityConversionEnabled: false,
+                                  orderLinkingEnabled: false,
+                                  sourceWarehouseNo: 56,
+                                  modelCodes: <String>['10', '11', '12', '23'],
+                                  defaultOverDeliveryTolerancePercent: 20,
+                                  severeOverDeliveryMultiplier: 1.5,
+                                ),
+                              ),
+                          accessToken: 'token',
+                          defaultWarehouseNo: '56',
+                          initialOrderLinked: true,
+                          mobileWarehouseCatalogRepository:
+                              _emptyWarehouseCatalogRepository(),
+                        ),
+                      );
+                },
+                child: const Text('Ac'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Ac'));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Depo Siparisi Sec'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MNV.3060'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('MNV KG URUN').first);
+      await tester.pumpAndSettle();
+      final qtyField = find.descendant(
+        of: find.byType(TerminalCompactProductLineCard),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(qtyField.first, '8');
+      await tester.pumpAndSettle();
+      expect(find.text('Kalan asildi'), findsWidgets);
+      await tester.scrollUntilVisible(
+        find.text('Kaydet'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await tester.pumpAndSettle();
+
+      expect(submittedRequest, isNull);
+      expect(find.text('Kalan asildi'), findsWidgets);
     },
   );
 
@@ -1749,6 +1836,26 @@ class _DelayedGreenGrocerProductCasesRepository
   }
 }
 
+class _StaticGreenGrocerProductCasesRepository
+    implements GreenGrocerProductCasesRepository {
+  const _StaticGreenGrocerProductCasesRepository(this.capabilities);
+
+  final GreenGrocerProductCaseCapabilities capabilities;
+
+  @override
+  Future<GreenGrocerProductCaseCapabilities> getCapabilities({
+    required String accessToken,
+  }) async => capabilities;
+
+  @override
+  Future<GreenGrocerProductCaseResolutionResult> resolvePreview({
+    required String accessToken,
+    required GreenGrocerProductCaseResolutionRequest request,
+  }) {
+    throw UnimplementedError();
+  }
+}
+
 class _GreenGrocerReceivedWarehouseOrdersRepository
     implements ReceivedWarehouseOrdersRepository {
   @override
@@ -2051,6 +2158,86 @@ class _AdetManavReceivedWarehouseOrdersRepository
       lineCount: 2,
       totalQuantity: 7,
       totalAmount: 160,
+      deliveryDate: null,
+    ),
+  ];
+}
+
+class _PlainKgManavReceivedWarehouseOrdersRepository
+    extends _FakeReceivedWarehouseOrdersRepository {
+  @override
+  Future<WarehouseOrderDetail> fetchOrderDetail({
+    required String accessToken,
+    required String documentSerie,
+    required int documentOrderNo,
+    required String warehouseNo,
+  }) async => const WarehouseOrderDetail(
+    header: WarehouseOrderDetailHeader(
+      documentKey: 'MNV-3060',
+      documentDate: null,
+      deliveryDate: null,
+      documentSerie: 'MNV',
+      documentOrderNo: 3060,
+      documentNumber: 'MNV.3060',
+      warehouseNo: 56,
+      warehouseName: 'MANAV DEPO',
+      relatedWarehouseNo: 50,
+      relatedWarehouseName: 'MERKEZ DEPO',
+      inWarehouseNo: 56,
+      inWarehouseName: 'MANAV DEPO',
+      outWarehouseNo: 50,
+      outWarehouseName: 'MERKEZ DEPO',
+      lineCount: 1,
+      totalQuantity: 5,
+      totalDeliveredQuantity: 0,
+      totalRemainingQuantity: 5,
+      totalAmount: 0,
+      isClosed: false,
+    ),
+    items: <WarehouseOrderDetailItem>[
+      WarehouseOrderDetailItem(
+        lineNo: 1,
+        stockCode: '020333',
+        stockName: 'MNV KG URUN',
+        unitName: 'KG',
+        unitPointer: 1,
+        quantity: 5,
+        deliveredQuantity: 0,
+        remainingQuantity: 5,
+        unitPrice: 0,
+        lineAmount: 0,
+        isClosed: false,
+        description: '',
+        packageCode: '',
+        projectCode: '',
+        modelCode: '10',
+        lineGuid: 'plain-kg-manav-guid',
+      ),
+    ],
+  );
+
+  @override
+  Future<List<WarehouseOrderListItem>> fetchOrders({
+    required String accessToken,
+    required WarehouseOrderListFilter filter,
+  }) async => const <WarehouseOrderListItem>[
+    WarehouseOrderListItem(
+      documentKey: 'MNV-3060',
+      documentDate: null,
+      documentSerie: 'MNV',
+      documentOrderNo: 3060,
+      documentNumber: 'MNV.3060',
+      warehouseNo: 56,
+      warehouseName: 'MANAV DEPO',
+      relatedWarehouseNo: 50,
+      relatedWarehouseName: 'MERKEZ DEPO',
+      inWarehouseNo: 56,
+      inWarehouseName: 'MANAV DEPO',
+      outWarehouseNo: 50,
+      outWarehouseName: 'MERKEZ DEPO',
+      lineCount: 1,
+      totalQuantity: 5,
+      totalAmount: 0,
       deliveryDate: null,
     ),
   ];

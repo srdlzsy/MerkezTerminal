@@ -1630,7 +1630,7 @@ class _GivenWarehouseOrderCreateSheetState
     }
 
     final modelCode = product.modelCode.trim().toUpperCase();
-    return modelCode.isEmpty || _greenGrocerModelCodes.contains(modelCode);
+    return _greenGrocerModelCodes.contains(modelCode);
   }
 
   String? _productPackageLabel(ProductLookupItem product) {

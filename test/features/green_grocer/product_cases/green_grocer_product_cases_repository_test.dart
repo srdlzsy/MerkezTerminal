@@ -17,7 +17,7 @@ void main() {
   test('legacy capabilities response uses safe tolerance defaults', () {
     final capabilities = GreenGrocerProductCaseCapabilities.fromJson(
       const <String, dynamic>{
-        'enabled': true,
+        'enabled': false,
         'orderLinkingEnabled': true,
         'sourceWarehouseNo': 56,
       },
@@ -73,8 +73,59 @@ void main() {
     );
 
     expect(capabilities.isCaseRequestReferenceMode, isTrue);
+    expect(capabilities.enabled, isFalse);
     expect(capabilities.quantityConversionEnabled, isFalse);
     expect(capabilities.orderLinkingEnabled, isFalse);
+  });
+
+  test('all workflow modes preserve their effective capability matrix', () {
+    const cases = <Map<String, Object>>[
+      <String, Object>{
+        'mode': 'Disabled',
+        'workflow': false,
+        'conversion': false,
+        'linking': false,
+      },
+      <String, Object>{
+        'mode': 'CaseRequestReference',
+        'workflow': true,
+        'conversion': false,
+        'linking': false,
+      },
+      <String, Object>{
+        'mode': 'CaseToEstimatedQuantity',
+        'workflow': true,
+        'conversion': true,
+        'linking': false,
+      },
+      <String, Object>{
+        'mode': 'LinkedQuantity',
+        'workflow': true,
+        'conversion': true,
+        'linking': true,
+      },
+    ];
+
+    for (final item in cases) {
+      final capabilities =
+          GreenGrocerProductCaseCapabilities.fromJson(<String, dynamic>{
+            'enabled': true,
+            'workflowMode': item['mode'],
+            'workflowEnabled': item['workflow'],
+            'quantityConversionEnabled': item['conversion'],
+            'orderLinkingEnabled': item['linking'],
+            'sourceWarehouseNo': 56,
+          });
+
+      expect(capabilities.workflowMode, item['mode']);
+      expect(capabilities.workflowEnabled, item['workflow']);
+      expect(capabilities.quantityConversionEnabled, item['conversion']);
+      expect(capabilities.orderLinkingEnabled, item['linking']);
+      expect(
+        capabilities.isCaseRequestReferenceMode,
+        item['mode'] == 'CaseRequestReference',
+      );
+    }
   });
 
   test(

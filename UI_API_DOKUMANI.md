@@ -7,6 +7,15 @@ Tum kayitli endpointlerin route, method, request/response ve yetki metadata refe
 Kasa, POS/PAV, banka katalogu ve icmal ekraninin veri kaynaklari icin: [Kasa, POS, Banka ve Icmal Veri Akisi](KASA_POS_BANKA_ICMAL_VERI_AKISI.md).
 Bu kontrol tum endpointlerin uctan uca canli onayi degildir. Yayin oncesi migration, acik riskler ve smoke testleri icin [Canliya Gecis Kontrol Listesi](CANLIYA_GECIS_KONTROL_LISTESI.md) kullanilmalidir.
 
+## Manav Kasa Referans Modu
+
+Depo 56 icin aktif `CaseRequestReference` modunda KG manav urunlerinde siparis
+miktari kasa talebidir: kullanicinin girdigi `3`, Mikro siparisine `3` olarak
+yazilir ve siparisli sevkte `3 kasa istendi` diye gosterilir. Sevk miktari,
+okutulan etiketlerin gercek KG toplamidir. ADET urunlerde `3`, her yerde
+`3 ADET` olarak kalir; kasa referansi uretilmez ve Mikro siparis satiri bagi
+korunur. Tam ayar ve akis: [Manav Kasa Siparis ve Sevk Akisi](MANAV_KASA_SIPARIS_SEVK_AKISI.md).
+
 ## Genel Bilgiler
 
 - API normalde JSON dondurur; PDF/dosya indirme endpointleri binary, 204 ve bazi 201 cevaplari govdesizdir.
@@ -4027,9 +4036,10 @@ E-irsaliye modal entegrasyonu:
 
 1. Modal acilirken veya arama yazildikca `GET /api/ayar-islemleri/soforler?search={text}&take=20` cagrilir.
 2. Kullanici sofor secince UI `fullName`, `plateNumber`, `tckn` alanlarini forma basabilir.
-3. Gonderimde body'ye sadece `driverId` gonderilebilir; backend aktif sofor kaydindan plaka/ad soyad/TCKN alanlarini doldurur.
+3. Durable modda body'ye sadece `driverId` gonderilebilir; backend aktif sofor kaydindan plaka/ad soyad/TCKN alanlarini doldurur.
 4. Kullanici secilen sofor bilgisini formda degistirdiyse `driverId` ile birlikte manuel alanlar da gonderilebilir. Manuel dolu alanlar, secili sofor kaydinin ustune yazilir.
 5. Kullanici listeden secmeden eski akisi kullanacaksa `driverId` gondermez; bu durumda `plaque`, `driverNameSurname`, `driverTckn` zorunludur.
+6. Direct mod Auth DB'ye sorgu atmaz. Bu nedenle secilen soforun `plaque`, `driverNameSurname` ve `driverTckn` alanlari `driverId` ile birlikte body'ye eklenmelidir. Mevcut Angular dialogu bu alanlari forma basip birlikte gonderir.
 
 ### B2B Ayarlari
 
@@ -4221,12 +4231,13 @@ Bu modul eski `Furpa.GreenGrocerWebUI` icindeki manav/yesillik raporlarini yeni 
 
 Manav siparis/sevk is kurali:
 
-- Canli Mikro gecmisinde `56 MANAV DEPO` kaynakli manav siparisleri `DEPOLAR_ARASI_SIPARISLER` uzerinde talep/kasa niyeti gibi kullanilir; `ssip_miktar` Mikro'da stok ana birimi nedeniyle KG/ADET gorunse de sevk limiti olarak yorumlanmaz.
-- Gercek sevk miktari depolar arasi sevkte `STOK_HAREKETLERI.sth_miktar` alanina yazilan KG/ADET degeridir. Bu miktar etiket/terazi barkodu okutularak olusur.
-- Manav sevklerinde siparis satiri teslim kapatma akisi kullanilmaz. Canli DB pratiginde `STOK_HAREKETLERI_EK.sth_subesip_uid` linki ve `ssip_teslim_miktar` guncellemesi yoktur.
-- `GreenGrocerProductCases:OrderLinkingEnabled=false` ise UI manav sevkinde `warehouseOrderLineGuid` gondermemelidir. Gonderilirse backend `sourceWarehouseNo = 56` ve `STOKLAR.sto_model_kodu in ('10','11','12','23')` olan satirlarda bu GUID'i yok sayar.
-- `GreenGrocerProductCases:OrderLinkingEnabled=true` ise UI manav sevkinde gercek siparis satiri GUID'ini `warehouseOrderLineGuid` olarak gonderebilir. Bu durumda sevk satiri siparis satirina baglanir ve kalan/teslim miktari kurallari calisir.
-- Manav raporlarinda siparis miktari "sube talebi/kasa niyeti", sevk miktari ise "gercek KG/ADET" olarak ayri okunmalidir.
+- Etkin davranis `GreenGrocerProductCases:Enabled` ve `WorkflowMode` ile birlikte belirlenir. Ana ayar kapaliysa veya mod taninmiyorsa klasik Mikro siparis/sevk akisi kullanilir.
+- `CaseRequestReference` modunda yalniz `56 MANAV DEPO`, izinli model kodu ve ana birimi `KG` olan satirin `ssip_miktar` degeri sube kasa talebidir. ADET kalemler her zaman normal adet siparisidir.
+- Gercek sevk miktari depolar arasi sevkte `STOK_HAREKETLERI.sth_miktar` alanina yazilan KG/ADET degeridir. Manav KG miktari etiket/terazi barkodu okutularak olusur.
+- `CaseRequestReference` ve `CaseToEstimatedQuantity` modlarinda KG manav sevki Mikro siparis teslim satirina baglanmaz; siparis GUID'i gerekirse `greenGrocerReferenceOrderLineGuid` olarak iz amaciyla tasinir.
+- `LinkedQuantity` modunda baglanti ancak `OrderLinkingEnabled=true` ise kurulur. Bu durumda `warehouseOrderLineGuid` korunur ve normal kalan/teslim miktari kurallari calisir.
+- `Disabled` modunda KG dahil tum kalemler normal Mikro birimi, siparis GUID'i ve kalan miktar siniriyla calisir.
+- Manav raporlarinda kasa talebi, tahmini miktar ve gercek sevk miktari birbirinden ayri okunmalidir.
 
 Yetki:
 
@@ -4289,26 +4300,25 @@ Feature flag:
 {
   "GreenGrocerProductCases": {
     "Enabled": true,
-    "OrderLinkingEnabled": true,
+    "WorkflowMode": "CaseRequestReference",
+    "OrderLinkingEnabled": false,
+    "RequireOrderUserManualApproval": false,
     "AuthDbProfileStorageEnabled": false,
-    "AuthDbTrackingEnabled": false
+    "AuthDbTrackingEnabled": false,
+    "SourceWarehouseNo": 56
   }
 }
 ```
 
-- Varsayilan `Enabled=true`; yeni kasa profil/cozumleme endpointleri aktif gelir.
+- Production davranisi `Enabled=true` ve `WorkflowMode=CaseRequestReference` seklindedir.
 - Ortam degiskeni ile kapatma: `GreenGrocerProductCases__Enabled=false`
-- `Enabled=false` ise bu bolumdeki endpointler `409 Conflict` doner ve detay mesajinda ozelligin konfigurasyonla kapali oldugu belirtilir.
-- UI kapali durumda `resolution-preview` cagirmamali, profil ekranini gizlemeli ve eski manav siparis/sevk akisini kullanmaya devam etmelidir.
-- Varsayilan `OrderLinkingEnabled=true`; manav sevkte gercek Mikro siparis GUID'i korunur. Bu ayar ancak `Enabled=true` iken anlamlidir.
-- `AuthDbProfileStorageEnabled` ve `AuthDbTrackingEnabled` opsiyoneldir. Kapali olmalarinda profil/snapshot gecmisi tutulmaz; Mikro siparisine bagli sevk, canli kasa tahmini ve normal evrak yazimi calismaya devam eder.
-- `OrderLinkingEnabled=true` iken `resolution-preview` response'undaki `isOrderLinkable=true` ise UI ilgili siparis satirinin `lineGuid` degerini sevk request satirinda `warehouseOrderLineGuid` olarak gonderebilir.
-- Bu ayar otomatik depo siparisi uretmez; yalnizca UI'nin gonderdigi gercek siparis satiri GUID'inin korunup sevke baglanmasini saglar.
-- `OrderLinkingEnabled=false` iken UI manav sevkinde siparis secme/kalan siparis kapatma akisiyle ugrasmamalidir; sadece barkod/etiket okutulan gercek KG/ADET miktariyla siparissiz sevk yapmalidir.
-- `OrderLinkingEnabled=true` iken manav depo gelen siparis detayi `items[].greenGrocerCase` dolu gelen satirlari "kasa talebi + tahmini KG/ADET" olarak gosterir ve UI sevkte bu satirin `lineGuid` degerini tasiyabilir.
-- Siparis detayi satirinda `modelCode`, tercih edilen `barcode` ve `greenGrocerCase.isCaseCountEstimated` alanlari bulunabilir. Snapshot yoksa API etiket ortalamasindan tahmini kasa sayisini canli hesaplar.
-- Manav sevkinde miktar alani siparisten otomatik doldurulmaz; gercek KG/ADET barkod/etiket okumasindan veya kullanici girisinden gelir.
-- Gercek toplam siparis KG'sini veya tahmini kasa sayisini asarsa UI uyari gosterir. API de durumu loglar ancak sevki engellemez.
+- `Enabled=false` veya `WorkflowMode=Disabled` ise capabilities `workflowEnabled=false` doner; istemciler klasik Mikro akisini kullanir.
+- `CaseRequestReference` modunda legacy `enabled=false`, `workflowEnabled=true`, `quantityConversionEnabled=false` doner. Eski istemcilerin yanlis miktar donusumu yapmasi boyle engellenir.
+- `CaseToEstimatedQuantity` ve `LinkedQuantity` modlarinda `quantityConversionEnabled=true` doner; UI `resolution-preview` sonucundaki tahmini miktari kullanir.
+- `OrderLinkingEnabled` yalniz `LinkedQuantity` modunda etkilidir. Diger modlarda capability false doner.
+- `AuthDbProfileStorageEnabled` ve `AuthDbTrackingEnabled` opsiyoneldir ve yalniz miktar donusum modlarinda etkin capability olur. Destek tablolari okunamazsa ana Mikro yazimi durmaz.
+- Siparis detayinda `greenGrocerRequest` referans modunu, `greenGrocerCase` ise donusum/snapshot bilgisini temsil eder.
+- Manav sevkinde gercek KG barkod/etiket okumasindan gelir. ADET urunler kasa akisi disindadir ve normal miktar/kalan kurallarini kullanir.
 
 Cozumleme siniflari:
 
@@ -5219,6 +5229,8 @@ Amac:
 
 - Yalnizca `STOKLAR.sto_model_kodu = '12'` olan satirlari sube ve evrak bilgisiyle listeler.
 - `typeCode` query verilse bile bu endpoint yesillik tipine sabitlenir.
+- `GreenGrocerProductCases:Enabled = true` oldugunda `caseInfo` raporda da doldurulur. Auth DB snapshot varsa o kullanilir; snapshot takibi kapaliysa ADET urunlerde Mikro ikinci birim katsayisi, KG urunlerde Furpa etiket gecmisi ortalamasi salt-okunur olarak hesaplanir. Bu hesap siparis miktarini degistirmez.
+- `GreenGrocerProductCases:Enabled = false` oldugunda canli kasa ortalamasi hesaplanmaz ve `caseInfo` bos kalabilir.
 
 Response item:
 
@@ -5265,7 +5277,19 @@ Response item:
   "quantity": 25,
   "latestCreateDate": "2026-06-04T09:15:10",
   "canDelete": true,
-  "caseInfo": null
+  "caseInfo": {
+    "inputQuantity": 25,
+    "inputMode": "Piece",
+    "estimatedQuantity": 25,
+    "microUnit": "ADET",
+    "averageKgPerCase": null,
+    "unitsPerCase": 12,
+    "averageSource": "StockUnitFactor",
+    "confidence": "High",
+    "averageRecordCount": null,
+    "averageCaseCount": null,
+    "coefficientOfVariation": null
+  }
 }
 ```
 
@@ -5660,8 +5684,10 @@ Desteklenen tipik `operationType` / `screenCode` degerleri:
 
 Onemli not:
 
-- Endpoint once 13 haneli terazi barkodunu normalize eder. `27` veya `29` ile baslayan EAN-13 barkodlarda ilk 7 hane urun barkodu kabul edilir; 8-12. haneler KG miktari olarak `embeddedQuantity` alanina yazilir.
-- Ornek: `2700174041103` okutulursa `lookupBarcode = 2700174`, `embeddedQuantity = 4.11`, `embeddedQuantityUnit = KG` doner.
+- Endpoint once 13 haneli terazi barkodunu normalize eder. `27` veya `29` ile baslayan EAN-13 barkodlarda ilk 7 hane urun barkodu kabul edilir.
+- `27` on ekinde 8-12. haneler gram kabul edilip 1000'e bolunur. Ornek: `2700174041103` okutulursa `lookupBarcode = 2700174`, `embeddedQuantity = 4.11`, `embeddedQuantityUnit = KG` doner.
+- `29` on ekinde 8-12. haneler `< 1000` ise dogrudan tam sayi adet (`2900284000032` -> `3 ADET`), `>= 1000` ise 3 ondalikli adet (`2900282010002` -> `1 ADET`, `2900282150005` -> `15 ADET`) olarak cozulur. `29xxxxx00000C` icin miktar sifirdir; UI varsayilan 1 adet davranisini kullanabilir.
+- `isVariableWeightBarcode` alani geriye uyumluluk nedeniyle `29` barkodlarinda da `true` kalir; miktarin KG veya ADET oldugu `embeddedQuantityUnit` alanindan okunmalidir.
 - Endpoint normalize edilen barkodu `BARKOD_TANIMLARI` tablosunda exact arar. Terazi barkodunda sonuc bulunamazsa ayni urun/PLU kismi icin `27`/`29` alternatif prefix'i denenir. Ornek: `2700740000008` icin `2700740`, sonra `2900740`, sonra orijinal barkod aranir.
 - Cozumleme sirasi tam barkod, tam stok kodu, tam GTIN ve en son kismi barkod seklindedir. Girilen deger gercek bir stok koduysa baska bir urunun uzun barkodu ayni rakamlarla bitse bile o urune gecilmez.
 - Tam barkod ve stok/GTIN eslesmesi bulunamazsa, en az 6 rakamlik girislerde barkod son hane fallback'i denenir. Bu fallback tek stoga denk gelirse barkod cozumlenir ve `warnings` icinde kismi barkodla eslesme uyarisi gelir. Birden fazla stoga denk gelirse yanlis urun secmemek icin `isFound=false`, `resolutionSource=ambiguous-partial-barcode` ve tam barkod isteme hatasi doner.
@@ -7075,10 +7101,12 @@ UI kullanim notlari:
 - Depo siparis detayi `items[].lineGuid` dondurur; depolar arasi sevki siparise baglamak icin bu guid `warehouseOrderLineGuid` olarak gonderilebilir
 - Depolar arasi siparise bagli parcali sevk akisi icin UI, sevk satiri hazirlarken `items[].quantity` yerine `items[].remainingQuantity` alanini esas almalidir. `remainingQuantity <= 0` veya `isClosed = true` olan satirlar sevk satiri secimine tekrar getirilmemeli, sadece gecmis/bilgi olarak gosterilmelidir.
 - Depo siparis detayi parcali sevk sonrasinda satir bazinda `deliveredQuantity`, `remainingQuantity` ve `isClosed` alanlarini guncel doner. UI kalan sevk ekranini acmadan once detayi yeniden okumali; kullaniciya varsayilan sevk miktari olarak kalan miktari onermelidir.
-- `items[].greenGrocerCase` doluysa satir manav kasa/koli cozumleme snapshot'i ile olusmustur. UI manav depo gelen siparisinde bu satiri "3 kasa ~= 11.25 KG, ort 3.75 KG/kasa" gibi gostermelidir.
+- `items[].greenGrocerRequest` doluysa satir `CaseRequestReference` modundadir; UI `Sube talebi: 3 kasa` gosterir ve siparis miktarini KG tahmini olarak yorumlamaz.
+- `items[].greenGrocerCase` doluysa satir miktar donusumu/snapshot ile olusmustur. UI manav depo gelen siparisinde bu satiri "3 kasa ~= 11.25 KG, ort 3.75 KG/kasa" gibi gostermelidir.
 - Auth DB snapshot takibi kapaliysa API ayni alani Mikro siparis miktari ve canli etiket ortalamasindan `isCaseCountEstimated=true` ile uretebilir.
-- `OrderLinkingEnabled=false` ise UI bu `lineGuid` bilgisini manav sevke tasimaz; satir sadece bilgilendirme/rapor icin kullanilir.
-- `OrderLinkingEnabled=true` ise UI manav sevkte ayni satirin `lineGuid` degerini `warehouseOrderLineGuid` olarak gonderir ve gercek sevk miktarini okutulan KG/ADET olarak yollar.
+- `CaseRequestReference` veya `CaseToEstimatedQuantity` modunda UI KG manav satirinin `lineGuid` degerini `greenGrocerReferenceOrderLineGuid` olarak tasiyabilir; `warehouseOrderLineGuid` gondermez.
+- `LinkedQuantity` ve `OrderLinkingEnabled=true` iken UI ayni satirin `lineGuid` degerini `warehouseOrderLineGuid` olarak gonderir.
+- `Disabled` modunda UI normal siparis GUID'ini korur ve kalan miktar kurallarini uygular.
 - Satir kartinda barkod, siparis KG ve tahmini kasa tek satirlik ozet olarak gosterilir. Siparis KG/tahmini kasa sevk miktari olarak otomatik yazilmaz.
 - Siparis KG veya tahmini kasa asimi belirgin bir uyaridir; kaydetme aksiyonunu kapatmaz.
 
@@ -7216,7 +7244,7 @@ Onemli not:
 - Siparise bagli satirda stok kodu, kaynak depo, hedef depo ve kalan miktar kontrol edilir.
 - Siparise bagli parcali sevkte UI satir miktarini `remainingQuantity` degerinden buyuk onermemeli ve gondermemelidir. Backend kalan miktari asan sevki reddeder; UI bunu kullanici hatasi gibi gosterip satir miktarini guncel kalan miktara cekmelidir.
 - Siparise bagli sevk olusturulduktan sonra UI ilgili siparis detayini tekrar cagirip `deliveredQuantity`, `remainingQuantity` ve `isClosed` alanlarini yenilemelidir. Tum satirlarin `remainingQuantity <= 0` veya `isClosed = true` oldugu durumda siparis tekrar sevk secim listesine konmamalidir.
-- Manav istisnasi: `sourceWarehouseNo = 56` ve stok model kodu `10`, `11`, `12` veya `23` ise `GreenGrocerProductCases:OrderLinkingEnabled=false` durumunda satirdaki `warehouseOrderLineGuid` yok sayilir, otomatik depo siparisi/linki uretilmez ve kalan siparis miktari kontrolu uygulanmaz. `OrderLinkingEnabled=true` ise UI'nin gonderdigi gercek siparis satiri GUID'i korunur, sevk siparise baglanir ve kalan/teslim miktari kontrolleri calisir. Bu satirlarda `quantity` gercek okutulan KG/ADET sevk miktaridir.
+- Manav istisnasi yalniz etkin manav workflow'unda, `sourceWarehouseNo = 56`, izinli model kodu ve ana birimi `KG` olan kalemlere uygulanir. `CaseRequestReference` ve `CaseToEstimatedQuantity` modunda `warehouseOrderLineGuid` ayrilir; `quantity` gercek okutulan KG'dir ve siparis kasa sayisi KG limiti sayilmaz. `LinkedQuantity` + `OrderLinkingEnabled=true` durumunda GUID korunur ve kalan/teslim kontrolleri calisir. `Disabled` modunda veya ADET urunde klasik siparis baglantisi ve kalan miktar kontrolu korunur.
 - Plaka, sofor adi ve TCKN bu create request'inde gonderilmez. E-irsaliye gonderiminde manuel akista bu alanlar zorunludur; kayitli sofor secilirse `driverId` yeterlidir.
 
 Siparissiz request:
@@ -8812,7 +8840,7 @@ Genel kurallar:
 
 - Detay endpointleri Mikro read connection uzerinden okur; guncelleme endpointleri Mikro write connection uzerinden yazar.
 - Stok ve cari hareket belgelerinde `documentSerie` ve `documentOrderNo` zorunludur.
-- `documentType`, `movementType`, `movementKind`, `normalReturn`, `inputWarehouseNo` ve `outputWarehouseNo` filtreleri opsiyoneldir. Seri-sira birden fazla evrak tipi/cins/iade/depo rotasi kombinasyonuna denk gelirse backend `409 Conflict` doner; UI once `/eslesmeler` sonucunu listeleyip kullaniciya fiziksel evraki sectirmelidir.
+- `documentType`, `movementType`, `movementKind`, `normalReturn`, `inputWarehouseNo` ve `outputWarehouseNo` filtreleri opsiyoneldir. Seri-sira birden fazla evrak tipi/cins/iade/depo rotasi kombinasyonuna denk gelirse backend `409`, `errorCode=MIKRO_DOCUMENT_AMBIGUOUS`, `retryable=false`, `recommendedAction=RefineFilters` doner; UI once `/eslesmeler` sonucunu listeleyip kullaniciya fiziksel evraki sectirmelidir.
 - Satir guncellemeleri `movementGuid` ile yapilir. UI detay response'undaki `lines[].movementGuid` degerini satir modelinde saklamalidir.
 - Sayim sonucu fisleri `warehouseNo + documentNo + documentDate` ile bulunur. Satirlardaki `sym_parti_kodu` evrak kimligi degildir; ayni sayim fisinde farkli partiler bulunabilir. Sayim satiri guncellemeleri `countGuid` ile yapilir; UI detay response'undaki `lines[].countGuid` degerini gizli anahtar olarak saklamalidir.
 - Sayim sonucunda `sym_kilitli = true` olan satir varsa update reddedilir. Sayim duzeltmede yeni fis/satir olusturma ve silme yoktur; mevcut satirlarin miktar, stok, barkod, birim ve yardimci kodlari duzeltilir.
@@ -8832,6 +8860,7 @@ Genel kurallar:
 - Stok/cari hareket ve siparis evraki silmede iki mod vardir:
   - Varsayilan `soft-delete`: Mikro `iptal/hidden` bayraklariyla iptal eder.
   - `hardDelete=true`: eslesen evrak satirlarini fiziksel olarak siler. Stok hareketinde bagli `STOK_HAREKETLERI_EK` satirlari da silinir.
+- Trigger bulunan Mikro tablolarinda kalici silme toplu SQL sonuc sayisina guvenmez; hedef satirlari GUID anahtarlariyla siler ve transaction icinde geri okur. Satirlar arada degismis veya silinmis ise `409`, `errorCode=MIKRO_DOCUMENT_CHANGED`, `retryable=false` doner ve transaction geri alinir.
 - UI hard delete icin ayri onay gostermelidir. Onerilen varsayilan davranis soft-delete'tir.
 - Stok satis fiyati endpoint'i istisna olarak eksik `STOK_SATIS_FIYAT_LISTELERI` kaydini olusturabilir.
 - Satis fiyati kaydi `stockCode + priceListNo + warehouseNo + unitPointer + paymentPlanNo` birlesimiyle bulunur. Kayit varsa guncellenir, yoksa olusturulur.
@@ -11404,7 +11433,7 @@ Hal faturasi odakli en saglikli senaryo:
 7. UI fatura secilmeden Mikro aktarim butonunu acmaz. Fatura secili degilse sadece tartim/etiket taslagi yapilabilir.
 8. Kullanici her urun icin fatura miktari/fiyati/KDV bilgisini kontrol eder; eslesmeyen urunlerde `GET /stocks?query=...&prefix=MNV` ile MNV stokunu secer.
 9. Tartim geldikce `POST /acceptance-records/calculate` ile net kg ve kasa ortalamasi hesaplanir.
-10. Onaylanan her tartim satiri `POST /acceptance-records` ile Furpa etiket kaydina yazilir. Bu satirda `documentSeries/documentNo` alanlari secili hal faturasinin gorunen belge bilgisiyle doldurulmalidir.
+10. Onaylanan her tartim satiri `POST /acceptance-records` ile Furpa etiket kaydina yazilir. `documentSeries/documentNo` opsiyoneldir; yalniz etiket kaydedecek kullanici bu alanlari bos birakabilir.
 11. Etiket basimi `GET /acceptance-records/{id}/label` ile yapilir. Etiket basmak Mikro'ya aktarim anlamina gelmez.
 12. Fatura satirlari ve tartim satirlari kontrol edildikten sonra UI `POST /micro/goods-receipts` ile Mikro alis/mal kabul belgesini olusturur.
 13. Aktarimdan sonra UI `GET /micro/goods-receipts?date=...&supplierCode=...` ve `GET /micro/goods-receipts/comparison?date=...&supplierCode=...` cagirip ekrani yeniler.
@@ -11432,8 +11461,10 @@ UI karar kurallari:
 
 Mikro aktarim ne zaman kullanilir:
 
-- `POST /micro/goods-receipts`, hal faturasinin Manav Depo'ya Mikro alis/mal kabul belgesi olarak yazilacagi son onay adimidir.
+- `POST /micro/goods-receipts`, hal faturasinin stok girisi ve tedarikci cari hareketiyle tam Mikro alis faturasi olarak yazilacagi son onay adimidir.
 - Bu endpoint etiket basma endpointi degildir. Sadece etiket veya tartim kaydi gerekiyorsa `acceptance-records` ve `label` endpointleri kullanilir.
+- E-fatura aktariminda `invoiceUuid` ETTN, `invoiceDocumentId` resmi GIB belge numarasidir. API mevcut ETTN'yi Mikro'da kontrol eder; varsa ikinci faturayi `409 Conflict` ile engeller.
+- Uygun GIB numarasindan Mikro seri/sira otomatik uretilir. Seri/sira cakisirsa ilk bos son-ekli seri secilir.
 - Fatura kalemleri grid'e alindi, stok eslesmeleri tamamlandi, tartim/net kg kontrol edildi, fiyat ve KDV netlesti ise kullanilir.
 - Fatura secilmeden normal akista Mikro aktarim acilmamalidir. Manuel belge akisi sadece fatura bulunamadigi istisna durumda kullanilmalidir.
 - Bir satir sadece tartildi ama fiyat/KDV bilinmiyorsa Mikro aktarim yerine `Etiket Kaydi` durumunda bekletilmelidir.
@@ -13348,10 +13379,18 @@ Response:
 
 Dort e-irsaliye gonderme endpointi de ayni request body modelini bekler ve ayni response modelini doner. UI bu bilgileri sevk/iade create ekraninda degil, e-irsaliye gonderme aninda almalidir.
 
+Calisma modu `EDespatchRuntime:SubmissionMode` ayarindan gelir:
+
+- `Durable` varsayilandir. Auth DB'de kalici gonderim kaydi acar; Uyumsoft basarisindan sonra Mikro metadata worker tarafindan tamamlanabilir.
+- `Direct` UBL, Uyumsoft ve Mikro guncellemesini ayni HTTP isteginde yapar. Auth DB gonderim tablolarini kullanmaz ve worker kurtarma kaydi olusturmaz.
+- Direct response'ta `localMikroMetadataUpdated=false` ise Uyumsoft gonderimi yine basarilidir. UI `warning`, FRM ve UUID'yi gostermeli, otomatik veya kullanici kaynakli yeniden POST'u engellemelidir.
+- Direct'e gecmeden once bekleyen Durable kayitlar kontrol edilmelidir. Mod degisikligi mevcut kuyruk kayitlarini silmez; worker bunlari islemeye devam eder.
+
 Sofor bilgisi iki sekilde gonderilebilir:
 
 - Elle giris: `driverId` bos gonderilir; `plaque`, `driverNameSurname` ve `driverTckn` zorunludur.
-- Listeden secim: `driverId` gonderilir; backend `despatch_drivers` tablosundaki aktif soforu okuyup plaka/ad soyad/TCKN alanlarini doldurur.
+- Listeden secim / Durable: `driverId` gonderilir; backend `despatch_drivers` tablosundaki aktif soforu okuyup bos plaka/ad soyad/TCKN alanlarini doldurur.
+- Listeden secim / Direct: `driverId` ile birlikte plaka/ad soyad/TCKN gonderilir; backend Auth DB'den sofor okumaz.
 
 `driverNameSurname` dolu gonderilirse en az iki kelime olacak sekilde `Ad Soyad` formatinda olmalidir; tek kelime gelirse API 400 doner. `driverTckn` dolu gonderilirse 11 haneli numeric olmalidir. Backend UBL uretiminde `DriverPerson` icinde sirayi `FirstName`, `FamilyName`, `NationalityID` olarak yazar; `NationalityID` soyaddan once gonderilmez.
 
@@ -13389,9 +13428,15 @@ Request - kayitli sofor secimi:
 
 ```json
 {
-  "driverId": "1bc27065-f775-468f-9fc9-0e1ad107d105"
+  "driverId": "1bc27065-f775-468f-9fc9-0e1ad107d105",
+  "plaque": "16 ABC 123",
+  "driverNameSurname": "Ad Soyad",
+  "driverTckn": "11111111111"
 }
 ```
+
+Bu genis request hem Durable hem Direct modda calisir. Yalniz `driverId`
+gonderilen kisa bicim sadece Durable modda desteklenir.
 
 Request - kayitli sofor secilip plaka manuel duzeltilirse:
 
@@ -13402,11 +13447,16 @@ Request - kayitli sofor secilip plaka manuel duzeltilirse:
 }
 ```
 
+Bu kisa override ornegi Durable moda aittir. Direct modda plaka ile birlikte
+ad soyad ve TCKN de request'te bulunmalidir.
+
 Notlar:
 
 - `driverId` bos veya yoksa eski manuel zorunlu alan mantigi calisir.
-- `driverId` doluysa kayit aktif degilse veya bulunamazsa `404 Not Found` doner.
-- `driverId` ile birlikte gelen dolu manuel alanlar secili sofor kaydinin ustune yazilir; bos manuel alanlar sofor tanimindan doldurulur.
+- Durable modda `driverId` doluysa kayit aktif degilse veya bulunamazsa `404 Not Found` doner.
+- Durable modda `driverId` ile birlikte gelen dolu manuel alanlar secili sofor kaydinin ustune yazilir; bos manuel alanlar sofor tanimindan doldurulur.
+- Direct modda `driverId` yalniz iz bilgisidir; Auth DB sofor kaydi okunmaz ve request'teki cozulmus alanlar kullanilir.
+- Asagidaki kalici kayit, worker, create-audit kurtarma ve `Unknown/PendingMetadata/NeedsReview` maddeleri Durable moda aittir. Direct modda ayni Mikro evrak/satir butunlugu kontrolleri korunur fakat Auth DB create izi ve kalici gonderim kuyrugu kullanilmaz.
 - Uyumsoft cagrilmadan once FRM numarasi, UUID, sofor/teslim bilgileri ve gonderilecek Mikro satirlarinin sabit kopyasi Auth DB `edespatch_submissions` tablosuna kaydedilir. Bu kayit yazilamazsa gonderim yapilmaz.
 - Uyumsoft basarili cevap verdikten sonra basari durumu, belge akis olayi ve bekleyen Mikro isaretleme isi ayni Auth DB kaydetme islemiyle kalicilastirilir. HTTP `200` cevabi Mikro API isaretlemesini beklemeden doner. Basari kaydi hatasi yutulmaz.
 - Mevcut Production profilinde `MikroWriteRouting:EDespatchMarkAsSent=Database` kullanilir. Bu modda worker Mikro hareket metadata alanlarini dogrudan DB uzerinden gunceller ve sonucu geri okuyarak dogrular. Ayar ileride `MikroApi` yapilirsa `DahiliStokHareketDuzeltV2` kullanilir ve API hatasinda SQL yazma fallback'i yapilmaz.
@@ -20147,6 +20197,8 @@ Not: Bu listede eski teknik route'lar da bulunabilir. Yeni UI icin oncelikli rou
   - response `AxataOutboundDeliveryImportPreviewDto`
 - `POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c01/import`
   - AXATA C01 bekleyen teslimatlarini Mikro depolar arasi sevk fisine cevirir
+  - kaynak Mikro siparisi silinmisse pozitif ve iptal olmayan AXATA fiziksel cikisi, mevcut Mikro sevki bulunmadigi dogrulandiktan sonra siparis linki olmadan yazilir; otomatik yeni siparis acilmaz
+  - siparissiz kurtarma `C01-{AXATA sequence}` belge izi ve sabit create kimligiyle idempotenttir; tekrar cagrida ikinci fis uretilmez
   - Mikro fis ve `STOK_HAREKETLERI_EK` linkleri basarili yazildiktan sonra AXATA `AxataServicePoolEXT.svc/updIntegrationTableAsync` ile `ENT006.S06STAT=1` yapar
   - JWT'deki talep eden kullanici kimligi backend tarafindan alt depolar arasi sevk create request'ine aktarilir. UI body icinde `requestedByUserId` veya `clientRequestId` gondermez
   - Alt create akisi kalici guvenli yazma rezervasyonu acar. Mikro yazimi baslamadan once bu rezervasyon olusamazsa AXATA ack atilmaz
@@ -20189,7 +20241,8 @@ Not: Bu listede eski teknik route'lar da bulunabilir. Yeni UI icin oncelikli rou
   - response `AxataOutboundDeliveryImportPreviewDto`
 - `POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c01/documents/{documentSerie}/{documentOrderNo}/import`
   - AXATA'da teslimati kesilmis ama Mikro sevk linki eksik C01 belgeyi Mikro depolar arasi sevk fisine cevirir
-  - AXATA satirlari Mikro siparis satirlariyla guvenli eslesmezse veya AXATA miktari Mikro kalan siparis miktarini asarsa veri yazmaz
+  - Mikro siparisi silinmisse `mikroCheckState=OrderMissingReadyForImport` ve `allowedAction=ImportWithoutOrder` ile ayni siparissiz kurtarma yolu manuel ekrandan da calisir
+  - ayni AXATA sequence icin Mikro'da farkli stok veya miktar izi bulunursa `ExistingMikroShipmentConflict` doner ve veri yazilmaz
   - Guvenli eslesme sirasi: `S07KALN + S07SKOD`, 1-bazli satir no farki, son olarak tekil stok + kalan miktar eslesmesi
   - Talep eden kullanici ve guvenli create kimligi backend tarafinda yonetilir; UI bunlari body'ye eklemez
   - body `AxataOutboundDeliveryDocumentImportExecuteHttpRequest`
@@ -25794,6 +25847,11 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | POST | `/api/auth/refresh` | Anonim | body: request / RefreshTokenBody (zorunlu) | 200: AuthResponse<br>401: ProblemDetails |
 | POST | `/api/auth/register` | Anonim | body: request / RegisterUserRequest (zorunlu) | 200: AuthResponse<br>400: ProblemDetails<br>403: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/auth/warehouse-context` | JWT |  | 200: WarehouseContextResponse<br>401: ProblemDetails |
+| GET | `/api/ayar-islemleri/api-ayarlari` | JWT + ayar-islemleri.api-ayarlari.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;ApiRuntimeSettingSectionDto&gt; |
+| GET | `/api/ayar-islemleri/api-ayarlari/bolumler/{sectionName}` | JWT + ayar-islemleri.api-ayarlari.detail | path: sectionName / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ApiRuntimeSettingSectionDto<br>404: ProblemDetails |
+| PUT | `/api/ayar-islemleri/api-ayarlari/bolumler/{sectionName}` | JWT + ayar-islemleri.api-ayarlari.update | path: sectionName / string (zorunlu)<br>body: request / ApiRuntimeSettingUpdateRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ApiRuntimeSettingSectionDto<br>400: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/ayar-islemleri/api-ayarlari/bolumler/{sectionName}/gecmis` | JWT + ayar-islemleri.api-ayarlari.detail | path: sectionName / string (zorunlu)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;ApiRuntimeSettingAuditDto&gt; |
+| POST | `/api/ayar-islemleri/api-ayarlari/bolumler/{sectionName}/varsayilana-don` | JWT + ayar-islemleri.api-ayarlari.update | path: sectionName / string (zorunlu)<br>body: request / ApiRuntimeSettingResetRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ApiRuntimeSettingSectionDto<br>400: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/ayar-islemleri/b2b-ayarlari/bultenler` | JWT + ayar-islemleri.b2b-ayarlari.list | query: Search / string<br>query: Take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;B2BBulletinDto&gt; |
 | POST | `/api/ayar-islemleri/b2b-ayarlari/bultenler` | JWT + ayar-islemleri.b2b-ayarlari.create | body: request / SaveB2BBulletinHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>201: B2BBulletinDto<br>400: ProblemDetails |
 | DELETE | `/api/ayar-islemleri/b2b-ayarlari/bultenler/{id}` | JWT + ayar-islemleri.b2b-ayarlari.delete | path: id / integer (int32) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails |
@@ -26233,7 +26291,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | POST | `/api/integrations/axata-sync/tasks/{taskCode}/execute` | JWT + entegrasyon-islemleri.axata-senkronizasyonu.create | path: taskCode / string (zorunlu)<br>body: request / AxataSynchronizationExecuteTaskHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>202: AxataSynchronizationJobDto<br>400: ProblemDetails |
 | GET | `/api/integrations/axata-sync/tasks/{taskCode}/preview` | JWT + entegrasyon-islemleri.axata-senkronizasyonu.detail | path: taskCode / string (zorunlu)<br>query: warehouseNo / integer (int32)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: AxataSynchronizationPreviewDto<br>400: ProblemDetails |
 | GET | `/api/integrations/axata-sync/workbench` | JWT + entegrasyon-islemleri.axata-senkronizasyonu.list | query: StartDate / string (date-time)<br>query: EndDate / string (date-time)<br>query: WarehouseNo / integer (int32)<br>query: Take / integer (int32)<br>query: DocumentSerie / string<br>query: DocumentOrderNo / integer (int32)<br>query: Statuses / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: AxataSynchronizationWorkbenchDto<br>400: ProblemDetails |
-| GET | `/api/kasa-islemleri/banknot-takipleri` | JWT + kasa-islemleri.banknot-takipleri.list | query: DateToGet / string (date-time) (zorunlu)<br>query: WarehouseNo / integer (int32)<br>query: Search / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;BanknoteTrackDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/banknot-takipleri` | JWT + kasa-islemleri.banknot-takipleri.list | query: DateToGet / string (date-time) (zorunlu)<br>query: EndDate / string (date-time)<br>query: WarehouseNo / integer (int32)<br>query: Search / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;BanknoteTrackDto&gt;<br>400: ProblemDetails |
 | POST | `/api/kasa-islemleri/banknot-takipleri` | JWT + kasa-islemleri.banknot-takipleri.create | body: request / CreateBanknoteTrackHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CreateBanknoteTrackResponse<br>201: CreateBanknoteTrackResponse<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/banknot-takipleri/sayim-toplami` | JWT + kasa-islemleri.banknot-takipleri.list | query: DateToGet / string (date-time) (zorunlu)<br>query: WarehouseNo / integer (int32)<br>query: Search / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: BanknoteTrackDailySummaryTotalDto<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/banknot-takipleri/{banknoteTrackId}` | JWT + kasa-islemleri.banknot-takipleri.detail | path: banknoteTrackId / string (uuid) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: BanknoteTrackDto<br>400: ProblemDetails<br>404: ProblemDetails |
@@ -26410,6 +26468,9 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | POST | `/api/mobile-sync/guvenli-yazmalar/{clientRequestId}/vazgec` | JWT | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>200: SafeWriteReviewResultDto<br>404: ProblemDetails<br>409: ProblemDetails |
 | POST | `/api/mobile-sync/guvenli-yazmalar/{clientRequestId}/yeniden-dogrula` | JWT | path: clientRequestId / string (uuid) (zorunlu)<br>body: request / RecheckMobileSafeWriteHttpRequest (zorunlu) | 401: ProblemDetails<br>200: SafeWriteReviewResultDto<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/mobile-sync/urun-fiyat-katalogu` | JWT + arama-islemleri.fiyat-gor.list | query: WarehouseNo / integer (int32)<br>query: Since / string (date-time)<br>query: Cursor / string<br>query: PageSize / integer (int32) | 401: ProblemDetails<br>200: MobileProductPriceCatalogResponse<br>400: ProblemDetails<br>403: ProblemDetails |
+| GET | `/api/muhasebe-islemleri/izleme/gunluk-ozet` | JWT + muhasebe-islemleri.muhasebe-izleme-merkezi.list | query: Date / string (date-time) (zorunlu)<br>query: WarehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MuhasebeGunlukKokpitDto |
+| GET | `/api/muhasebe-islemleri/izleme/pos-mikro-mutabakat` | JWT + muhasebe-islemleri.muhasebe-izleme-merkezi.detail | query: Status / string<br>query: Search / string<br>query: Take / integer (int32)<br>query: Date / string (date-time) (zorunlu)<br>query: WarehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: PosMikroMutabakatDto |
+| GET | `/api/muhasebe-islemleri/izleme/z-rapor-yevmiye-mutabakat` | JWT + muhasebe-islemleri.muhasebe-izleme-merkezi.detail | query: Date / string (date-time) (zorunlu)<br>query: WarehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ZRaporYevmiyeMutabakatDto |
 | GET | `/api/operasyon-islemleri/axata-depo-operasyonlari/capacity` | JWT + operasyon-islemleri.axata-depo-kokpiti.list | query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: AxataCapacityDto |
 | GET | `/api/operasyon-islemleri/axata-depo-operasyonlari/documents` | JWT + operasyon-islemleri.axata-depo-kokpiti.list | query: startDate / string (date)<br>query: endDate / string (date)<br>query: documentType / string<br>query: movementType / string<br>query: status / string<br>query: searchTerm / string<br>query: skip / integer (int32)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: AxataWarehouseDocumentListDto<br>400: ProblemDetails |
 | GET | `/api/operasyon-islemleri/axata-depo-operasyonlari/fill-rate` | JWT + operasyon-islemleri.axata-depo-kokpiti.list | query: startDate / string (date)<br>query: endDate / string (date)<br>query: targetStoreCode / string<br>query: warehouseNo / integer (int32)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: AxataFillRateDto |
@@ -26485,13 +26546,18 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/rapor-islemleri/satis-analizleri/marketyo-satislari/sube` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;MyoSalesByBranchItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FoodCheckReportDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/genel-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
+| GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/iwallet-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/metropol-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/multinet-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
+| GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/odeme-tipi/{paymentTypeNo}/toplam` | JWT + rapor-islemleri.satis-analizleri.list | path: paymentTypeNo / integer (int32) (zorunlu)<br>query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
+| GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/paycell-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
+| GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/paye-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/setcard-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/sodexo-kupon-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/sodexo-pos-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/ticket-kupon-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/ticket-pos-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
+| GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/token-flex-toplam` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SalesAnalysisAmountDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yemek-cekleri/toplamlar` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FoodCheckTotalsDto<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/yillik-kategori-buyume` | JWT + rapor-islemleri.satis-analizleri.list | query: StartDate / string (date-time)<br>query: EndDate / string (date-time) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;CategoryYearlyGrowthItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/rapor-islemleri/satis-analizleri/z-rapor-banka-analizi` | JWT + rapor-islemleri.satis-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;ZReportBankAnalysisItemDto&gt;<br>400: ProblemDetails |
@@ -27058,6 +27124,75 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `warehouseName` | string | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
 | `warehouseType` | integer (int32) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingAuditDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `action` | string | Hayir | nullable |
+| `changeReason` | string | Hayir | nullable |
+| `changedAtUtc` | string (date-time) | Hayir |  |
+| `changedBy` | string | Hayir | nullable |
+| `id` | string (uuid) | Hayir |  |
+| `newValue` |  | Hayir | nullable |
+| `newVersion` | integer (int32) | Hayir | nullable |
+| `previousValue` |  | Hayir | nullable |
+| `previousVersion` | integer (int32) | Hayir | nullable |
+| `sectionName` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingFieldDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `description` | string | Hayir | nullable |
+| `isCritical` | boolean | Hayir |  |
+| `label` | string | Hayir | nullable |
+| `maximum` | number (double) | Hayir | nullable |
+| `minimum` | number (double) | Hayir | nullable |
+| `options` | FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingOptionDto[] | Hayir | nullable |
+| `path` | string | Hayir | nullable |
+| `type` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingOptionDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `label` | string | Hayir | nullable |
+| `value` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingResetRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `changeReason` | string | Hayir | nullable |
+| `expectedVersion` | integer (int32) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingSectionDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `category` | string | Hayir | nullable |
+| `changeReason` | string | Hayir | nullable |
+| `defaultValue` |  | Hayir |  |
+| `description` | string | Hayir | nullable |
+| `displayName` | string | Hayir | nullable |
+| `effectiveValue` |  | Hayir |  |
+| `fields` | FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingFieldDto[] | Hayir | nullable |
+| `isCritical` | boolean | Hayir |  |
+| `riskLevel` | string | Hayir | nullable |
+| `sectionName` | string | Hayir | nullable |
+| `source` | string | Hayir | nullable |
+| `updatedAtUtc` | string (date-time) | Hayir | nullable |
+| `updatedBy` | string | Hayir | nullable |
+| `version` | integer (int32) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.ApiAyarlari.ApiRuntimeSettingUpdateRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `changeReason` | string | Hayir | nullable |
+| `expectedVersion` | integer (int32) | Hayir | nullable |
+| `value` |  | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.AyarIslemleri.Ayarlar.B2BAccountLookupDto
 
@@ -30412,10 +30547,13 @@ Enum degerleri JSON sozlesmesinde bulunur.
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
+| `alternateBarcodeRecoveredCount` | integer (int32) | Hayir | nullable |
 | `attemptCount` | integer (int32) | Hayir |  |
 | `batchRequestId` | string | Hayir | nullable |
+| `catalogCreatedCount` | integer (int32) | Hayir | nullable |
 | `completedAtUtc` | string (date-time) | Hayir | nullable |
 | `createdAtUtc` | string (date-time) | Hayir |  |
+| `failedItemCount` | integer (int32) | Hayir | nullable |
 | `id` | string (uuid) | Hayir |  |
 | `kind` | string | Hayir | nullable |
 | `lastError` | string | Hayir | nullable |
@@ -30423,6 +30561,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `resultSummary` | string | Hayir | nullable |
 | `status` | string | Hayir | nullable |
 | `storeId` | integer (int64) | Hayir |  |
+| `succeededItemCount` | integer (int32) | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBranchPosSyncTaskDto
@@ -30733,6 +30872,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
 | `batchWorkflows` | FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBatchWorkflowDto[] | Hayir | nullable |
+| `branchPosPriceSyncEnabled` | boolean | Hayir |  |
 | `branchPosSyncTasks` | FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBranchPosSyncTaskDto[] | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.UyumsoftServisleri.UyumsoftConnectedServiceOverviewDto
@@ -31271,9 +31411,12 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `enabled` | boolean | Hayir |  |
 | `modelCodes` | string[] | Hayir | nullable |
 | `orderLinkingEnabled` | boolean | Hayir |  |
+| `quantityConversionEnabled` | boolean | Hayir |  |
 | `requireOrderUserManualApproval` | boolean | Hayir |  |
 | `severeOverDeliveryMultiplier` | number (double) | Hayir |  |
 | `sourceWarehouseNo` | integer (int32) | Hayir |  |
+| `workflowEnabled` | boolean | Hayir |  |
+| `workflowMode` | string | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Modules.GreenGrocer.ProductCases.GreenGrocerProductCaseProfileDto
 
@@ -33142,10 +33285,13 @@ Enum degerleri JSON sozlesmesinde bulunur.
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
+| `alreadyInMicro` | boolean | Hayir |  |
 | `canStartAcceptance` | boolean | Hayir |  |
+| `canTransferToMicro` | boolean | Hayir |  |
 | `despatchId` | string | Hayir | nullable |
 | `documentCurrencyCode` | string | Hayir | nullable |
 | `documentId` | string | Hayir | nullable |
+| `existingMicroDocument` | string | Hayir | nullable |
 | `invoiceId` | string | Hayir | nullable |
 | `invoiceLookupId` | string | Hayir | nullable |
 | `invoiceTypeCode` | string | Hayir | nullable |
@@ -33153,7 +33299,10 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `lines` | FurpaMerkezApi.Application.Modules.KasaIslemleri.ManavMalKabulVeEtiket.ManavMalKabulVeEtiketInvoiceLineDto[] | Hayir | nullable |
 | `matchedSupplierCode` | string | Hayir | nullable |
 | `matchedSupplierName` | string | Hayir | nullable |
+| `microTransferMessage` | string | Hayir | nullable |
 | `payableAmount` | number (double) | Hayir |  |
+| `suggestedDocumentOrderNo` | integer (int32) | Hayir | nullable |
+| `suggestedDocumentSeries` | string | Hayir | nullable |
 | `supplierTaxNo` | string | Hayir | nullable |
 | `supplierTitle` | string | Hayir | nullable |
 | `taxExclusiveAmount` | number (double) | Hayir |  |
@@ -33778,6 +33927,172 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `pageSize` | integer (int32) | Hayir |  |
 | `since` | string (date-time) | Hayir | nullable |
 | `syncToken` | string (date-time) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeGunlukKokpitDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `dataSource` | string | Hayir | nullable |
+| `date` | string (date-time) | Hayir |  |
+| `generatedAtUtc` | string (date-time) | Hayir |  |
+| `rows` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeGunlukKokpitRowDto[] | Hayir | nullable |
+| `summary` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeGunlukKokpitSummaryDto | Hayir |  |
+| `warnings` | string[] | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeGunlukKokpitRowDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `issues` | string[] | Hayir | nullable |
+| `legacyPos` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeLegacyPosStageDto | Hayir |  |
+| `overallStatus` | string | Hayir | nullable |
+| `pavo` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebePosStageDto | Hayir |  |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+| `zReport` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeZReportStageDto | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeGunlukKokpitSummaryDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `completedCount` | integer (int32) | Hayir |  |
+| `criticalCount` | integer (int32) | Hayir |  |
+| `falseTransferredCount` | integer (int32) | Hayir |  |
+| `missingPavoCurrentDocumentCount` | integer (int32) | Hayir |  |
+| `missingPavoStockDocumentCount` | integer (int32) | Hayir |  |
+| `receiptCollisionCount` | integer (int32) | Hayir |  |
+| `waitingCount` | integer (int32) | Hayir |  |
+| `warehouseCount` | integer (int32) | Hayir |  |
+| `warningCount` | integer (int32) | Hayir |  |
+| `zReportWithoutJournalCount` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeLegacyPosStageDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `differenceAmount` | number (double) | Hayir |  |
+| `mikroCurrentAmount` | number (double) | Hayir |  |
+| `mikroStockAmount` | number (double) | Hayir |  |
+| `sourceAmount` | number (double) | Hayir |  |
+| `sourceDataWarning` | boolean | Hayir |  |
+| `status` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebePosStageDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `crossRegisterReceiptCollisionCount` | integer (int32) | Hayir |  |
+| `duplicateInvoiceNoCount` | integer (int32) | Hayir |  |
+| `falseTransferredCount` | integer (int32) | Hayir |  |
+| `markedTransferredCount` | integer (int32) | Hayir |  |
+| `mikroCurrentAmount` | number (double) | Hayir |  |
+| `mikroCurrentDocumentCount` | integer (int32) | Hayir |  |
+| `mikroStockDocumentCount` | integer (int32) | Hayir |  |
+| `missingCurrentDocumentCount` | integer (int32) | Hayir |  |
+| `missingStockDocumentCount` | integer (int32) | Hayir |  |
+| `nullInvoiceNoCount` | integer (int32) | Hayir |  |
+| `sourceAmount` | number (double) | Hayir |  |
+| `sourceReceiptCount` | integer (int32) | Hayir |  |
+| `status` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MuhasebeZReportStageDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `duplicateJournalCount` | integer (int32) | Hayir |  |
+| `journalCount` | integer (int32) | Hayir |  |
+| `markedSentCount` | integer (int32) | Hayir |  |
+| `reportAmount` | number (double) | Hayir |  |
+| `reportCount` | integer (int32) | Hayir |  |
+| `sentWithoutJournalCount` | integer (int32) | Hayir |  |
+| `status` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.PosMikroMutabakatDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `date` | string (date-time) | Hayir |  |
+| `generatedAtUtc` | string (date-time) | Hayir |  |
+| `items` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.PosMikroMutabakatItemDto[] | Hayir | nullable |
+| `summary` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.PosMikroMutabakatSummaryDto | Hayir |  |
+| `warehouseNo` | integer (int32) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.PosMikroMutabakatItemDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `businessDate` | string (date-time) | Hayir |  |
+| `cashRegisterNo` | string | Hayir | nullable |
+| `deviceSerialNo` | string | Hayir | nullable |
+| `hasMikroStockMovement` | boolean | Hayir |  |
+| `invoiceNo` | string | Hayir | nullable |
+| `issues` | string[] | Hayir | nullable |
+| `mikroCurrentAmount` | number (double) | Hayir |  |
+| `mikroCurrentDocumentCount` | integer (int32) | Hayir |  |
+| `receiptNumber` | string | Hayir | nullable |
+| `receivedAt` | string (date-time) | Hayir | nullable |
+| `sourceAmount` | number (double) | Hayir |  |
+| `sourceId` | integer (int32) | Hayir |  |
+| `sourceMarkedTransferred` | boolean | Hayir |  |
+| `sourceUuid` | string | Hayir | nullable |
+| `status` | string | Hayir | nullable |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.PosMikroMutabakatSummaryDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `completeCount` | integer (int32) | Hayir |  |
+| `duplicateInvoiceNoCount` | integer (int32) | Hayir |  |
+| `falseTransferredCount` | integer (int32) | Hayir |  |
+| `missingCurrentCount` | integer (int32) | Hayir |  |
+| `missingStockCount` | integer (int32) | Hayir |  |
+| `nullInvoiceNoCount` | integer (int32) | Hayir |  |
+| `receiptCollisionCount` | integer (int32) | Hayir |  |
+| `sourceAmount` | number (double) | Hayir |  |
+| `sourceReceiptCount` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.ZRaporYevmiyeMutabakatDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `date` | string (date-time) | Hayir |  |
+| `generatedAtUtc` | string (date-time) | Hayir |  |
+| `items` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.ZRaporYevmiyeMutabakatItemDto[] | Hayir | nullable |
+| `summary` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.ZRaporYevmiyeMutabakatSummaryDto | Hayir |  |
+| `warehouseNo` | integer (int32) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.ZRaporYevmiyeMutabakatItemDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `billNo` | integer (int32) | Hayir |  |
+| `businessDate` | string (date-time) | Hayir |  |
+| `cashRegisterNo` | string | Hayir | nullable |
+| `isSent` | boolean | Hayir |  |
+| `issues` | string[] | Hayir | nullable |
+| `journalCreditTotal` | number (double) | Hayir |  |
+| `journalDebitTotal` | number (double) | Hayir |  |
+| `journalDocumentCount` | integer (int32) | Hayir |  |
+| `reportAmount` | number (double) | Hayir |  |
+| `status` | string | Hayir | nullable |
+| `totalId` | integer (int32) | Hayir |  |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+| `zNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.ZRaporYevmiyeMutabakatSummaryDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `criticalCount` | integer (int32) | Hayir |  |
+| `duplicateJournalCount` | integer (int32) | Hayir |  |
+| `reportAmount` | number (double) | Hayir |  |
+| `reportCount` | integer (int32) | Hayir |  |
+| `sentWithoutJournalCount` | integer (int32) | Hayir |  |
+| `waitingCount` | integer (int32) | Hayir |  |
+| `warningCount` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.OperasyonIslemleri.AxataDepoOperasyonlari.AxataActiveLoadingItem
 
@@ -35006,39 +35321,61 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `usageCount` | integer (int32) | Hayir |  |
 | `usageTotal` | number (double) | Hayir |  |
 
+### FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckPaymentTypeDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `accountCode` | string | Hayir | nullable |
+| `key` | string | Hayir | nullable |
+| `name` | string | Hayir | nullable |
+| `paymentTypeNo` | integer (int32) | Hayir |  |
+| `total` | number (double) | Hayir |  |
+
 ### FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckReportDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
 | `items` | FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckReportItemDto[] | Hayir | nullable |
+| `paymentTypes` | FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckPaymentTypeDto[] | Hayir | nullable |
 | `totals` | FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckTotalsDto | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckReportItemDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
+| `amounts` | object | Hayir | nullable |
 | `branchName` | string | Hayir | nullable |
 | `branchNo` | integer (int32) | Hayir |  |
+| `iWallet` | number (double) | Hayir |  |
 | `metropol` | number (double) | Hayir |  |
 | `multinet` | number (double) | Hayir |  |
+| `paycell` | number (double) | Hayir |  |
+| `paye` | number (double) | Hayir |  |
 | `setcard` | number (double) | Hayir |  |
 | `sodexoKupon` | number (double) | Hayir |  |
 | `sodexoPos` | number (double) | Hayir |  |
 | `ticketKupon` | number (double) | Hayir |  |
 | `ticketPos` | number (double) | Hayir |  |
+| `tokenFlex` | number (double) | Hayir |  |
 | `total` | number (double) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckTotalsDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
+| `amounts` | object | Hayir | nullable |
+| `iWallet` | number (double) | Hayir |  |
 | `metropol` | number (double) | Hayir |  |
 | `multinet` | number (double) | Hayir |  |
+| `paycell` | number (double) | Hayir |  |
+| `paye` | number (double) | Hayir |  |
+| `paymentTypes` | FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.FoodCheckPaymentTypeDto[] | Hayir | nullable |
 | `setcard` | number (double) | Hayir |  |
 | `sodexoKupon` | number (double) | Hayir |  |
 | `sodexoPos` | number (double) | Hayir |  |
 | `ticketKupon` | number (double) | Hayir |  |
 | `ticketPos` | number (double) | Hayir |  |
+| `tokenFlex` | number (double) | Hayir |  |
 | `total` | number (double) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.RaporIslemleri.SatisAnalizleri.MerchantPaymentSummaryItemDto
@@ -36043,6 +36380,15 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `status` | string | Hayir | nullable |
 | `unitsPerCase` | number (double) | Hayir | nullable |
 
+### FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerRequestDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `displayUnit` | string | Hayir | nullable |
+| `isReferenceOnly` | boolean | Hayir |  |
+| `mode` | string | Hayir | nullable |
+| `requestedCaseCount` | number (double) | Hayir |  |
+
 ### FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineItemDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -36051,6 +36397,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `deliveredQuantity` | number (double) | Hayir |  |
 | `description` | string | Hayir | nullable |
 | `greenGrocerCase` | FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerCaseDto | Hayir |  |
+| `greenGrocerRequest` | FurpaMerkezApi.Application.Modules.SiparisIslemleri.Common.WarehouseOrderLineGreenGrocerRequestDto | Hayir |  |
 | `isClosed` | boolean | Hayir |  |
 | `lineAmount` | number (double) | Hayir |  |
 | `lineGuid` | string (uuid) | Hayir | nullable |
@@ -37337,11 +37684,11 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `documentSerie` | string | Evet | minLength=0; maxLength=20 |
 | `documentType` | integer (int32) | Hayir | min=0; max=255; nullable |
 | `hardDelete` | boolean | Hayir |  |
-| `inputWarehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
+| `inputWarehouseNo` | integer (int32) | Hayir | min=0; max=2147483647; nullable |
 | `movementKind` | integer (int32) | Hayir | min=0; max=255; nullable |
 | `movementType` | integer (int32) | Hayir | min=0; max=255; nullable |
 | `normalReturn` | integer (int32) | Hayir | min=0; max=255; nullable |
-| `outputWarehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
+| `outputWarehouseNo` | integer (int32) | Hayir | min=0; max=2147483647; nullable |
 | `warehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
 
 ### FurpaMerkezApi.WebApi.Controllers.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.StockMovementHeaderPatchHttpRequest
@@ -38440,6 +38787,8 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `documentNo` | string | Hayir | minLength=0; maxLength=25; nullable |
 | `documentOrderNo` | integer (int32) | Hayir | min=0; max=2147483647; nullable |
 | `documentSeries` | string | Hayir | minLength=0; maxLength=25; nullable |
+| `invoiceDocumentId` | string | Hayir | minLength=0; maxLength=25; nullable |
+| `invoiceUuid` | string | Hayir | minLength=0; maxLength=50; nullable |
 | `lines` | FurpaMerkezApi.WebApi.Controllers.Modules.KasaIslemleri.ManavMalKabulVeEtiket.ManavMalKabulVeEtiketCreateMicroGoodsReceiptLineHttpRequest[] | Evet |  |
 | `markAcceptanceRecordsTransferred` | boolean | Hayir |  |
 | `mikroUserNo` | integer (int32) | Hayir | min=0; max=32767; nullable |
@@ -38466,7 +38815,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `caseCount` | integer (int32) | Hayir | nullable |
 | `caseTare` | number (double) | Hayir |  |
 | `caseType` | string | Evet | minLength=0; maxLength=20 |
-| `documentNo` | string | Evet | minLength=0; maxLength=25 |
+| `documentNo` | string | Hayir | minLength=0; maxLength=25; nullable |
 | `documentSeries` | string | Hayir | minLength=0; maxLength=25; nullable |
 | `grossWeight` | number (double) | Hayir |  |
 | `palletTare` | number (double) | Hayir | nullable |

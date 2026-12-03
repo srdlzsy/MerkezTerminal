@@ -3001,6 +3001,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return line.greenGrocerCase != null ||
         line.greenGrocerRequest != null ||
         (_isGreenGrocerSourceWarehouse &&
+            _isGreenGrocerCaseRequestUnit(line.unitName) &&
             _isGreenGrocerShipmentModel(
               modelCode: line.modelCode,
               stockName: line.stockName,
