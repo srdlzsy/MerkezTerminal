@@ -118,12 +118,12 @@ class _OutgoingWarehouseShipmentCreateSheetState
     _descriptionController = TextEditingController(
       text: payload['description']?.toString() ?? '',
     );
+    final today = _normalizedDate(DateTime.now());
     _movementDate =
-        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ??
-        _normalizedDate(DateTime.now());
+        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ?? today;
     _documentDate =
-        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
-        _normalizedDate(DateTime.now());
+        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ?? today;
+    _refreshAutomaticDates(today);
     final savedMode = payload['mode']?.toString();
     _mode = savedMode == 'orderLinked'
         ? _ShipmentCreateMode.orderLinked
@@ -172,6 +172,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
               .toList(growable: true)
         : <_LinkedShipmentLineDraft>[];
     if (_mode == _ShipmentCreateMode.orderLinked && _selectedOrder != null) {
+      _restoreMissingSelectedOrderLines();
       _ensureFreshLinkedEntryLine();
     }
     _draftSession.listenTo(<TextEditingController>[
@@ -461,6 +462,29 @@ class _OutgoingWarehouseShipmentCreateSheetState
       line.clearShipmentQuantity();
     }
     return line;
+  }
+
+  void _restoreMissingSelectedOrderLines() {
+    final selectedOrder = _selectedOrder;
+    if (selectedOrder == null) {
+      return;
+    }
+
+    final existingLineGuids = _linkedLines
+        .map((line) => line.lineGuid.trim().toLowerCase())
+        .where((guid) => guid.isNotEmpty)
+        .toSet();
+    final missingItems =
+        selectedOrder.detail.items
+            .where(_shouldIncludeOrderItemForShipment)
+            .where((item) {
+              final guid = item.lineGuid.trim().toLowerCase();
+              return guid.isNotEmpty && !existingLineGuids.contains(guid);
+            })
+            .toList(growable: false)
+          ..sort(_compareOrderItemsByStockName);
+
+    _linkedLines.addAll(missingItems.map(_createLinkedOrderLine));
   }
 
   Future<void> _pickProduct(_ManualShipmentLineDraft line) async {
@@ -842,7 +866,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
         addedQuantity,
       );
       entryLine.quantityStep = quantityStep;
-      entryLine.applyProduct(product);
+      entryLine.applyProduct(product, countAsLabelScan: true);
       entryLine.setLookupStatus(_resolvedBarcodeMessage(resolution));
       _validationMessage = null;
     });
@@ -1565,7 +1589,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
     final existingLine = _findLinkedMergeTarget(line, product);
 
     if (existingLine == null) {
-      line.applyProduct(product);
+      line.applyScannedProduct(product);
       return line;
     }
 
@@ -1575,7 +1599,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       unitMultiplier: product.unitMultiplier,
     );
     existingLine.applyScannedProduct(product);
-    existingLine.recordLabelScan();
+    existingLine.addLabelScans(line.scannedLabelCount);
     existingLine.quantityController.text = quantityText;
     if (syncQuantityStep) {
       existingLine.quantityStep = line.quantityStep;
@@ -1837,6 +1861,17 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   void _removeLinkedLine(_LinkedShipmentLineDraft line) {
+    if (line.isOrderLinked) {
+      setState(() {
+        line.clearShipmentQuantity();
+        line.clearLookupStatus();
+        _validationMessage = null;
+      });
+      _draftSession.scheduleSave();
+      _focusFreshLinkedEntryLine();
+      return;
+    }
+
     if (_isBlankLinkedLine(line) && _linkedLines.length == 1) {
       line.clear();
       setState(() {
@@ -1900,6 +1935,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       return;
     }
 
+    _refreshAutomaticDates();
     final request = WarehouseShipmentCreateRequest(
       clientRequestId: _clientRequestId,
       targetWarehouseNo: targetWarehouseNo,
@@ -2004,7 +2040,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
 
     for (var index = 0; index < activeLines.length; index += 1) {
       final line = activeLines[index];
-      if (_isGreenGrocerShipmentLine(line) &&
+      if ((line.isOrderLinked || _isGreenGrocerShipmentLine(line)) &&
           line.quantityController.text.trim().isEmpty) {
         continue;
       }
@@ -2839,7 +2875,8 @@ class _OutgoingWarehouseShipmentCreateSheetState
               line: line,
               isReadyForScanning: _hasTargetWarehouseSelection,
               isQuantityLimited: _isLinkedLineQuantityLimited(line),
-              allowEmptyQuantity: _isGreenGrocerShipmentLine(line),
+              allowEmptyQuantity:
+                  line.isOrderLinked || _isGreenGrocerShipmentLine(line),
               canRemove: true,
               onPickProduct: () => _pickLinkedProduct(line),
               onScanWithCamera: () => _scanLinkedProductWithCamera(line),
@@ -2937,7 +2974,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   bool _shouldIncludeOrderItemForShipment(WarehouseOrderDetailItem item) {
-    if (item.remainingQuantity > 0) {
+    if (!item.isClosed && item.remainingQuantity > 0) {
       return true;
     }
 
@@ -2964,7 +3001,6 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return line.greenGrocerCase != null ||
         line.greenGrocerRequest != null ||
         (_isGreenGrocerSourceWarehouse &&
-            _isGreenGrocerCaseRequestUnit(line.unitName) &&
             _isGreenGrocerShipmentModel(
               modelCode: line.modelCode,
               stockName: line.stockName,
@@ -3029,6 +3065,16 @@ class _OutgoingWarehouseShipmentCreateSheetState
 
   static DateTime _normalizedDate(DateTime value) {
     return DateTime(value.year, value.month, value.day);
+  }
+
+  void _refreshAutomaticDates([DateTime? referenceDate]) {
+    final today = _normalizedDate(referenceDate ?? DateTime.now());
+    if (_movementDate.isBefore(today)) {
+      _movementDate = today;
+    }
+    if (_documentDate.isBefore(_movementDate)) {
+      _documentDate = _movementDate;
+    }
   }
 
   void _showFeedback(
@@ -3407,6 +3453,14 @@ class _LinkedShipmentLineCard extends StatelessWidget {
             highlightOnMount: lineNumber == 1,
             canDelete: canRemove,
             onDelete: onRemove,
+            deleteActionLabel: line.isOrderLinked ? 'Sifirla' : 'Sil',
+            deleteActionTooltip: line.isOrderLinked
+                ? 'Sevk miktarini sifirla'
+                : 'Satiri sil',
+            deleteActionIcon: line.isOrderLinked
+                ? Icons.restart_alt_rounded
+                : Icons.delete_outline_rounded,
+            deleteActionIsDestructive: !line.isOrderLinked,
             onMinimumReached: canRemove ? onRemove : null,
             expandedExtraChild: greenGrocerRequest != null
                 ? _GreenGrocerCaseRequestBand(line: line)
@@ -3546,7 +3600,7 @@ class _WarehouseOrderPickerSheet extends StatefulWidget {
       _WarehouseOrderPickerSheetState();
 }
 
-enum _OrderPickerDatePreset { today, last3Days, last7Days, custom }
+enum _OrderPickerDatePreset { today, yesterday, last3Days, last7Days, custom }
 
 class _WarehouseOrderPickerSheetState
     extends State<_WarehouseOrderPickerSheet> {
@@ -3645,11 +3699,17 @@ class _WarehouseOrderPickerSheetState
 
   void _applyDatePreset(_OrderPickerDatePreset preset) {
     final today = _todayDate();
+    final yesterday = today.subtract(const Duration(days: 1));
     setState(() {
       _datePreset = preset;
-      _endDate = today;
+      _endDate = switch (preset) {
+        _OrderPickerDatePreset.yesterday => yesterday,
+        _OrderPickerDatePreset.custom => _endDate,
+        _ => today,
+      };
       _startDate = switch (preset) {
         _OrderPickerDatePreset.today => today,
+        _OrderPickerDatePreset.yesterday => yesterday,
         _OrderPickerDatePreset.last3Days => today.subtract(
           const Duration(days: 2),
         ),
@@ -4052,6 +4112,17 @@ class _WarehouseOrderPickerSheetState
                                   _datePreset == _OrderPickerDatePreset.today,
                               onTap: () => _applyDatePreset(
                                 _OrderPickerDatePreset.today,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            _buildFilterPill(
+                              theme,
+                              label: 'Dun',
+                              selected:
+                                  _datePreset ==
+                                  _OrderPickerDatePreset.yesterday,
+                              onTap: () => _applyDatePreset(
+                                _OrderPickerDatePreset.yesterday,
                               ),
                             ),
                             const SizedBox(width: 5),
@@ -4938,9 +5009,14 @@ class _LinkedShipmentLineDraft {
     return draft;
   }
 
-  void applyProduct(ProductLookupItem product) {
+  void applyProduct(
+    ProductLookupItem product, {
+    bool countAsLabelScan = false,
+  }) {
     applyScannedProduct(product);
-    recordLabelScan();
+    if (countAsLabelScan) {
+      recordLabelScan();
+    }
     if (quantityController.text.trim().isEmpty) {
       quantityController.text = productEntryController.formatQuantity(1);
     }
@@ -4967,6 +5043,12 @@ class _LinkedShipmentLineDraft {
 
   void recordLabelScan() {
     scannedLabelCount += 1;
+  }
+
+  void addLabelScans(int count) {
+    if (count > 0) {
+      scannedLabelCount += count;
+    }
   }
 
   void clear() {

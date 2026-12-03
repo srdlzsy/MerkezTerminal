@@ -5,6 +5,7 @@ import 'package:furpa_merkez_terminal/features/stock_operations/stock_receipts/d
 import 'package:furpa_merkez_terminal/features/stock_operations/stock_receipts/presentation/widgets/stock_receipt_create_sheet.dart';
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft.dart';
 
 import '../../support/barcode_resolution_test_data.dart';
 import '../../support/pda_create_screen_contract.dart';
@@ -178,6 +179,96 @@ void main() {
       find.widgetWithText(TextFormField, 'Barkod / stok / urun'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('refreshes stale automatic dates before submitting a draft', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    StockReceiptCreateRequest? request;
+    final oldDate = DateTime(2026, 11, 3);
+    final draft = CreateDraft(
+      id: 'stale-stock-receipt-draft',
+      moduleKey: 'stok-islemleri.zayiat-fisleri',
+      userId: 'user',
+      warehouseNo: '50',
+      title: 'Eski tarihli zayiat fisi',
+      createdAt: oldDate,
+      updatedAt: oldDate,
+      payload: <String, dynamic>{
+        'creator': 'Ali',
+        'acceptor': 'Veli',
+        'movementDate': oldDate.toIso8601String(),
+        'documentDate': oldDate.toIso8601String(),
+        'lines': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'quantity': '1',
+            'unitPointer': '1',
+            'selectedProduct': <String, dynamic>{
+              'warehouseNo': 50,
+              'barcode': '8690000000012',
+              'stockCode': '015792',
+              'stockName': 'Test Urun',
+              'price': 125.0,
+              'priceTypeCode': 0,
+              'unitName': 'AD',
+              'unitMultiplier': 1.0,
+              'secondaryUnitName': '',
+              'secondaryUnitMultiplier': 0.0,
+              'isSalesBlocked': false,
+              'isOrderBlocked': false,
+              'isGoodsAcceptanceBlocked': false,
+              'productManagerCode': '',
+            },
+          },
+        ],
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () async {
+                request = await showModalBottomSheet<StockReceiptCreateRequest>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => StockReceiptCreateSheet(
+                    repository: _FakeStockReceiptsRepository(),
+                    kind: StockReceiptKind.outage,
+                    accessToken: 'token',
+                    defaultWarehouseNo: '50',
+                    draft: draft,
+                  ),
+                );
+              },
+              child: const Text('Ac'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Ac'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Kaydet'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    expect(request, isNotNull);
+    expect(request!.movementDate, today);
+    expect(request!.documentDate, today);
   });
 }
 

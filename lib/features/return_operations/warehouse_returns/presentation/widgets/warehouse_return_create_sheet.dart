@@ -81,12 +81,12 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
     _descriptionController = TextEditingController(
       text: payload['description']?.toString() ?? '',
     );
+    final today = _normalizeDate(DateTime.now());
     _movementDate =
-        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ??
-        _normalizeDate(DateTime.now());
+        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ?? today;
     _documentDate =
-        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
-        _normalizeDate(DateTime.now());
+        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ?? today;
+    _refreshAutomaticDates(today);
     final warehouseJson = _returnDraftMap(payload['selectedWarehouse']);
     if (warehouseJson != null) {
       _selectedWarehouse = WarehouseLookupItem.fromJson(warehouseJson);
@@ -161,6 +161,16 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
           .map((line) => line.toDraftJson())
           .toList(growable: false),
     };
+  }
+
+  void _refreshAutomaticDates([DateTime? referenceDate]) {
+    final today = _normalizeDate(referenceDate ?? DateTime.now());
+    if (_movementDate.isBefore(today)) {
+      _movementDate = today;
+    }
+    if (_documentDate.isBefore(_movementDate)) {
+      _documentDate = _movementDate;
+    }
   }
 
   Future<void> _searchWarehouse() async {
@@ -865,6 +875,7 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
       );
     }
 
+    _refreshAutomaticDates();
     final request = WarehouseReturnCreateRequest(
       clientRequestId: _clientRequestId,
       targetWarehouseNo: targetWarehouseNo,

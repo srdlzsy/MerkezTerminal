@@ -7,6 +7,7 @@ import 'package:furpa_merkez_terminal/features/return_operations/warehouse_retur
 import 'package:furpa_merkez_terminal/features/return_operations/warehouse_returns/data/warehouse_returns_repository.dart';
 import 'package:furpa_merkez_terminal/features/return_operations/warehouse_returns/presentation/widgets/warehouse_return_create_sheet.dart';
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_warehouse_catalog_repository.dart';
 
 import '../../support/barcode_resolution_test_data.dart';
@@ -125,6 +126,86 @@ void main() {
 
     expect(find.text('Iade Test Urunu'), findsOneWidget);
     expect(find.text('51'), findsOneWidget);
+  });
+
+  testWidgets('refreshes stale automatic dates before submitting a draft', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    WarehouseReturnCreateRequest? request;
+    final oldDate = DateTime(2026, 11, 3);
+    final draft = CreateDraft(
+      id: 'stale-warehouse-return-draft',
+      moduleKey: 'iade-islemleri.depo-iadeleri.giden',
+      userId: 'user',
+      warehouseNo: '110',
+      title: 'Eski tarihli depo iadesi',
+      createdAt: oldDate,
+      updatedAt: oldDate,
+      payload: <String, dynamic>{
+        'targetWarehouseNo': '51',
+        'transitWarehouseNo': '60',
+        'movementDate': oldDate.toIso8601String(),
+        'documentDate': oldDate.toIso8601String(),
+        'lines': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'stockCode': '015792',
+            'quantity': '1',
+            'unitPrice': '0',
+            'unitPointer': '1',
+          },
+        ],
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () async {
+                request =
+                    await showModalBottomSheet<WarehouseReturnCreateRequest>(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (_) => WarehouseReturnCreateSheet(
+                        repository: _FakeWarehouseReturnsRepository(),
+                        accessToken: 'token',
+                        defaultWarehouseNo: '110',
+                        mobileWarehouseCatalogRepository:
+                            MobileWarehouseCatalogLocalRepository(
+                              database: MemoryLocalDatabase(),
+                            ),
+                        draft: draft,
+                      ),
+                    );
+              },
+              child: const Text('Ac'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Ac'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Kaydet'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    expect(request, isNotNull);
+    expect(request!.movementDate, today);
+    expect(request!.documentDate, today);
   });
 }
 

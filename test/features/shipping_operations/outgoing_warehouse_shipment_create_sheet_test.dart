@@ -494,27 +494,51 @@ void main() {
     },
   );
 
-  testWidgets('allows editing order linked shipment lines', (tester) async {
+  testWidgets('resets order linked shipment lines without removing them', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
+    WarehouseShipmentCreateRequest? request;
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: OutgoingWarehouseShipmentCreateSheet(
-            repository: _FakeOutgoingWarehouseShipmentsRepository(),
-            receivedWarehouseOrdersRepository:
-                _FakeReceivedWarehouseOrdersRepository(),
-            accessToken: 'token',
-            defaultWarehouseNo: '110',
-            mobileWarehouseCatalogRepository:
-                _emptyWarehouseCatalogRepository(),
+          body: Builder(
+            builder: (context) {
+              return FilledButton(
+                onPressed: () async {
+                  request =
+                      await showModalBottomSheet<
+                        WarehouseShipmentCreateRequest
+                      >(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => OutgoingWarehouseShipmentCreateSheet(
+                          repository:
+                              _FakeOutgoingWarehouseShipmentsRepository(),
+                          receivedWarehouseOrdersRepository:
+                              _FakeReceivedWarehouseOrdersRepository(),
+                          accessToken: 'token',
+                          defaultWarehouseNo: '110',
+                          mobileWarehouseCatalogRepository:
+                              _emptyWarehouseCatalogRepository(),
+                        ),
+                      );
+                },
+                child: const Text('Ac'),
+              );
+            },
           ),
         ),
       ),
     );
+
+    await tester.tap(find.text('Ac'));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(TextField, 'Hedef depo no*'));
     await tester.pumpAndSettle();
@@ -537,17 +561,29 @@ void main() {
 
     await tester.tap(find.text('Siparis Urun').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
+    await tester.tap(find.widgetWithText(FilledButton, 'Sifirla').first);
     await tester.pumpAndSettle();
 
-    expect(find.text('Siparis Urun'), findsNothing);
-    expect(find.text('SIP001'), findsNothing);
+    expect(find.text('Siparis Urun'), findsOneWidget);
+    expect(find.text('SIP001'), findsOneWidget);
     expect(find.text('Giris satiri'), findsOneWidget);
 
     await _enterShipmentBarcode(tester);
 
     expect(find.text('Test Urun'), findsOneWidget);
     expect(find.text('015792'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Kaydet'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await tester.pumpAndSettle();
+
+    expect(request, isNotNull);
+    expect(request!.lines, hasLength(1));
+    expect(request!.lines.single.stockCode, '015792');
   });
   testWidgets(
     'adds manav linked shipment quantities from scanned barcode weight',
@@ -776,7 +812,7 @@ void main() {
   );
 
   testWidgets(
-    'submits manav case request with scanned label count and order reference',
+    'keeps batched manav scans and order reference after resetting the line',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1000);
       tester.view.devicePixelRatio = 1;
@@ -853,10 +889,22 @@ void main() {
 
       expect(find.text('Talep 2 kasa | Okutulan 0'), findsOneWidget);
 
-      await _enterShipmentBarcode(tester, barcode: '2700000004250');
-      await _enterShipmentBarcode(tester, barcode: '2700000004250');
+      await _scanPendingShipmentBarcode(tester, barcode: '2700000004250');
+      await _scanPendingShipmentBarcode(tester, barcode: '2700000004250');
+      await _confirmPendingShipmentLine(tester, settleAfterSubmit: true);
 
       expect(find.textContaining('Okutulan 2'), findsWidgets);
+
+      await tester.tap(find.text('MNV Test Urun').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Sifirla').first);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Talep 2 kasa | Okutulan 0'), findsOneWidget);
+
+      await _enterShipmentBarcode(tester, barcode: '2700000004250');
+
+      expect(find.textContaining('Okutulan 1'), findsWidgets);
 
       await tester.scrollUntilVisible(
         find.text('Kaydet'),
@@ -868,13 +916,13 @@ void main() {
 
       expect(request, isNotNull);
       expect(request!.lines, hasLength(1));
-      expect(request!.lines.single.quantity, closeTo(8.5, 0.000001));
+      expect(request!.lines.single.quantity, closeTo(4.25, 0.000001));
       expect(request!.lines.single.warehouseOrderLineGuid, isNull);
       expect(
         request!.lines.single.greenGrocerReferenceOrderLineGuid,
         'manav-request-line-guid',
       );
-      expect(request!.lines.single.greenGrocerActualCaseCount, 2);
+      expect(request!.lines.single.greenGrocerActualCaseCount, 1);
     },
   );
 
@@ -1061,10 +1109,24 @@ void main() {
         expect(find.text('MILLET 1'), findsOneWidget);
         expect(find.text('GEMLIK 3 HISAR'), findsOneWidget);
 
-        // Quick date preset triggers reload.
-        await tester.tap(find.text('Son 3 Gun'));
+        // Quick date presets trigger reload with expected date bounds.
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+        final yesterday = today.subtract(const Duration(days: 1));
+        await tester.tap(find.text('Dun'));
         await tester.pumpAndSettle();
         expect(ordersRepository.fetchCount, greaterThanOrEqualTo(2));
+        expect(ordersRepository.lastFilter?.startDate, yesterday);
+        expect(ordersRepository.lastFilter?.endDate, yesterday);
+
+        await tester.tap(find.text('Son 3 Gun'));
+        await tester.pumpAndSettle();
+        expect(ordersRepository.fetchCount, greaterThanOrEqualTo(3));
+        expect(
+          ordersRepository.lastFilter?.startDate,
+          today.subtract(const Duration(days: 2)),
+        );
+        expect(ordersRepository.lastFilter?.endDate, today);
 
         // Live client-side search filters immediately by store name.
         await tester.enterText(
@@ -1198,6 +1260,183 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'allows over-delivery on Depot 56 ADET manav lines, starts empty, keeps warehouseOrderLineGuid, and excludes closed lines',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      WarehouseShipmentCreateRequest? submittedRequest;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () async {
+                  submittedRequest =
+                      await showModalBottomSheet<
+                        WarehouseShipmentCreateRequest
+                      >(
+                        context: context,
+                        isScrollControlled: true,
+                        builder: (_) => OutgoingWarehouseShipmentCreateSheet(
+                          repository:
+                              _FakeOutgoingWarehouseShipmentsRepository(),
+                          receivedWarehouseOrdersRepository:
+                              _AdetManavReceivedWarehouseOrdersRepository(),
+                          accessToken: 'token',
+                          defaultWarehouseNo: '56',
+                          initialOrderLinked: true,
+                          mobileWarehouseCatalogRepository:
+                              _emptyWarehouseCatalogRepository(),
+                        ),
+                      );
+                },
+                child: const Text('Ac'),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Ac'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.widgetWithText(OutlinedButton, 'Depo Siparisi Sec'),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('MNV.3050'));
+      await tester.pumpAndSettle();
+
+      // Open ADET manav line loads with empty (0) initial quantity; closed line is excluded.
+      expect(find.text('DERE OTU'), findsOneWidget);
+      expect(find.text('PITAHAYA KAPALI'), findsNothing);
+      expect(
+        find.textContaining('Sip. 5 | Kalan 5 | Sevk 0 ADET'),
+        findsOneWidget,
+      );
+
+      // Expand DERE OTU and enter 8 (> remainingQuantity 5) -> must NOT block!
+      await tester.tap(find.text('DERE OTU').first);
+      await tester.pumpAndSettle();
+      final qtyField = find.descendant(
+        of: find.byType(TerminalCompactProductLineCard),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(qtyField.first, '8');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Kalan asildi'), findsNothing);
+
+      await tester.scrollUntilVisible(
+        find.text('Kaydet'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await tester.pumpAndSettle();
+
+      expect(submittedRequest, isNotNull);
+      expect(submittedRequest!.lines, hasLength(1));
+      expect(submittedRequest!.lines.single.stockCode, '020111');
+      expect(submittedRequest!.lines.single.quantity, 8);
+      expect(
+        submittedRequest!.lines.single.warehouseOrderLineGuid,
+        'adet-manav-open-guid',
+      );
+      expect(
+        submittedRequest!.lines.single.greenGrocerReferenceOrderLineGuid,
+        isNull,
+      );
+      expect(submittedRequest!.lines.single.greenGrocerActualCaseCount, isNull);
+    },
+  );
+
+  testWidgets('refreshes stale automatic dates before submitting a draft', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    WarehouseShipmentCreateRequest? submittedRequest;
+    final oldDate = DateTime(2026, 11, 3);
+    final draft = CreateDraft(
+      id: 'stale-outgoing-shipment-draft',
+      moduleKey: 'sevk-islemleri.depolar-arasi-sevkler.giden',
+      userId: 'user',
+      warehouseNo: '110',
+      title: 'Eski tarihli depo sevki',
+      createdAt: oldDate,
+      updatedAt: oldDate,
+      payload: <String, dynamic>{
+        'mode': 'manual',
+        'targetWarehouseNo': '50',
+        'transitWarehouseNo': '60',
+        'movementDate': oldDate.toIso8601String(),
+        'documentDate': oldDate.toIso8601String(),
+        'manualLines': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'stockCode': '015792',
+            'barcode': '',
+            'quantity': '2',
+            'quantityStep': 1,
+          },
+        ],
+      },
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => FilledButton(
+              onPressed: () async {
+                submittedRequest =
+                    await showModalBottomSheet<WarehouseShipmentCreateRequest>(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (_) => OutgoingWarehouseShipmentCreateSheet(
+                        repository: _FakeOutgoingWarehouseShipmentsRepository(),
+                        receivedWarehouseOrdersRepository:
+                            _FakeReceivedWarehouseOrdersRepository(),
+                        accessToken: 'token',
+                        defaultWarehouseNo: '110',
+                        mobileWarehouseCatalogRepository:
+                            _emptyWarehouseCatalogRepository(),
+                        draft: draft,
+                      ),
+                    );
+              },
+              child: const Text('Ac'),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Ac'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('Kaydet'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await tester.pumpAndSettle();
+
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    expect(submittedRequest, isNotNull);
+    expect(submittedRequest!.movementDate, today);
+    expect(submittedRequest!.documentDate, today);
+  });
 }
 
 Future<void> _pickShipmentTargetWarehouse(WidgetTester tester) async {
@@ -1211,6 +1450,22 @@ Future<void> _pickShipmentTargetWarehouse(WidgetTester tester) async {
 }
 
 Future<void> _enterShipmentBarcode(
+  WidgetTester tester, {
+  String barcode = '8690000000012',
+  bool settleAfterSubmit = true,
+}) async {
+  await _scanPendingShipmentBarcode(
+    tester,
+    barcode: barcode,
+    settleAfterSubmit: settleAfterSubmit,
+  );
+  await _confirmPendingShipmentLine(
+    tester,
+    settleAfterSubmit: settleAfterSubmit,
+  );
+}
+
+Future<void> _scanPendingShipmentBarcode(
   WidgetTester tester, {
   String barcode = '8690000000012',
   bool settleAfterSubmit = true,
@@ -1231,10 +1486,6 @@ Future<void> _enterShipmentBarcode(
   if (settleAfterSubmit) {
     expect(find.text('Urun Ara'), findsNothing);
   }
-  await _confirmPendingShipmentLine(
-    tester,
-    settleAfterSubmit: settleAfterSubmit,
-  );
 }
 
 Future<void> _dragShipmentCreateScroll(WidgetTester tester) async {
@@ -1707,6 +1958,104 @@ class _GreenGrocerRequestReceivedWarehouseOrdersRepository
   ];
 }
 
+class _AdetManavReceivedWarehouseOrdersRepository
+    extends _FakeReceivedWarehouseOrdersRepository {
+  @override
+  Future<WarehouseOrderDetail> fetchOrderDetail({
+    required String accessToken,
+    required String documentSerie,
+    required int documentOrderNo,
+    required String warehouseNo,
+  }) async => const WarehouseOrderDetail(
+    header: WarehouseOrderDetailHeader(
+      documentKey: 'MNV-3050',
+      documentDate: null,
+      deliveryDate: null,
+      documentSerie: 'MNV',
+      documentOrderNo: 3050,
+      documentNumber: 'MNV.3050',
+      warehouseNo: 56,
+      warehouseName: 'MANAV DEPO',
+      relatedWarehouseNo: 50,
+      relatedWarehouseName: 'MERKEZ DEPO',
+      inWarehouseNo: 56,
+      inWarehouseName: 'MANAV DEPO',
+      outWarehouseNo: 50,
+      outWarehouseName: 'MERKEZ DEPO',
+      lineCount: 2,
+      totalQuantity: 7,
+      totalDeliveredQuantity: 0,
+      totalRemainingQuantity: 7,
+      totalAmount: 0,
+      isClosed: false,
+    ),
+    items: <WarehouseOrderDetailItem>[
+      WarehouseOrderDetailItem(
+        lineNo: 1,
+        stockCode: '020111',
+        stockName: 'DERE OTU',
+        unitName: 'ADET',
+        unitPointer: 1,
+        quantity: 5,
+        deliveredQuantity: 0,
+        remainingQuantity: 5,
+        unitPrice: 12,
+        lineAmount: 60,
+        isClosed: false,
+        description: '',
+        packageCode: '',
+        projectCode: '',
+        modelCode: '10',
+        lineGuid: 'adet-manav-open-guid',
+      ),
+      WarehouseOrderDetailItem(
+        lineNo: 2,
+        stockCode: '020222',
+        stockName: 'PITAHAYA KAPALI',
+        unitName: 'ADET',
+        unitPointer: 1,
+        quantity: 2,
+        deliveredQuantity: 0,
+        remainingQuantity: 2,
+        unitPrice: 50,
+        lineAmount: 100,
+        isClosed: true,
+        description: '',
+        packageCode: '',
+        projectCode: '',
+        modelCode: '12',
+        lineGuid: 'adet-manav-closed-guid',
+      ),
+    ],
+  );
+
+  @override
+  Future<List<WarehouseOrderListItem>> fetchOrders({
+    required String accessToken,
+    required WarehouseOrderListFilter filter,
+  }) async => const <WarehouseOrderListItem>[
+    WarehouseOrderListItem(
+      documentKey: 'MNV-3050',
+      documentDate: null,
+      documentSerie: 'MNV',
+      documentOrderNo: 3050,
+      documentNumber: 'MNV.3050',
+      warehouseNo: 56,
+      warehouseName: 'MANAV DEPO',
+      relatedWarehouseNo: 50,
+      relatedWarehouseName: 'MERKEZ DEPO',
+      inWarehouseNo: 56,
+      inWarehouseName: 'MANAV DEPO',
+      outWarehouseNo: 50,
+      outWarehouseName: 'MERKEZ DEPO',
+      lineCount: 2,
+      totalQuantity: 7,
+      totalAmount: 160,
+      deliveryDate: null,
+    ),
+  ];
+}
+
 class _FakeReceivedWarehouseOrdersRepository
     implements ReceivedWarehouseOrdersRepository {
   @override
@@ -1944,6 +2293,7 @@ class _TwoLineGreenGrocerReceivedWarehouseOrdersRepository
 class _MultiStoreReceivedWarehouseOrdersRepository
     extends _FakeReceivedWarehouseOrdersRepository {
   int fetchCount = 0;
+  WarehouseOrderListFilter? lastFilter;
 
   @override
   Future<List<WarehouseOrderListItem>> fetchOrders({
@@ -1951,6 +2301,7 @@ class _MultiStoreReceivedWarehouseOrdersRepository
     required WarehouseOrderListFilter filter,
   }) async {
     fetchCount += 1;
+    lastFilter = filter;
     return <WarehouseOrderListItem>[
       WarehouseOrderListItem(
         documentKey: 'D105-1915',

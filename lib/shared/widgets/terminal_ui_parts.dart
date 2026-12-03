@@ -2433,6 +2433,10 @@ class TerminalCompactProductLineCard extends StatelessWidget {
     this.highlightOnMount = false,
     this.canDelete = true,
     this.onDelete,
+    this.deleteActionLabel = 'Sil',
+    this.deleteActionTooltip = 'Satiri sil',
+    this.deleteActionIcon = Icons.delete_outline_rounded,
+    this.deleteActionIsDestructive = true,
     this.onMinimumReached,
     this.quantityStep = 1,
     this.maximumQuantity = terminalCreateMaximumQuantity,
@@ -2461,6 +2465,10 @@ class TerminalCompactProductLineCard extends StatelessWidget {
   final bool highlightOnMount;
   final bool canDelete;
   final VoidCallback? onDelete;
+  final String deleteActionLabel;
+  final String deleteActionTooltip;
+  final IconData deleteActionIcon;
+  final bool deleteActionIsDestructive;
   final VoidCallback? onMinimumReached;
   final double quantityStep;
   final double? maximumQuantity;
@@ -2573,10 +2581,22 @@ class TerminalCompactProductLineCard extends StatelessWidget {
         builder: (context, constraints) {
           final density = _resolveDensity(constraints.maxWidth);
           final isDesktopRow = !isAccordion && constraints.maxWidth >= 560;
-          final deleteButton = TerminalLineDeleteButton(
+          final compactDeleteButton = TerminalLineDeleteButton(
             enabled: canDelete,
             onPressed: onDelete,
             compactIconOnly: true,
+            label: deleteActionLabel,
+            tooltip: deleteActionTooltip,
+            icon: deleteActionIcon,
+            isDestructive: deleteActionIsDestructive,
+          );
+          final expandedDeleteButton = TerminalLineDeleteButton(
+            enabled: canDelete,
+            onPressed: onDelete,
+            label: deleteActionLabel,
+            tooltip: deleteActionTooltip,
+            icon: deleteActionIcon,
+            isDestructive: deleteActionIsDestructive,
           );
           final accordionTrailing = isAccordion
               ? _buildAccordionQuantityPill(
@@ -2584,7 +2604,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
                   isExpanded: isExpanded,
                   maxWidth: constraints.maxWidth,
                 )
-              : (isDesktopRow ? null : deleteButton);
+              : (isDesktopRow ? null : compactDeleteButton);
           final details = _TerminalCompactProductLineDetails(
             lineNo: lineNo,
             stockCode: stockCode,
@@ -2630,7 +2650,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 SizedBox(width: 196, child: quantityControl),
                 const SizedBox(width: 4),
-                deleteButton,
+                compactDeleteButton,
               ],
             );
           } else if (isAccordion) {
@@ -2656,7 +2676,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
                             Expanded(child: quantityControl),
                             if (canDelete && onDelete != null) ...<Widget>[
                               const SizedBox(width: 6),
-                              deleteButton,
+                              expandedDeleteButton,
                             ],
                           ],
                         ),
@@ -3848,25 +3868,39 @@ class TerminalLineDeleteButton extends StatelessWidget {
     this.enabled = true,
     required this.onPressed,
     this.compactIconOnly = false,
+    this.label = 'Sil',
+    this.tooltip = 'Satiri sil',
+    this.icon = Icons.delete_outline_rounded,
+    this.isDestructive = true,
   });
 
   final bool enabled;
   final VoidCallback? onPressed;
   final bool compactIconOnly;
+  final String label;
+  final String tooltip;
+  final IconData icon;
+  final bool isDestructive;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final foregroundColor = isDestructive
+        ? theme.colorScheme.error
+        : theme.colorScheme.primary;
+    final backgroundColor = isDestructive
+        ? theme.colorScheme.errorContainer.withAlpha(85)
+        : theme.colorScheme.primaryContainer.withAlpha(100);
     if (compactIconOnly) {
       return IconButton(
         onPressed: enabled ? onPressed : null,
-        tooltip: 'Satiri sil',
-        icon: const Icon(Icons.delete_outline_rounded, size: 20),
+        tooltip: tooltip,
+        icon: Icon(icon, size: 20),
         constraints: const BoxConstraints.tightFor(width: 44, height: 44),
         padding: EdgeInsets.zero,
         style: IconButton.styleFrom(
-          foregroundColor: theme.colorScheme.error,
-          backgroundColor: theme.colorScheme.errorContainer.withAlpha(85),
+          foregroundColor: foregroundColor,
+          backgroundColor: backgroundColor,
           disabledForegroundColor: theme.colorScheme.onSurface.withAlpha(70),
           disabledBackgroundColor: theme.colorScheme.surfaceContainerHighest,
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -3874,7 +3908,7 @@ class TerminalLineDeleteButton extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
             side: BorderSide(
               color: enabled
-                  ? theme.colorScheme.error.withAlpha(70)
+                  ? foregroundColor.withAlpha(70)
                   : theme.colorScheme.outlineVariant.withAlpha(70),
             ),
           ),
@@ -3883,14 +3917,18 @@ class TerminalLineDeleteButton extends StatelessWidget {
     }
 
     return Tooltip(
-      message: 'Satiri sil',
+      message: tooltip,
       child: FilledButton.icon(
         onPressed: enabled ? onPressed : null,
-        icon: const Icon(Icons.delete_outline_rounded, size: 16),
-        label: const Text('Sil'),
+        icon: Icon(icon, size: 16),
+        label: Text(label),
         style: FilledButton.styleFrom(
-          foregroundColor: theme.colorScheme.onErrorContainer,
-          backgroundColor: theme.colorScheme.errorContainer,
+          foregroundColor: isDestructive
+              ? theme.colorScheme.onErrorContainer
+              : theme.colorScheme.onPrimaryContainer,
+          backgroundColor: isDestructive
+              ? theme.colorScheme.errorContainer
+              : theme.colorScheme.primaryContainer,
           disabledForegroundColor: theme.colorScheme.onSurface.withAlpha(70),
           disabledBackgroundColor: theme.colorScheme.surfaceContainerHighest,
           minimumSize: const Size(58, 34),

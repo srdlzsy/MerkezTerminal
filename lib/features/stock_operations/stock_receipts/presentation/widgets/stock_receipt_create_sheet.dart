@@ -81,12 +81,12 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
     _descriptionController = TextEditingController(
       text: payload['description']?.toString() ?? '',
     );
+    final today = _normalizeDate(DateTime.now());
     _movementDate =
-        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ??
-        _normalizeDate(DateTime.now());
+        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ?? today;
     _documentDate =
-        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
-        _normalizeDate(DateTime.now());
+        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ?? today;
+    _refreshAutomaticDates(today);
     _draftSession = CreateDraftSession(
       draft: widget.draft,
       repository: widget.draftRepository,
@@ -160,6 +160,16 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
           .map((line) => line.toDraftJson())
           .toList(growable: false),
     };
+  }
+
+  void _refreshAutomaticDates([DateTime? referenceDate]) {
+    final today = _normalizeDate(referenceDate ?? DateTime.now());
+    if (_movementDate.isBefore(today)) {
+      _movementDate = today;
+    }
+    if (_documentDate.isBefore(_movementDate)) {
+      _documentDate = _movementDate;
+    }
   }
 
   Future<void> _searchProduct(_StockReceiptLineDraft line) async {
@@ -729,6 +739,7 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
       }
     }
 
+    _refreshAutomaticDates();
     final request = StockReceiptCreateRequest(
       clientRequestId: _clientRequestId,
       creator: _creatorController.text.trim(),
@@ -803,9 +814,8 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
                     title: '$creatorText / $acceptorText',
                     subtitle: _descriptionController.text.trim(),
                     expanded: _isHeaderExpanded,
-                    onTap: () => setState(
-                      () => _isHeaderExpanded = !_isHeaderExpanded,
-                    ),
+                    onTap: () =>
+                        setState(() => _isHeaderExpanded = !_isHeaderExpanded),
                   ),
                   const SizedBox(height: 4),
                 ],

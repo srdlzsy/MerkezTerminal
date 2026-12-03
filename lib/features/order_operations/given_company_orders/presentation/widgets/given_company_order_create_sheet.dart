@@ -87,12 +87,12 @@ class _GivenCompanyOrderCreateSheetState
     _description2Controller = TextEditingController(
       text: payload['description2']?.toString() ?? '',
     );
+    final today = _normalizeDate(DateTime.now());
     _orderDate =
-        DateTime.tryParse(payload['orderDate']?.toString() ?? '') ??
-        _normalizeDate(DateTime.now());
+        DateTime.tryParse(payload['orderDate']?.toString() ?? '') ?? today;
     _deliveryDate =
-        DateTime.tryParse(payload['deliveryDate']?.toString() ?? '') ??
-        _normalizeDate(DateTime.now());
+        DateTime.tryParse(payload['deliveryDate']?.toString() ?? '') ?? today;
+    _refreshAutomaticDates(today);
     final customerJson = _draftMap(payload['selectedCustomer']);
     if (customerJson != null) {
       _selectedCustomer = CustomerLookupItem.fromJson(customerJson);
@@ -174,6 +174,16 @@ class _GivenCompanyOrderCreateSheetState
           .map((line) => line.toDraftJson())
           .toList(growable: false),
     };
+  }
+
+  void _refreshAutomaticDates([DateTime? referenceDate]) {
+    final today = _normalizeDate(referenceDate ?? DateTime.now());
+    if (_orderDate.isBefore(today)) {
+      _orderDate = today;
+    }
+    if (_deliveryDate.isBefore(_orderDate)) {
+      _deliveryDate = _orderDate;
+    }
   }
 
   Future<void> _searchCustomer() async {
@@ -991,6 +1001,7 @@ class _GivenCompanyOrderCreateSheetState
       return;
     }
 
+    _refreshAutomaticDates();
     final request = CompanyOrderCreateRequest(
       customerCode: customer.customerCode,
       orderDate: _orderDate,
