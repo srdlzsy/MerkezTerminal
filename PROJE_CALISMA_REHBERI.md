@@ -6,10 +6,10 @@ degisiklik yapmasi icin hazirlanmistir.
 
 Guncel durum:
 
-- Son guncelleme: 2026-12-02
+- Son guncelleme: 2026-12-03
 - Flutter uygulamasi: Furpa merkez el terminali / PDA arayuzu
 - Guncel paket versiyonu: `1.1.114+2114`
-- Guncel test durumu: `flutter analyze` temiz, `flutter test` 437/437 basarili
+- Guncel test durumu: `flutter analyze` temiz, `flutter test` 439/439 basarili
 - Ana tasarim hedefi: eski kullanici aliskanligini bozmadan hata yapmayi zorlastirmak
 
 ## 0. Hizli Yon Bulma

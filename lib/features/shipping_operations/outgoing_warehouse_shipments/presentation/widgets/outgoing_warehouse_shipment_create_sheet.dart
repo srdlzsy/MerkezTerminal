@@ -2990,11 +2990,18 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   bool _isLinkedLineQuantityLimited(_LinkedShipmentLineDraft line) {
-    if (_isGreenGrocerShipmentLine(line)) {
+    if (_isGreenGrocerShipmentLine(line) ||
+        _allowsGreenGrocerPieceOverDelivery(line)) {
       return false;
     }
 
     return line.isOrderLinked;
+  }
+
+  bool _allowsGreenGrocerPieceOverDelivery(_LinkedShipmentLineDraft line) {
+    return line.isOrderLinked &&
+        _isGreenGrocerSourceWarehouse &&
+        _isConfiguredGreenGrocerModelCode(line.modelCode);
   }
 
   bool _isGreenGrocerShipmentLine(_LinkedShipmentLineDraft line) {
@@ -3014,6 +3021,10 @@ class _OutgoingWarehouseShipmentCreateSheetState
     }
 
     if (line.greenGrocerCase != null) {
+      if (!_isGreenGrocerCaseRequestUnit(line.unitName)) {
+        return false;
+      }
+
       return !line.greenGrocerCase!.allowOrderLinking;
     }
 
@@ -3043,18 +3054,27 @@ class _OutgoingWarehouseShipmentCreateSheetState
               capabilities.sourceWarehouseNo;
     }
 
-    return _parseInt(widget.defaultWarehouseNo) == 56;
+    return AppConfig.greenGrocerProductCasesEnabled &&
+        _parseInt(widget.defaultWarehouseNo) == 56;
+  }
+
+  bool _isConfiguredGreenGrocerModelCode(String modelCode) {
+    final normalizedModelCode = modelCode.trim();
+    if (normalizedModelCode.isEmpty) {
+      return false;
+    }
+
+    final modelCodes =
+        _greenGrocerCapabilities?.modelCodes ??
+        const <String>['10', '11', '12', '23'];
+    return modelCodes.contains(normalizedModelCode);
   }
 
   bool _isGreenGrocerShipmentModel({
     required String modelCode,
     required String stockName,
   }) {
-    final normalizedModelCode = modelCode.trim();
-    final modelCodes =
-        _greenGrocerCapabilities?.modelCodes ??
-        const <String>['10', '11', '12', '23'];
-    if (modelCodes.contains(normalizedModelCode)) {
+    if (_isConfiguredGreenGrocerModelCode(modelCode)) {
       return true;
     }
 
@@ -5517,12 +5537,22 @@ class _OrderLinkedLineProgressBand extends StatelessWidget {
             isQuantityLimited &&
             line.maxQuantity > 0 &&
             actual > line.maxQuantity;
+        final isOverWarning =
+            !isQuantityLimited &&
+            line.maxQuantity > 0 &&
+            actual > line.maxQuantity;
         final isPending = actual <= 0;
         final isComplete =
-            !isPending && !isExceeded && target > 0 && actual >= target;
+            !isPending &&
+            !isExceeded &&
+            !isOverWarning &&
+            target > 0 &&
+            actual >= target;
 
         final color = isExceeded
             ? theme.colorScheme.error
+            : isOverWarning
+            ? Colors.amber.shade900
             : isPending
             ? Colors.blueGrey.shade600
             : isComplete
@@ -5530,6 +5560,8 @@ class _OrderLinkedLineProgressBand extends StatelessWidget {
             : Colors.amber.shade900;
         final icon = isExceeded
             ? Icons.error_outline_rounded
+            : isOverWarning
+            ? Icons.warning_amber_rounded
             : isPending
             ? Icons.hourglass_empty_rounded
             : isComplete
@@ -5537,6 +5569,8 @@ class _OrderLinkedLineProgressBand extends StatelessWidget {
             : Icons.timelapse_rounded;
         final status = isExceeded
             ? 'Kalan asildi'
+            : isOverWarning
+            ? 'Fazla sevk'
             : isPending
             ? 'Bekliyor'
             : isComplete

@@ -75,7 +75,6 @@ class _GivenWarehouseOrderCreateSheetState
   bool _isGreenGrocerCaseRequestReferenceMode = false;
   int _greenGrocerSourceWarehouseNo = 56;
   bool _greenGrocerRequireOrderUserManualApproval = false;
-  bool _greenGrocerAuthDbTrackingEnabled = false;
   Set<String> _greenGrocerModelCodes = const <String>{'10', '11', '12', '23'};
   bool _isGreenGrocerCapabilitiesLoading = false;
   Future<void>? _greenGrocerCapabilitiesFuture;
@@ -188,7 +187,6 @@ class _GivenWarehouseOrderCreateSheetState
             capabilities.isCaseRequestReferenceMode;
         _greenGrocerRequireOrderUserManualApproval =
             capabilities.requireOrderUserManualApproval;
-        _greenGrocerAuthDbTrackingEnabled = capabilities.authDbTrackingEnabled;
         if (capabilities.sourceWarehouseNo > 0) {
           _greenGrocerSourceWarehouseNo = capabilities.sourceWarehouseNo;
         }
@@ -1537,8 +1535,7 @@ class _GivenWarehouseOrderCreateSheetState
       requiresManualApproval:
           _greenGrocerRequireOrderUserManualApproval &&
           resolution.requiresManualApproval,
-      allowOrderLinking:
-          _greenGrocerAuthDbTrackingEnabled && resolution.isOrderLinkable,
+      allowOrderLinking: resolution.isOrderLinkable,
       overDeliveryTolerancePercent: resolution.overDeliveryTolerancePercent,
       severeOverDeliveryMultiplier: resolution.severeOverDeliveryMultiplier,
       calculationTier: resolution.calculationTier,

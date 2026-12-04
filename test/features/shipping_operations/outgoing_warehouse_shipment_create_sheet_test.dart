@@ -1262,7 +1262,7 @@ void main() {
   );
 
   testWidgets(
-    'keeps Depot 56 ADET lines in normal piece-based order flow',
+    'allows warned Depot 56 ADET over-delivery without unit conversion',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1000);
       tester.view.devicePixelRatio = 1;
@@ -1288,6 +1288,20 @@ void main() {
                               _FakeOutgoingWarehouseShipmentsRepository(),
                           receivedWarehouseOrdersRepository:
                               _AdetManavReceivedWarehouseOrdersRepository(),
+                          greenGrocerProductCasesRepository:
+                              const _StaticGreenGrocerProductCasesRepository(
+                                GreenGrocerProductCaseCapabilities(
+                                  enabled: false,
+                                  workflowMode: 'CaseRequestReference',
+                                  workflowEnabled: true,
+                                  quantityConversionEnabled: false,
+                                  orderLinkingEnabled: false,
+                                  sourceWarehouseNo: 56,
+                                  modelCodes: <String>['10', '11', '12', '23'],
+                                  defaultOverDeliveryTolerancePercent: 20,
+                                  severeOverDeliveryMultiplier: 1.5,
+                                ),
+                              ),
                           accessToken: 'token',
                           defaultWarehouseNo: '56',
                           initialOrderLinked: true,
@@ -1313,7 +1327,7 @@ void main() {
       await tester.tap(find.text('MNV.3050'));
       await tester.pumpAndSettle();
 
-      // ADET lines stay in the normal order flow; closed lines remain excluded.
+      // ADET lines keep their piece unit and Mikro order link; closed lines remain excluded.
       expect(find.text('DERE OTU'), findsOneWidget);
       expect(find.text('PITAHAYA KAPALI'), findsNothing);
       expect(
@@ -1321,17 +1335,18 @@ void main() {
         findsOneWidget,
       );
 
-      // Three means exactly three pieces, not three cases.
+      // Exceeding remaining quantity (5) shows warning on Depot 56 ADET lines
+      // without blocking submit, while keeping the Mikro order link intact.
       await tester.tap(find.text('DERE OTU').first);
       await tester.pumpAndSettle();
       final qtyField = find.descendant(
         of: find.byType(TerminalCompactProductLineCard),
         matching: find.byType(TextFormField),
       );
-      await tester.enterText(qtyField.first, '3');
+      await tester.enterText(qtyField.first, '8');
       await tester.pumpAndSettle();
-
       expect(find.text('Kalan asildi'), findsNothing);
+      expect(find.text('Fazla sevk'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Kaydet'),
@@ -1344,7 +1359,7 @@ void main() {
       expect(submittedRequest, isNotNull);
       expect(submittedRequest!.lines, hasLength(1));
       expect(submittedRequest!.lines.single.stockCode, '020111');
-      expect(submittedRequest!.lines.single.quantity, 3);
+      expect(submittedRequest!.lines.single.quantity, 8);
       expect(
         submittedRequest!.lines.single.warehouseOrderLineGuid,
         'adet-manav-open-guid',
