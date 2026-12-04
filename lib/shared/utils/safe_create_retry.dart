@@ -347,7 +347,7 @@ String _safeCreateRetryErrorMessageForKind(
           'kayit kapatildi; girdiginiz bilgiler taslakta korundu. Baglantiyi '
           'kontrol edip taslagi yeniden kaydedebilirsiniz.',
     SafeCreateFailureKind.uncertain =>
-      error.statusCode == 409 || _isLegacyCancellationMessage(error.message)
+      error.statusCode == 409 || _isLegacyCancellationError(error)
           ? safeCreateRetryConflictMessage
           : error.message,
     SafeCreateFailureKind.notRetryable => error.message,
@@ -355,6 +355,11 @@ String _safeCreateRetryErrorMessageForKind(
       'Bu kayit yetkili tarafindan iptal edildi. Mikro evraki olusturulmadi.',
   };
   return error.messageWithSupportCode(message);
+}
+
+bool _isLegacyCancellationError(ApiException error) {
+  return _isLegacyCancellationMessage(error.title) ||
+      _isLegacyCancellationMessage(error.detail ?? '');
 }
 
 bool _isLegacyCancellationMessage(String message) {

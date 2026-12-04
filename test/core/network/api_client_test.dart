@@ -70,7 +70,7 @@ void main() {
             .having(
               (error) => error.detail,
               'detail',
-              contains('barcode: Gecersiz barkod'),
+              contains('Barkod: Gecersiz barkod'),
             )
             .having(
               (error) => error.message,
@@ -124,36 +124,124 @@ void main() {
     );
   });
 
-  test('English API validation error is shown as Turkish guidance', () async {
-    final client = ApiClient(
-      baseUrl: 'http://localhost:5228',
-      httpClient: MockClient((request) async {
-        return http.Response(
-          '{"title":"Bad Request","status":400,'
-          '"detail":"Line quantity must be greater than zero."}',
-          400,
-        );
-      }),
-    );
+  test(
+    'business validation detail is preserved while technical fragments are filtered individually',
+    () async {
+      final client = ApiClient(
+        baseUrl: 'http://localhost:5228',
+        httpClient: MockClient((request) async {
+          return http.Response(
+            '{"title":"Bad Request","status":400,'
+            '"detail":"Eksik veya hatali alanlari kontrol edip yeniden deneyin.",'
+            '"errors":{"Lines[1].Quantity":["Satır 2 - Miktar sıfırdan büyük olmalıdır."],'
+            '"Internal":["The configured execution strategy does not support user-initiated transactions."]}}',
+            400,
+            headers: <String, String>{
+              'content-type': 'application/problem+json; charset=utf-8',
+            },
+          );
+        }),
+      );
 
-    await expectLater(
-      client.getJsonMap('/api/test'),
-      throwsA(
-        isA<ApiException>()
-            .having((error) => error.title, 'title', 'Gecersiz istek')
-            .having(
-              (error) => error.detail,
-              'detail',
-              'Eksik veya hatali alanlari kontrol edip yeniden kaydedin.',
-            )
-            .having(
-              (error) => error.message,
-              'message',
-              isNot(contains('must be')),
-            ),
-      ),
-    );
-  });
+      await expectLater(
+        client.getJsonMap('/api/test'),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.title, 'title', 'Gecersiz istek')
+              .having(
+                (error) => error.detail,
+                'detail',
+                'Satır 2 - Miktar sıfırdan büyük olmalıdır.',
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                allOf(
+                  contains('Satır 2 - Miktar sıfırdan büyük olmalıdır.'),
+                  isNot(contains('execution strategy')),
+                ),
+              ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'technical SQL error in detail is still replaced with Turkish guidance',
+    () async {
+      final client = ApiClient(
+        baseUrl: 'http://localhost:5228',
+        httpClient: MockClient((request) async {
+          return http.Response(
+            '{"title":"Conflict","status":409,'
+            '"detail":"Violation of PRIMARY KEY constraint. Cannot insert duplicate key."}',
+            409,
+          );
+        }),
+      );
+
+      await expectLater(
+        client.getJsonMap('/api/test'),
+        throwsA(
+          isA<ApiException>()
+              .having((error) => error.title, 'title', 'Islem cakismasi')
+              .having(
+                (error) => error.detail,
+                'detail',
+                'Islem mevcut bir kayitla veya devam eden baska bir islemle cakisti. Ekrani yenileyip kontrol edin.',
+              )
+              .having(
+                (error) => error.message,
+                'message',
+                isNot(contains('duplicate key')),
+              ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'validation summary is not duplicated when errors contain the full list',
+    () async {
+      final client = ApiClient(
+        baseUrl: 'http://localhost:5228',
+        httpClient: MockClient((request) async {
+          return http.Response(
+            '{"title":"Gecersiz istek","status":400,'
+            '"errorCode":"VALIDATION_ERROR",'
+            '"detail":"A hatası. B hatası. C hatası. D hatası. (+2 hata)",'
+            '"errors":{"Lines[0].Quantity":["A hatası."],'
+            '"Lines[1].Quantity":["B hatası."],'
+            '"Lines[2].Quantity":["C hatası."],'
+            '"Lines[3].Quantity":["D hatası."],'
+            '"Lines[4].Quantity":["E hatası."],'
+            '"Lines[5].Quantity":["F hatası."]}}',
+            400,
+            headers: <String, String>{
+              'content-type': 'application/problem+json; charset=utf-8',
+            },
+          );
+        }),
+      );
+
+      await expectLater(
+        client.getJsonMap('/api/test'),
+        throwsA(
+          isA<ApiException>()
+              .having(
+                (error) => error.detail,
+                'detail',
+                allOf(
+                  contains('Satır 1 - Miktar: A hatası.'),
+                  contains('Satır 4 - Miktar: D hatası.'),
+                  contains('(+2 hata)'),
+                  isNot(contains('A hatası. B hatası.')),
+                ),
+              ),
+        ),
+      );
+    },
+  );
 
   test(
     'non-json server error is shown without technical response body',

@@ -12,6 +12,8 @@ class ApiException implements Exception {
     this.recommendedAction,
   });
 
+  static const int maxSummaryFragments = 4;
+
   final int statusCode;
   final String title;
   final String? detail;
@@ -34,7 +36,8 @@ class ApiException implements Exception {
   }
 
   static String userFacingTitle(int statusCode, String value) {
-    final normalized = value.trim().toLowerCase();
+    final trimmed = value.trim();
+    final normalized = trimmed.toLowerCase();
     final isGenericEnglishTitle = const <String>{
       'bad request',
       'unauthorized',
@@ -51,10 +54,14 @@ class ApiException implements Exception {
       'istek basarisiz',
     }.contains(normalized);
 
+    if (_mustMaskAllServerDetail(statusCode)) {
+      return 'Sunucu hatasi';
+    }
+
     if (!isGenericEnglishTitle &&
-        value.trim().isNotEmpty &&
-        !_looksTechnicalOrEnglish(value)) {
-      return value.trim();
+        trimmed.isNotEmpty &&
+        !isTechnicalOrSensitive(trimmed)) {
+      return trimmed;
     }
 
     return switch (statusCode) {
@@ -74,10 +81,63 @@ class ApiException implements Exception {
 
   static String? userFacingDetail(int statusCode, String? value) {
     final normalized = value?.trim() ?? '';
-    if (normalized.isNotEmpty && !_looksTechnicalOrEnglish(normalized)) {
+    if (_mustMaskAllServerDetail(statusCode)) {
+      return fallbackDetail(statusCode);
+    }
+
+    if (normalized.isNotEmpty &&
+        !isTechnicalOrSensitive(normalized) &&
+        !_isGenericSingleWordAuthToken(normalized)) {
       return normalized;
     }
 
+    return fallbackDetail(statusCode, rawFallback: normalized);
+  }
+
+  /// Evaluates each detail/validation fragment independently so one technical
+  /// fragment never hides valid user-facing business messages.
+  static String? resolveDetailFragments(
+    int statusCode,
+    Iterable<String> fragments,
+  ) {
+    if (_mustMaskAllServerDetail(statusCode)) {
+      return fallbackDetail(statusCode);
+    }
+
+    final kept = <String>[];
+    final seen = <String>{};
+
+    for (final raw in fragments) {
+      final trimmed = raw.trim();
+      if (trimmed.isEmpty) {
+        continue;
+      }
+
+      if (isTechnicalOrSensitive(trimmed) ||
+          _isGenericSingleWordAuthToken(trimmed)) {
+        continue;
+      }
+
+      final dedupeKey = trimmed.toLowerCase();
+      if (seen.add(dedupeKey)) {
+        kept.add(trimmed);
+      }
+    }
+
+    if (kept.isEmpty) {
+      return fallbackDetail(statusCode);
+    }
+
+    if (kept.length <= maxSummaryFragments) {
+      return kept.join(' | ');
+    }
+
+    final visible = kept.take(maxSummaryFragments).join(' | ');
+    final remaining = kept.length - maxSummaryFragments;
+    return '$visible (+$remaining hata)';
+  }
+
+  static String? fallbackDetail(int statusCode, {String rawFallback = ''}) {
     return switch (statusCode) {
       0 =>
         'Sunucuya baglanilamadi. Internet baglantisini kontrol edip yeniden deneyin.',
@@ -95,41 +155,197 @@ class ApiException implements Exception {
         'Islem zamaninda tamamlanamadi. Kisa bir sure sonra yeniden deneyin.',
       _ when statusCode >= 500 =>
         'Beklenmeyen bir sunucu hatasi olustu. Yeniden deneyin; sorun surerse destek kodunu yetkiliye iletin.',
-      _ => normalized.isEmpty ? null : normalized,
+      _ => rawFallback.isEmpty ? null : rawFallback,
     };
   }
 
-  static bool _looksTechnicalOrEnglish(String value) {
+  static String formatFieldPath(String field) {
+    var normalized = field.trim();
+    if (normalized.isEmpty || normalized == r'$') {
+      return '';
+    }
+
+    if (normalized.startsWith(r'$.')) {
+      normalized = normalized.substring(2);
+    }
+
+    final segments = normalized
+        .split('.')
+        .map((segment) => segment.trim())
+        .where((segment) => segment.isNotEmpty)
+        .toList();
+    if (segments.isEmpty) {
+      return '';
+    }
+
+    final parts = <String>[];
+    for (final segment in segments) {
+      final indexed = _indexedSegmentPattern.firstMatch(segment);
+      if (indexed != null) {
+        final name = indexed.group(1) ?? '';
+        final index = int.tryParse(indexed.group(2) ?? '');
+        if (index != null && index >= 0) {
+          final label = _translateFieldSegment(name);
+          parts.add('$label ${index + 1}');
+          continue;
+        }
+      }
+
+      if (segment.toLowerCase() == 'request' && segments.length > 1) {
+        continue;
+      }
+
+      parts.add(_translateFieldSegment(segment));
+    }
+
+    return parts.join(' - ');
+  }
+
+  static String formatValidationEntry(String field, String message) {
+    final trimmedMessage = message.trim();
+    if (trimmedMessage.isEmpty) {
+      return '';
+    }
+
+    final label = formatFieldPath(field);
+    if (label.isEmpty ||
+        trimmedMessage.toLowerCase().startsWith(label.toLowerCase())) {
+      return trimmedMessage;
+    }
+
+    return '$label: $trimmedMessage';
+  }
+
+  static bool isTechnicalOrSensitive(String value) {
     final normalized = value.toLowerCase();
+    if (_uncPathPattern.hasMatch(value) ||
+        _windowsDrivePathPattern.hasMatch(value) ||
+        _unixSystemPathPattern.hasMatch(value)) {
+      return true;
+    }
+
     return const <String>[
-      ' is required',
-      ' was not found',
-      ' must be ',
-      ' can not ',
-      ' cannot ',
-      ' could not ',
-      ' does not ',
-      ' did not ',
-      ' already exists',
-      ' at least ',
-      ' invalid ',
-      ' is invalid',
-      'invalid or expired',
-      ' failed',
       'unexpected error',
       'execution strategy',
       'user-initiated transaction',
       'null check operator',
       'null reference',
+      'nullreferenceexception',
+      'object reference not set',
       'stack trace',
+      '.cs:line ',
       'socketexception',
       'clientexception',
+      'httprequestexception',
+      'typeerror',
+      'nosuchmethoderror',
+      'rangeerror',
+      'duplicate key',
+      'primary key',
+      'foreign key',
+      'unique index',
+      'unique constraint',
+      'sqlexception',
+      'sql server',
+      'deadlock',
+      'incorrect syntax',
+      'invalid column name',
+      'invalid object name',
+      'command timeout',
+      '<html>',
+      '<!doctype',
+    ].any(normalized.contains);
+  }
+
+  static bool _isGenericSingleWordAuthToken(String value) {
+    return const <String>{
       'expired',
       'unauthorized',
       'forbidden',
-      'duplicate key',
-    ].any(normalized.contains);
+    }.contains(value.trim().toLowerCase());
   }
+
+  static bool _mustMaskAllServerDetail(int statusCode) =>
+      statusCode >= 500 && statusCode != 502 && statusCode != 503 && statusCode != 504;
+
+  static String _translateFieldSegment(String segment) {
+    final compact = segment
+        .trim()
+        .replaceAll('_', '')
+        .replaceAll('-', '')
+        .replaceAll(' ', '')
+        .toLowerCase();
+    return _fieldLabels[compact] ?? segment.trim();
+  }
+
+  static final RegExp _indexedSegmentPattern = RegExp(
+    r'^([A-Za-z_][A-Za-z0-9_]*)\[(\d+)\]$',
+  );
+  static final RegExp _uncPathPattern = RegExp(r'\\\\[A-Za-z0-9_.-]+\\[^\s]+');
+  static final RegExp _windowsDrivePathPattern = RegExp(
+    r'\b[A-Za-z]:\\[^\s]+',
+  );
+  static final RegExp _unixSystemPathPattern = RegExp(
+    r'(?:^|\s)/(?:var|srv|etc|usr|opt|home|root|tmp)/[^\s]+',
+    caseSensitive: false,
+  );
+
+  static const Map<String, String> _fieldLabels = <String, String>{
+    'acceptor': 'Kontrol Eden',
+    'amount': 'Tutar',
+    'barcode': 'Barkod',
+    'barcodes': 'Barkodlar',
+    'branchno': 'Şube No',
+    'casecount': 'Kasa Sayısı',
+    'cashno': 'Kasa No',
+    'creator': 'Tespit Eden',
+    'customercode': 'Cari Kod',
+    'deliverer': 'Teslim Eden',
+    'deliverydate': 'Teslim Tarihi',
+    'description': 'Açıklama',
+    'description1': 'Açıklama 1',
+    'description2': 'Açıklama 2',
+    'details': 'Satır',
+    'documentdate': 'Belge Tarihi',
+    'documentno': 'Belge No',
+    'documentorderno': 'Belge Sıra No',
+    'documentserie': 'Belge Seri',
+    'drivernamesurname': 'Şoför Adı Soyadı',
+    'drivertckn': 'Şoför TCKN',
+    'email': 'E-posta',
+    'enddate': 'Bitiş Tarihi',
+    'items': 'Satır',
+    'lines': 'Satır',
+    'lotno': 'Lot No',
+    'modelkodu': 'Model Kodu',
+    'movementdate': 'Hareket Tarihi',
+    'orderguid': 'Sipariş Satırı',
+    'orderlines': 'Satır',
+    'packagecode': 'Model Kodu',
+    'partycode': 'Parti Kodu',
+    'password': 'Şifre',
+    'plaque': 'Plaka',
+    'platenumber': 'Plaka',
+    'price': 'Fiyat',
+    'products': 'Satır',
+    'projectcode': 'Proje Kodu',
+    'quantity': 'Miktar',
+    'receiver': 'Teslim Alan',
+    'satirlar': 'Satır',
+    'sourcewarehouseno': 'Kaynak Depo',
+    'startdate': 'Başlangıç Tarihi',
+    'stockcode': 'Stok Kodu',
+    'targetwarehouseno': 'Hedef Depo',
+    'tckn': 'TCKN',
+    'totalamount': 'Toplam Tutar',
+    'totalquantity': 'Toplam Miktar',
+    'unitno': 'Birim',
+    'unitpointer': 'Birim',
+    'unitprice': 'Birim Fiyat',
+    'username': 'Kullanıcı Adı',
+    'warehouseno': 'Depo No',
+    'warehouseorderlineguid': 'Sipariş Satırı',
+  };
 
   String messageWithSupportCode(String value) {
     final normalizedCorrelationId = correlationId?.trim() ?? '';
@@ -151,18 +367,7 @@ String userFacingErrorMessage(Object error) {
   }
 
   final raw = error.toString().replaceFirst('Exception: ', '').trim();
-  final normalized = raw.toLowerCase();
-  if (raw.isEmpty ||
-      const <String>[
-        'null check operator',
-        'null reference',
-        'stack trace',
-        'typeerror',
-        'nosuchmethoderror',
-        'rangeerror',
-        'socketexception',
-        'clientexception',
-      ].any(normalized.contains)) {
+  if (raw.isEmpty || ApiException.isTechnicalOrSensitive(raw)) {
     return 'Islem sirasinda beklenmeyen bir hata olustu. Formdaki bilgiler korundu; yeniden deneyin.';
   }
 

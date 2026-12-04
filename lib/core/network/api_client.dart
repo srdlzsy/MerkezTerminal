@@ -867,11 +867,14 @@ class ApiClient {
 
     if (decoded is JsonMap) {
       final rawTitle = _problemTitle(decoded);
-      final rawDetail = _problemDetail(decoded, title: rawTitle);
+      final detailFragments = _problemDetailFragments(decoded, title: rawTitle);
       throw ApiException(
         statusCode: response.statusCode,
         title: ApiException.userFacingTitle(response.statusCode, rawTitle),
-        detail: ApiException.userFacingDetail(response.statusCode, rawDetail),
+        detail: ApiException.resolveDetailFragments(
+          response.statusCode,
+          detailFragments,
+        ),
         errorCode: _problemString(decoded, 'errorCode'),
         retryable: _problemBool(decoded, 'retryable'),
         retryAfterSeconds: _problemInt(decoded, 'retryAfterSeconds'),
@@ -893,7 +896,7 @@ class ApiClient {
         response.statusCode,
         'Istek basarisiz',
       ),
-      detail: ApiException.userFacingDetail(response.statusCode, null),
+      detail: ApiException.fallbackDetail(response.statusCode),
       correlationId: _responseCorrelationId(response),
     );
   }
@@ -956,9 +959,28 @@ class ApiClient {
     return 'Istek basarisiz';
   }
 
-  String? _problemDetail(JsonMap decoded, {required String title}) {
-    final parts = <String>[];
+  List<String> _problemDetailFragments(
+    JsonMap decoded, {
+    required String title,
+  }) {
+    final errorFragments = _extractProblemErrorFragments(decoded['errors']);
+    if (errorFragments.isNotEmpty) {
+      final fragments = <String>[];
+      final detailValue = decoded['detail']?.toString().trim() ?? '';
+      final errorCode = _problemString(decoded, 'errorCode')?.toUpperCase();
+      final isGenericDetail = _isGenericValidationSummary(detailValue);
+      if (detailValue.isNotEmpty &&
+          detailValue != title &&
+          errorCode != 'VALIDATION_ERROR' &&
+          !isGenericDetail &&
+          !_detailSummarizesErrors(detailValue, errorFragments)) {
+        fragments.add(detailValue);
+      }
+      fragments.addAll(errorFragments);
+      return fragments;
+    }
 
+    final parts = <String>[];
     for (final key in const <String>[
       'detail',
       'errorMessage',
@@ -970,44 +992,52 @@ class ApiClient {
       }
     }
 
-    final errors = _flattenProblemErrors(decoded['errors']);
-    if (errors.isNotEmpty) {
-      parts.add(errors);
-    }
-
-    if (parts.isEmpty) {
-      return null;
-    }
-
-    return parts.join(' | ');
+    return parts;
   }
 
-  String _flattenProblemErrors(Object? value) {
+  bool _isGenericValidationSummary(String value) {
+    final normalized = value.trim().toLowerCase();
+    return normalized ==
+            'eksik veya hatali alanlari kontrol edip yeniden deneyin.' ||
+        normalized ==
+            'gonderilen bilgiler gecersiz. eksik veya hatali alanlari kontrol edin.';
+  }
+
+  bool _detailSummarizesErrors(String detail, List<String> errors) {
+    final normalizedDetail = detail.toLowerCase();
+    return errors.any(
+      (entry) => normalizedDetail.contains(entry.toLowerCase()),
+    );
+  }
+
+  List<String> _extractProblemErrorFragments(Object? value) {
     if (value == null) {
-      return '';
+      return const <String>[];
     }
 
     if (value is List) {
       return value
           .map((item) => item?.toString().trim() ?? '')
           .where((item) => item.isNotEmpty)
-          .join(' | ');
+          .toList();
     }
 
     if (value is Map) {
-      return value.entries
-          .map((entry) {
-            final key = entry.key.toString();
-            final entryValue = _flattenProblemErrors(entry.value);
-            if (entryValue.isEmpty) {
-              return '';
-            }
-            return '$key: $entryValue';
-          })
-          .where((item) => item.isNotEmpty)
-          .join(' | ');
+      final fragments = <String>[];
+      for (final entry in value.entries) {
+        final key = entry.key.toString();
+        final rawItems = _extractProblemErrorFragments(entry.value);
+        for (final item in rawItems) {
+          final formatted = ApiException.formatValidationEntry(key, item);
+          if (formatted.isNotEmpty) {
+            fragments.add(formatted);
+          }
+        }
+      }
+      return fragments;
     }
 
-    return value.toString().trim();
+    final text = value.toString().trim();
+    return text.isEmpty ? const <String>[] : <String>[text];
   }
 }
