@@ -49,6 +49,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
     this.barcode,
     this.packageLabel,
     this.packageFactor,
+    this.validatePackageMultiple = true,
     this.priceLabel,
     this.warningLabel,
     this.informationLabels = const <String>[],
@@ -77,6 +78,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
   final String? barcode;
   final String? packageLabel;
   final double? packageFactor;
+  final bool validatePackageMultiple;
   final String? priceLabel;
   final String? warningLabel;
   final List<String> informationLabels;
@@ -346,6 +348,10 @@ class ProductDraftEntryPanel extends StatelessWidget {
   }
 
   String? _packageMultipleWarning(String rawQuantity) {
+    if (!validatePackageMultiple) {
+      return null;
+    }
+
     final factor = _effectivePackageFactor;
     if (factor <= 1) {
       return null;

@@ -97,6 +97,7 @@ class BarcodeResolutionResult {
     this.purchaseGrossPrice = 0,
     this.purchasePriceSource = '',
     this.purchaseSupplierCode = '',
+    this.primaryUnitName = '',
     required this.isPassive,
     this.isDelisted = false,
     this.delistReason = '',
@@ -155,6 +156,7 @@ class BarcodeResolutionResult {
   final double purchaseGrossPrice;
   final String purchasePriceSource;
   final String purchaseSupplierCode;
+  final String primaryUnitName;
   final bool isPassive;
   final bool isDelisted;
   final String delistReason;
@@ -197,6 +199,20 @@ class BarcodeResolutionResult {
 
   int get effectiveUnitPointer {
     return matchedUnitPointer > 0 ? matchedUnitPointer : 1;
+  }
+
+  String get effectivePrimaryUnitName {
+    final primary = primaryUnitName.trim();
+    if (primary.isNotEmpty) {
+      return primary;
+    }
+
+    final embedded = embeddedQuantityUnit.trim();
+    if (isVariableWeightBarcode && embedded.isNotEmpty) {
+      return embedded;
+    }
+
+    return matchedUnitName.trim();
   }
 
   String get quickErrorMessage {
@@ -282,6 +298,7 @@ class BarcodeResolutionResult {
       purchaseGrossPrice: _readDouble(json['purchaseGrossPrice']),
       purchasePriceSource: _readString(json['purchasePriceSource']),
       purchaseSupplierCode: _readString(json['purchaseSupplierCode']),
+      primaryUnitName: _readString(json['primaryUnitName']),
       isPassive: _readBool(json['isPassive']),
       isDelisted: _readBool(json['isDelisted']),
       delistReason: _readString(json['delistReason']),

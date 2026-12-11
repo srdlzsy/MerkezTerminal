@@ -974,6 +974,7 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
         packageLabel: product.unitMultiplier > 1
             ? AppFormatters.quantity(product.unitMultiplier)
             : null,
+        validatePackageMultiple: false,
         barcode: product.barcode,
         warningLabel: _inventoryProductWarningLabel(product),
         extraInfo: <TerminalPdaInfo>[
@@ -1038,6 +1039,7 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
         packageLabel: product.unitMultiplier > 1
             ? AppFormatters.quantity(product.unitMultiplier)
             : null,
+        validatePackageMultiple: false,
         barcode: product.barcode,
         warningLabel: _inventoryProductWarningLabel(product),
         highlightOnMount: displayLineNo == 1,

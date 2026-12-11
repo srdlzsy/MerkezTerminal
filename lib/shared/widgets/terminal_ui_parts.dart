@@ -2429,6 +2429,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
     this.barcode,
     this.packageLabel,
     this.packageFactor,
+    this.validatePackageMultiple = true,
     this.warningLabel,
     this.highlightOnMount = false,
     this.canDelete = true,
@@ -2461,6 +2462,7 @@ class TerminalCompactProductLineCard extends StatelessWidget {
   final String? barcode;
   final String? packageLabel;
   final double? packageFactor;
+  final bool validatePackageMultiple;
   final String? warningLabel;
   final bool highlightOnMount;
   final bool canDelete;
@@ -2898,6 +2900,10 @@ class TerminalCompactProductLineCard extends StatelessWidget {
   }
 
   String? _packageMultipleWarning(String rawQuantity) {
+    if (!validatePackageMultiple) {
+      return null;
+    }
+
     final factor = _effectivePackageFactor;
     if (factor <= 1) {
       return null;

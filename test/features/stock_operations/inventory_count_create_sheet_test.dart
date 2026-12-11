@@ -15,6 +15,90 @@ import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  test('converts a case barcode quantity to the primary stock unit', () {
+    final resolution = buildBarcodeResolutionResult(
+      unitName: 'KOLI',
+      primaryUnitName: 'ADET',
+      unitMultiplier: 12,
+      isCaseBarcode: true,
+      matchedUnitsPerCase: 12,
+    );
+
+    final product = InventoryCountProductLookupItem.fromBarcodeResolution(
+      resolution,
+    );
+
+    expect(resolution.suggestedQuantity, 12);
+    expect(product.unitName, 'ADET');
+    expect(product.unitMultiplier, 12);
+    expect(product.matchedUnitMultiplier, 12);
+  });
+
+  testWidgets('converts repeated case barcode scans to primary unit quantity', (
+    tester,
+  ) async {
+    final repository = _FakeInventoryCountsRepository(
+      resolutionBuilder: (request) => buildBarcodeResolutionResult(
+        barcode: request.barcode,
+        warehouseNo: 110,
+        unitName: 'KOLI',
+        primaryUnitName: 'ADET',
+        unitMultiplier: 12,
+        isCaseBarcode: true,
+        matchedUnitsPerCase: 12,
+        operationType: request.operationType ?? '',
+        screenCode: request.screenCode ?? '',
+      ),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: InventoryCountCreateSheet(
+            repository: repository,
+            accessToken: 'token',
+            defaultWarehouseNo: '110',
+            mobileProductCatalogRepository: MobileProductCatalogLocalRepository(
+              database: MemoryLocalDatabase(),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final lookup = find.widgetWithText(
+      TextFormField,
+      'Barkod / stok / urun',
+    );
+    await tester.enterText(lookup, '8690000000012');
+    await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widgetList<TextFormField>(find.byType(TextFormField))
+          .any((field) => field.controller?.text == '12'),
+      isTrue,
+    );
+
+    final pendingLookup = find.widgetWithText(
+      TextFormField,
+      'Barkod okut / urun degistir',
+    );
+    await tester.enterText(pendingLookup, '8690000000012');
+    await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+    await tester.pump();
+
+    expect(
+      tester
+          .widgetList<TextFormField>(find.byType(TextFormField))
+          .any((field) => field.controller?.text == '24'),
+      isTrue,
+    );
+    expect(find.textContaining('toplam 24 ADET'), findsOneWidget);
+    expect(find.textContaining('koli kati degil'), findsNothing);
+  });
+
   testWidgets('passes pda create screen contract with keyboard inset', (
     tester,
   ) async {
@@ -267,6 +351,11 @@ Future<void> _addInventoryCountLine(WidgetTester tester) async {
 }
 
 class _FakeInventoryCountsRepository implements InventoryCountsRepository {
+  _FakeInventoryCountsRepository({this.resolutionBuilder});
+
+  final BarcodeResolutionResult Function(BarcodeResolutionRequest request)?
+  resolutionBuilder;
+
   @override
   Future<InventoryCountCreateResult> createCount({
     required String accessToken,
@@ -306,6 +395,11 @@ class _FakeInventoryCountsRepository implements InventoryCountsRepository {
     required String accessToken,
     required BarcodeResolutionRequest request,
   }) async {
+    final builder = resolutionBuilder;
+    if (builder != null) {
+      return builder(request);
+    }
+
     return buildBarcodeResolutionResult(
       barcode: request.barcode,
       warehouseNo: int.tryParse(request.warehouseNo ?? '') ?? 110,
