@@ -6,10 +6,10 @@ degisiklik yapmasi icin hazirlanmistir.
 
 Guncel durum:
 
-- Son guncelleme: 2026-12-03
+- Son guncelleme: 2026-12-11
 - Flutter uygulamasi: Furpa merkez el terminali / PDA arayuzu
-- Guncel paket versiyonu: `1.1.114+2114`
-- Guncel test durumu: `flutter analyze` temiz, `flutter test` 439/439 basarili
+- Guncel paket versiyonu: `1.1.115+2115`
+- Guncel test durumu: `flutter analyze` temiz, `flutter test` 446/446 basarili
 - Ana tasarim hedefi: eski kullanici aliskanligini bozmadan hata yapmayi zorlastirmak
 
 ## 0. Hizli Yon Bulma
@@ -955,13 +955,13 @@ test et:
 Paket versiyonu `pubspec.yaml` icindedir:
 
 ```yaml
-version: 1.1.114+2114
+version: 1.1.115+2115
 ```
 
 Burada:
 
-- `1.1.114` kullanicinin gordugu versionName
-- `+2114` Android temel build numarasi
+- `1.1.115` kullanicinin gordugu versionName
+- `+2115` Android temel build numarasi
 
 Yeni release icin ikisi de bilincli artirilmalidir. Otomatik guncelleme
 penceresi kullanici versiyonunu karsilastirir; sadece build numarasini artirmak
@@ -1026,14 +1026,14 @@ Manifest ornegi:
 
 ```json
 {
-  "version": "1.1.114",
-  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.114-2114-universal.apk",
+  "version": "1.1.115",
+  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-universal.apk",
   "android": {
-    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.114-2114-universal.apk",
+    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-universal.apk",
     "apks": {
-      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.114-2114-arm64-v8a.apk",
-      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.114-2114-armeabi-v7a.apk",
-      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.114-2114-x86_64.apk"
+      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-arm64-v8a.apk",
+      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-armeabi-v7a.apk",
+      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-x86_64.apk"
     }
   }
 }
