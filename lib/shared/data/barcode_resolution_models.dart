@@ -1,4 +1,5 @@
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
+import 'package:furpa_merkez_terminal/shared/utils/quantity_unit_rules.dart';
 
 class BarcodeResolutionRequest {
   const BarcodeResolutionRequest({
@@ -185,6 +186,11 @@ class BarcodeResolutionResult {
   }
 
   double get suggestedQuantity {
+    final alternatePieceQuantity = _alternate27PieceQuantity;
+    if (alternatePieceQuantity != null && alternatePieceQuantity > 0) {
+      return alternatePieceQuantity;
+    }
+
     if (isVariableWeightBarcode && embeddedQuantity > 0) {
       return embeddedQuantity;
     }
@@ -195,6 +201,34 @@ class BarcodeResolutionResult {
     }
 
     return 1;
+  }
+
+  String get suggestedQuantityUnit {
+    if (_alternate27PieceQuantity != null) {
+      return 'ADET';
+    }
+
+    return embeddedQuantityUnit;
+  }
+
+  double? get _alternate27PieceQuantity {
+    final original = barcode.trim();
+    final lookup = lookupBarcode.trim();
+    final matched = matchedBarcode.trim();
+    final unitName = primaryUnitName.trim().isNotEmpty
+        ? primaryUnitName
+        : matchedUnitName;
+    if (!isVariableWeightBarcode ||
+        original.length != 13 ||
+        !original.startsWith('27') ||
+        lookup.length != 7 ||
+        !lookup.startsWith('27') ||
+        matched != '29${lookup.substring(2)}' ||
+        !isPieceQuantityUnit(unitName)) {
+      return null;
+    }
+
+    return double.tryParse(original.substring(7, 12));
   }
 
   int get effectiveUnitPointer {

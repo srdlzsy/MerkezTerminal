@@ -8,8 +8,8 @@ Guncel durum:
 
 - Son guncelleme: 2026-12-11
 - Flutter uygulamasi: Furpa merkez el terminali / PDA arayuzu
-- Guncel paket versiyonu: `1.1.115+2115`
-- Guncel test durumu: `flutter analyze` temiz, `flutter test` 446/446 basarili
+- Guncel paket versiyonu: `1.1.116+2116`
+- Guncel test durumu: `flutter analyze` temiz, `flutter test` 451/451 basarili
 - Ana tasarim hedefi: eski kullanici aliskanligini bozmadan hata yapmayi zorlastirmak
 
 ## 0. Hizli Yon Bulma
@@ -955,13 +955,13 @@ test et:
 Paket versiyonu `pubspec.yaml` icindedir:
 
 ```yaml
-version: 1.1.115+2115
+version: 1.1.116+2116
 ```
 
 Burada:
 
-- `1.1.115` kullanicinin gordugu versionName
-- `+2115` Android temel build numarasi
+- `1.1.116` kullanicinin gordugu versionName
+- `+2116` Android temel build numarasi
 
 Yeni release icin ikisi de bilincli artirilmalidir. Otomatik guncelleme
 penceresi kullanici versiyonunu karsilastirir; sadece build numarasini artirmak
@@ -1026,14 +1026,14 @@ Manifest ornegi:
 
 ```json
 {
-  "version": "1.1.115",
-  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-universal.apk",
+  "version": "1.1.116",
+  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-universal.apk",
   "android": {
-    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-universal.apk",
+    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-universal.apk",
     "apks": {
-      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-arm64-v8a.apk",
-      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-armeabi-v7a.apk",
-      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-x86_64.apk"
+      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-arm64-v8a.apk",
+      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-armeabi-v7a.apk",
+      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-x86_64.apk"
     }
   }
 }

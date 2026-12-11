@@ -125,6 +125,45 @@ void main() {
     );
   });
 
+  test(
+    '27 scale label uses raw piece count when alternate 29 ADET barcode matched',
+    () {
+      final resolution = BarcodeResolutionResult.fromJson(<String, dynamic>{
+        'isFound': true,
+        'barcode': '2700284000042',
+        'lookupBarcode': '2700284',
+        'matchedBarcode': '2900284',
+        'stockCode': '016175',
+        'stockName': 'MNV MARUL KIVIRCIK ADET',
+        'matchedUnitName': 'ADET',
+        'primaryUnitName': 'ADET',
+        'isVariableWeightBarcode': true,
+        'embeddedQuantity': 0.004,
+        'embeddedQuantityUnit': 'KG',
+      });
+
+      expect(resolution.suggestedQuantity, 4);
+      expect(resolution.suggestedQuantityUnit, 'ADET');
+    },
+  );
+
+  test('27 scale label keeps kilograms for KG product', () {
+    final resolution = BarcodeResolutionResult.fromJson(<String, dynamic>{
+      'isFound': true,
+      'barcode': '2700174041103',
+      'lookupBarcode': '2700174',
+      'matchedBarcode': '2700174',
+      'matchedUnitName': 'KG',
+      'primaryUnitName': 'KG',
+      'isVariableWeightBarcode': true,
+      'embeddedQuantity': 4.11,
+      'embeddedQuantityUnit': 'KG',
+    });
+
+    expect(resolution.suggestedQuantity, 4.11);
+    expect(resolution.suggestedQuantityUnit, 'KG');
+  });
+
   test('product lookup reads passive and delisted status', () {
     final item = SearchProductLookupItem.fromJson(<String, dynamic>{
       'stockCode': '000001',

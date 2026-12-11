@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/stock_receipts/data/models/stock_receipt_models.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/stock_receipts/data/stock_receipts_repository.dart';
@@ -15,6 +16,7 @@ import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_control
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 import 'package:furpa_merkez_terminal/shared/utils/client_request_id.dart';
 import 'package:furpa_merkez_terminal/shared/utils/create_form_validation.dart';
+import 'package:furpa_merkez_terminal/shared/utils/quantity_unit_rules.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
@@ -634,9 +636,10 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
       return;
     }
 
-    if (line.quantity <= 0) {
+    final quantityError = _lineQuantityError(line);
+    if (quantityError != null) {
       setState(() {
-        line.setLookupStatus('Miktar sifirdan buyuk olmali.', isError: true);
+        line.setLookupStatus(quantityError, isError: true);
       });
       return;
     }
@@ -721,11 +724,11 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
         });
         return;
       }
-      if (line.quantity <= 0) {
+      final quantityError = _lineQuantityError(line);
+      if (quantityError != null) {
         _accordionController.expand(ObjectKey(line));
         setState(() {
-          _lookupError =
-              '${index + 1}. satir icin miktar sifirdan buyuk olmali.';
+          _lookupError = '${index + 1}. satir: $quantityError';
         });
         return;
       }
@@ -998,11 +1001,13 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
         packageLabel: product.unitMultiplier > 1
             ? AppFormatters.quantity(product.unitMultiplier)
             : null,
+        validatePackageMultiple: false,
         barcode: product.barcode,
         warningLabel: product.needsStatusAttention
             ? product.statusWarningLabel
             : null,
         informationLabels: product.sourceInformationLabels,
+        quantityInputFormatters: _quantityInputFormatters(product.unitName),
         onConfirm: () => _commitEntryLine(line),
         onCancel: () => _cancelPendingEntryLine(line),
         scanRow: TerminalResponsiveLookupRow(
@@ -1034,12 +1039,7 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
             ],
           ),
         ),
-        quantityValidator: (_) {
-          if (line.quantity <= 0) {
-            return 'Miktar > 0';
-          }
-          return null;
-        },
+        quantityValidator: (_) => _lineQuantityError(line),
       );
     }
 
@@ -1054,7 +1054,10 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
         packageLabel: product.unitMultiplier > 1
             ? AppFormatters.quantity(product.unitMultiplier)
             : null,
+        validatePackageMultiple: false,
         barcode: product.barcode,
+        quantityInputFormatters: _quantityInputFormatters(product.unitName),
+        quantityValidator: (_) => _lineQuantityError(line),
         highlightOnMount: displayLineNo == 1,
         canDelete: _lines.length > 1,
         onDelete: () => _removeLineAt(index),
@@ -1154,15 +1157,13 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
               TerminalQuantityStepper(
                 controller: line.quantityController,
                 label: 'Miktar',
+                inputFormatters: _quantityInputFormatters(
+                  line.selectedProduct?.unitName,
+                ),
                 onMinimumReached: _lines.length > 1
                     ? () => _removeLineAt(index)
                     : null,
-                validator: (_) {
-                  if (line.quantity <= 0) {
-                    return 'Miktar > 0';
-                  }
-                  return null;
-                },
+                validator: (_) => _lineQuantityError(line),
               ),
             ],
           ],
@@ -1186,13 +1187,30 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
 
   String _resolvedBarcodeMessage(BarcodeResolutionResult resolution) {
     if (resolution.isVariableWeightBarcode) {
-      return 'Terazi ${AppFormatters.quantity(resolution.suggestedQuantity)} ${resolution.embeddedQuantityUnit}';
+      return 'Terazi ${AppFormatters.quantity(resolution.suggestedQuantity)} ${resolution.suggestedQuantityUnit}';
     }
     if (resolution.isCaseBarcode) {
       return 'Koli ici ${AppFormatters.quantity(resolution.suggestedQuantity)}';
     }
     return 'Miktar ${AppFormatters.quantity(resolution.suggestedQuantity)}';
   }
+
+  String? _lineQuantityError(_StockReceiptLineDraft line) =>
+      validateQuantityForUnit(
+        quantity: line.quantity,
+        unitName: line.selectedProduct?.unitName,
+      );
+
+  List<TextInputFormatter> _quantityInputFormatters(String? unitName) =>
+      isPieceQuantityUnit(unitName)
+      ? <TextInputFormatter>[
+          TextInputFormatter.withFunction((oldValue, newValue) {
+            return RegExp(r'^\d*$').hasMatch(newValue.text)
+                ? newValue
+                : oldValue;
+          }),
+        ]
+      : const <TextInputFormatter>[];
 
   void _refocusLine(FocusNode focusNode) {
     WidgetsBinding.instance.addPostFrameCallback((_) {

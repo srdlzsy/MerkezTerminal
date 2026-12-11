@@ -14,7 +14,7 @@ icindeki temel build numarasindan farkli olabilir.
 Ornek:
 
 ```yaml
-version: 1.1.115+2115
+version: 1.1.116+2116
 ```
 
 Kontrol:
@@ -67,8 +67,8 @@ adi kullanmalidir. Sunucu klasorunu kendi ortamina gore degistir.
 
 ```powershell
 $ServerPath = "\\10.0.0.100\Terminal"
-$VersionName = "1.1.115"
-$BuildNumber = "2115"
+$VersionName = "1.1.116"
+$BuildNumber = "2116"
 $ReleaseId = "$VersionName-$BuildNumber"
 
 Copy-Item "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "$ServerPath\furpa-terminal-$ReleaseId-arm64-v8a.apk" -Force
@@ -85,34 +85,34 @@ gercek `versionCode` degerleri tasidigi icin manifestte tek bir global
 `buildNumber` yayinlama. Guncelleme karari `version` uzerinden verilir; indirilen
 APK'nin gercek yapi numarasi kurulumdan once cihazdaki APK ile karsilastirilir.
 
-Ornek yeni manifest (`version: 1.1.115+2115` icin):
+Ornek yeni manifest (`version: 1.1.116+2116` icin):
 
 ```json
 {
-  "version": "1.1.115",
-  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-universal.apk",
+  "version": "1.1.116",
+  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-universal.apk",
   "android": {
-    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-universal.apk",
+    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-universal.apk",
     "apks": {
-      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-arm64-v8a.apk",
-      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-armeabi-v7a.apk",
-      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-x86_64.apk"
+      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-arm64-v8a.apk",
+      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-armeabi-v7a.apk",
+      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-x86_64.apk"
     }
   }
 }
 ```
 
-`version: 1.1.115+2115` ile uretilen APK'larda beklenen gercek kodlar:
+`version: 1.1.116+2116` ile uretilen APK'larda beklenen gercek kodlar:
 
 ```text
-universal:   2115
-armeabi-v7a: 3115
-arm64-v8a:   4115
-x86_64:      6115
+universal:   2116
+armeabi-v7a: 3116
+arm64-v8a:   4116
+x86_64:      6116
 ```
 
 Bu nedenle arm64 terminalde `4115` gorulmesi normaldir. Manifestte global
-`buildNumber: 2115` verilirse arm64 cihazdaki kurulu `4114` ile yanlis
+`buildNumber: 2116` verilirse arm64 cihazdaki kurulu `4115` ile yanlis
 karsilastirma yapilip guncelleme bulunamayabilir.
 
 Eski uygulamalar sadece `apk` alanini okur. Yeni uygulamalar cihaz ABI'sine uygun APK'yi `android.apks` icinden secer.
@@ -125,8 +125,8 @@ sunulursa kurulum ekrani acilmaz ve kullaniciya Turkce hata gosterilir.
 
 ```powershell
 Invoke-WebRequest "http://10.0.0.100:802/Terminal/version.json" | Select-Object -ExpandProperty Content
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-arm64-v8a.apk" -Method Head
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.115-2115-armeabi-v7a.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-arm64-v8a.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.116-2116-armeabi-v7a.apk" -Method Head
 ```
 
 Kontrol listesi:
@@ -246,7 +246,7 @@ git switch -c hotfix/1.1.111-from-108 728d572
 Ardindan `pubspec.yaml` surumunu eskiye dusurmeden ileri al:
 
 ```yaml
-version: 1.1.115+2115
+version: 1.1.116+2116
 ```
 
 Bu paket 108'in uygulama kodunu tasir fakat Android tarafinda 109/110 kurulu
@@ -292,5 +292,5 @@ Tavsiye edilen sira:
 
 Farkli kurulu surumler ayni anda bulunabilir. Ornegin `1.1.108`, `1.1.109`,
 `1.1.110`, `1.1.111`, `1.1.112`, `1.1.113` ve `1.1.114` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
-dogrudan `1.1.115` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
+dogrudan `1.1.116` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
 

@@ -181,6 +181,62 @@ void main() {
     );
   });
 
+  testWidgets('adds alternate 27 scale label as whole ADET quantity', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final resolution = BarcodeResolutionResult.fromJson(<String, dynamic>{
+      'isFound': true,
+      'barcode': '2700284000042',
+      'lookupBarcode': '2700284',
+      'matchedBarcode': '2900284',
+      'primaryBarcode': '2900284',
+      'warehouseNo': 50,
+      'stockCode': '016175',
+      'stockName': 'MNV MARUL KIVIRCIK ADET',
+      'matchedUnitPointer': 1,
+      'matchedUnitName': 'ADET',
+      'matchedUnitMultiplier': 1,
+      'primaryUnitName': 'ADET',
+      'isVariableWeightBarcode': true,
+      'embeddedQuantity': 0.004,
+      'embeddedQuantityUnit': 'KG',
+      'isUsableInOperation': true,
+      'isUsableInScreen': true,
+    });
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StockReceiptCreateSheet(
+            repository: _FakeStockReceiptsRepository(
+              barcodeResolution: resolution,
+            ),
+            kind: StockReceiptKind.outage,
+            accessToken: 'token',
+            defaultWarehouseNo: '50',
+          ),
+        ),
+      ),
+    );
+
+    final productField = find
+        .widgetWithText(TextFormField, 'Barkod / stok / urun')
+        .first;
+    await tester.enterText(productField, '2700284000042');
+    await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('MNV MARUL KIVIRCIK ADET'), findsOneWidget);
+    final quantityField = tester.widget<TextFormField>(
+      find.widgetWithText(TextFormField, 'Miktar').first,
+    );
+    expect(quantityField.controller?.text, '4');
+  });
+
   testWidgets('refreshes stale automatic dates before submitting a draft', (
     tester,
   ) async {
@@ -313,15 +369,21 @@ Future<void> _confirmPendingProduct(WidgetTester tester) async {
 class _FakeStockReceiptsRepository implements StockReceiptsRepository {
   const _FakeStockReceiptsRepository({
     this.products = const <SearchProductLookupItem>[],
+    this.barcodeResolution,
   });
 
   final List<SearchProductLookupItem> products;
+  final BarcodeResolutionResult? barcodeResolution;
 
   @override
   Future<BarcodeResolutionResult> resolveBarcode({
     required String accessToken,
     required BarcodeResolutionRequest request,
   }) async {
+    if (barcodeResolution != null) {
+      return barcodeResolution!;
+    }
+
     for (final product in products) {
       if (product.barcode == request.barcode ||
           product.stockCode == request.barcode) {
