@@ -419,6 +419,7 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
         warehouseNo: widget.defaultWarehouseNo,
         query: query,
         customerCode: _selectedCustomer?.customerCode,
+        operationType: widget.barcodeOperationType,
       );
     } catch (error) {
       if (!mounted) {
@@ -468,6 +469,7 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
                   warehouseNo: widget.defaultWarehouseNo,
                   query: query,
                   customerCode: _selectedCustomer?.customerCode,
+                  operationType: widget.barcodeOperationType,
                   includeDelisted: includeDelisted,
                 ),
             itemBuilder: (context, item, onSelect) => TerminalProductLookupTile(

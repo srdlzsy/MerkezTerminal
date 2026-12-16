@@ -854,6 +854,7 @@ class _FakeCompanyMovementsRepository
     required String warehouseNo,
     required String query,
     String? customerCode,
+    String? operationType,
     bool includeDelisted = true,
   }) async {
     return const <SearchProductLookupItem>[];

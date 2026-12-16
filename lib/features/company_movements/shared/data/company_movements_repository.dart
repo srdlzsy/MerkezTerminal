@@ -54,6 +54,7 @@ abstract class CompanyMovementsRepository {
     required String warehouseNo,
     required String query,
     String? customerCode,
+    String? operationType,
     bool includeDelisted = true,
   });
 }
@@ -269,6 +270,7 @@ class ApiCompanyMovementsRepository
     required String warehouseNo,
     required String query,
     String? customerCode,
+    String? operationType,
     bool includeDelisted = true,
   }) async {
     final normalizedQuery = query.trim();
@@ -287,6 +289,8 @@ class ApiCompanyMovementsRepository
         if (!includeDelisted) 'includeDelisted': 'false',
         if (customerCode != null && customerCode.trim().isNotEmpty)
           'companyCode': customerCode.trim(),
+        if (operationType != null && operationType.trim().isNotEmpty)
+          'operationType': operationType.trim(),
         if (isBarcodeQuery)
           'barcode': normalizedQuery
         else if (isStockCodeQuery)
