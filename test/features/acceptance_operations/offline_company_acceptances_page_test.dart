@@ -377,7 +377,10 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Kalemlere Gec'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Giris satiri'), findsOneWidget);
+      expect(
+        find.widgetWithText(TextFormField, 'Barkod / stok / urun'),
+        findsOneWidget,
+      );
       expect(find.text('CR-001'), findsOneWidget);
       expect(find.widgetWithText(FilledButton, 'Kaydet'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, 'Belge'), findsOneWidget);

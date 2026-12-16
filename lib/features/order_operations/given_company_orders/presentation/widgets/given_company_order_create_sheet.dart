@@ -1071,21 +1071,22 @@ class _GivenCompanyOrderCreateSheetState
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                   child: _ValidationBlock(message: _validationMessage!),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-                child: TerminalFormActionRow(
-                  submitFlex: 2,
-                  cancel: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Vazgec'),
-                  ),
-                  submit: FilledButton.icon(
-                    onPressed: _submit,
-                    icon: const Icon(Icons.save_rounded),
-                    label: const Text('Kaydet'),
+              if (!_hasPendingEntryLine)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+                  child: TerminalFormActionRow(
+                    submitFlex: 2,
+                    cancel: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Vazgec'),
+                    ),
+                    submit: FilledButton.icon(
+                      onPressed: _submit,
+                      icon: const Icon(Icons.save_rounded),
+                      label: const Text('Kaydet'),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

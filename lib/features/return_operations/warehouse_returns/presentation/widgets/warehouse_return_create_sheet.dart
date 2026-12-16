@@ -1012,20 +1012,21 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                   child: _ValidationBlock(message: _validationMessage!),
                 ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
-                child: TerminalFormActionRow(
-                  cancel: OutlinedButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Vazgec'),
-                  ),
-                  submit: FilledButton.icon(
-                    onPressed: _submit,
-                    icon: const Icon(Icons.save_rounded),
-                    label: const Text('Kaydet'),
+              if (!_hasPendingEntryLine)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+                  child: TerminalFormActionRow(
+                    cancel: OutlinedButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      child: const Text('Vazgec'),
+                    ),
+                    submit: FilledButton.icon(
+                      onPressed: _submit,
+                      icon: const Icon(Icons.save_rounded),
+                      label: const Text('Kaydet'),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),

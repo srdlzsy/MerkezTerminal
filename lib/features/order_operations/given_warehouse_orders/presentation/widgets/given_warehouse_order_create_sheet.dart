@@ -1842,7 +1842,8 @@ class _GivenWarehouseOrderCreateSheetState
                       padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                       child: _buildValidationMessage(theme),
                     ),
-                  _buildActionFooter(theme, compactHeight: compactHeight),
+                  if (!_hasPendingEntryLine)
+                    _buildActionFooter(theme, compactHeight: compactHeight),
                 ],
               ),
             );

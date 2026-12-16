@@ -104,55 +104,26 @@ class ProductDraftEntryPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-
     return CallbackShortcuts(
       bindings: <ShortcutActivator, VoidCallback>{
         const SingleActivator(LogicalKeyboardKey.escape): onCancel,
       },
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final keyboardHeight = mediaQuery.viewInsets.bottom;
-          final usableHeight = mediaQuery.size.height - keyboardHeight;
-          // Keep the outer card shell stable when the soft keyboard opens or
-          // closes on phones (>= 380x700), otherwise swapping TerminalPdaLineCard
-          // <-> _CompactDraftEntryCard unmounts ProductLookupField, drops focus,
-          // and immediately hides the keyboard.
-          final isCompact =
-              mediaQuery.size.width < 380 ||
-              mediaQuery.size.height < 700 ||
-              (constraints.hasBoundedHeight && constraints.maxHeight < 360);
           final isTightHeight =
               constraints.hasBoundedHeight && constraints.maxHeight <= 240;
-          final collapseExpandedInfo =
-              !isCompact && keyboardHeight > 0 && usableHeight < 520;
           final body = _buildBody(
             context,
-            isCompact: isCompact,
+            isCompact: true,
             isTightHeight: isTightHeight,
-            collapseExpandedInfo: collapseExpandedInfo,
             includeActions: true,
           );
 
-          if (!isCompact) {
-            return TerminalPdaLineCard(
-              title: title,
-              subtitle: stockName,
-              isEntryLine: true,
-              leading: const Icon(Icons.inventory_2_rounded),
-              trailing: IconButton(
-                onPressed: onCancel,
-                icon: const Icon(Icons.close_rounded),
-                tooltip: 'Secimi temizle',
-              ),
-              child: body,
-            );
-          }
-
           return _CompactDraftEntryCard(
             title: stockName,
-            subtitle: _compactMetaSummary,
             sourceLabel: _sourceTypeLabel,
+            primaryMetadata: _primaryMetadata,
+            secondaryMetadata: _secondaryMetadata,
             isTightHeight: isTightHeight,
             child: body,
           );
@@ -165,10 +136,9 @@ class ProductDraftEntryPanel extends StatelessWidget {
     BuildContext context, {
     required bool isCompact,
     required bool isTightHeight,
-    required bool collapseExpandedInfo,
     required bool includeActions,
   }) {
-    final effectiveScanRow = _scanRowFor(isCompact: isCompact);
+    final effectiveScanRow = _scanRowFor();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,16 +151,6 @@ class ProductDraftEntryPanel extends StatelessWidget {
           ),
           SizedBox(height: isTightHeight ? 3 : (isCompact ? 5 : 10)),
         ],
-        if (!isCompact && !collapseExpandedInfo)
-          TerminalPdaInfoGrid(minTileWidth: 92, spacing: 6, items: _infoItems),
-        if (isCompact && _compactInfoItems.isNotEmpty) ...<Widget>[
-          _CompactProductInfoStrip(
-            items: _compactInfoItems,
-            singleRowScaleDown: isTightHeight,
-          ),
-          SizedBox(height: isTightHeight ? 2 : 4),
-        ],
-        if (!isCompact && !collapseExpandedInfo) const SizedBox(height: 10),
         _buildQuantityInputs(isCompact: isCompact),
         _buildQuantityAdvisory(context, isCompact: isCompact),
         if (includeActions) ...<Widget>[
@@ -204,9 +164,9 @@ class ProductDraftEntryPanel extends StatelessWidget {
     );
   }
 
-  Widget? _scanRowFor({required bool isCompact}) {
+  Widget? _scanRowFor() {
     final row = scanRow;
-    if (row == null || !isCompact) {
+    if (row == null) {
       return row;
     }
 
@@ -223,46 +183,23 @@ class ProductDraftEntryPanel extends StatelessWidget {
     return row;
   }
 
-  List<TerminalPdaInfo> get _infoItems {
-    return <TerminalPdaInfo>[
-      TerminalPdaInfo(label: 'Kod', value: stockCode),
-      if ((unitLabel ?? '').trim().isNotEmpty)
-        TerminalPdaInfo(label: 'Birim', value: unitLabel!),
-      if ((barcode ?? '').trim().isNotEmpty)
-        TerminalPdaInfo(label: 'Barkod', value: barcode!),
-      if ((packageLabel ?? '').trim().isNotEmpty)
-        TerminalPdaInfo(label: 'Koli ici', value: _packageInfoValue),
-      if ((priceLabel ?? '').trim().isNotEmpty)
-        TerminalPdaInfo(label: 'Fiyat', value: priceLabel!),
-      if (_sourceTypeLabel.isNotEmpty)
-        TerminalPdaInfo(label: 'Kaynak', value: _sourceTypeLabel),
-      ...extraInfo,
-    ];
-  }
-
-  String get _compactMetaSummary {
+  List<String> get _primaryMetadata {
     return <String>[
       stockCode,
-      if ((unitLabel ?? '').trim().isNotEmpty) unitLabel!,
-    ].where((part) => part.trim().isNotEmpty).join(' | ');
+      if ((barcode ?? '').trim().isNotEmpty) barcode!.trim(),
+    ].where((part) => part.trim().isNotEmpty).toList(growable: false);
   }
 
-  List<_CompactProductInfo> get _compactInfoItems {
-    return <_CompactProductInfo>[
+  List<String> get _secondaryMetadata {
+    return <String>[
+      if ((unitLabel ?? '').trim().isNotEmpty) unitLabel!.trim(),
       if ((packageLabel ?? '').trim().isNotEmpty)
-        _CompactProductInfo(
-          label: 'Koli ici',
-          value: _packageInfoValue,
-          isPackage: true,
-        ),
-      if ((barcode ?? '').trim().isNotEmpty)
-        _CompactProductInfo(label: 'Barkod', value: barcode!.trim()),
-      if ((priceLabel ?? '').trim().isNotEmpty)
-        _CompactProductInfo(label: 'Fiyat', value: priceLabel!.trim()),
+        'Koli ${_compactPackageInfoValue.trim()}',
+      if ((priceLabel ?? '').trim().isNotEmpty) priceLabel!.trim(),
       for (final item in extraInfo)
         if (item.value.trim().isNotEmpty)
-          _CompactProductInfo(label: item.label, value: item.value),
-    ];
+          '${item.label.trim()}: ${item.value.trim()}',
+    ].where((part) => part.trim().isNotEmpty).toList(growable: false);
   }
 
   String get _sourceTypeLabel {
@@ -288,18 +225,18 @@ class ProductDraftEntryPanel extends StatelessWidget {
     return '';
   }
 
-  String get _packageInfoValue {
+  String get _compactPackageInfoValue {
     final label = packageLabel?.trim() ?? '';
-    if (label.isEmpty) {
-      return '';
-    }
-
-    if (label.contains(RegExp(r'[A-Za-z]'))) {
+    final unit = unitLabel?.trim() ?? '';
+    if (label.isEmpty || unit.isEmpty) {
       return label;
     }
 
-    final unit = unitLabel?.trim() ?? '';
-    return unit.isEmpty ? label : '$label $unit';
+    final unitSuffix = ' $unit';
+    if (label.toUpperCase().endsWith(unitSuffix.toUpperCase())) {
+      return label.substring(0, label.length - unitSuffix.length).trim();
+    }
+    return label;
   }
 
   Widget _buildQuantityAdvisory(
@@ -570,95 +507,20 @@ class _ProductDraftEntryAdvisory {
   final bool isError;
 }
 
-class _CompactProductInfo {
-  const _CompactProductInfo({
-    required this.label,
-    required this.value,
-    this.isPackage = false,
-  });
-
-  final String label;
-  final String value;
-  final bool isPackage;
-}
-
-class _CompactProductInfoStrip extends StatelessWidget {
-  const _CompactProductInfoStrip({
-    required this.items,
-    this.singleRowScaleDown = false,
-  });
-
-  final List<_CompactProductInfo> items;
-  final bool singleRowScaleDown;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final chips = <Widget>[
-      for (final item in items)
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-          decoration: BoxDecoration(
-            color: item.isPackage
-                ? const Color(0xFFFFF4D6)
-                : theme.colorScheme.surface.withAlpha(200),
-            borderRadius: BorderRadius.circular(6),
-            border: Border.all(
-              color: item.isPackage
-                  ? const Color(0xFFE5B84F).withAlpha(150)
-                  : theme.colorScheme.outlineVariant.withAlpha(95),
-            ),
-          ),
-          child: Text(
-            '${item.label}: ${item.value}',
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontSize: 11,
-              letterSpacing: 0,
-              height: 1.1,
-              color: item.isPackage
-                  ? const Color(0xFF7A4A00)
-                  : const Color(0xFF4B5F73),
-              fontWeight: item.isPackage ? FontWeight.w900 : FontWeight.w800,
-            ),
-          ),
-        ),
-    ];
-
-    if (singleRowScaleDown) {
-      return Align(
-        alignment: Alignment.centerLeft,
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          alignment: Alignment.centerLeft,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              for (var i = 0; i < chips.length; i += 1) ...<Widget>[
-                if (i > 0) const SizedBox(width: 4),
-                chips[i],
-              ],
-            ],
-          ),
-        ),
-      );
-    }
-
-    return Wrap(spacing: 4, runSpacing: 3, children: chips);
-  }
-}
-
 class _CompactDraftEntryCard extends StatelessWidget {
   const _CompactDraftEntryCard({
     required this.title,
-    required this.subtitle,
     required this.sourceLabel,
+    required this.primaryMetadata,
+    required this.secondaryMetadata,
     required this.child,
     this.isTightHeight = false,
   });
 
   final String title;
-  final String subtitle;
   final String sourceLabel;
+  final List<String> primaryMetadata;
+  final List<String> secondaryMetadata;
   final Widget child;
   final bool isTightHeight;
 
@@ -694,67 +556,85 @@ class _CompactDraftEntryCard extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-              Padding(
-                padding: const EdgeInsets.only(top: 1),
-                child: Icon(
-                  Icons.inventory_2_rounded,
-                  size: 17,
-                  color: theme.colorScheme.primary,
-                ),
-              ),
-              const SizedBox(width: 6),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    Text(
-                      title,
-                      maxLines: isTightHeight ? 1 : 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        fontSize: 13.5,
-                        height: 1.08,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    if (sourceLabel.isNotEmpty ||
-                        subtitle.trim().isNotEmpty) ...<Widget>[
-                      const SizedBox(height: 2),
-                      Row(
-                        children: <Widget>[
-                          if (sourceLabel.isNotEmpty) ...<Widget>[
-                            _CompactProductSourceBadge(label: sourceLabel),
-                            const SizedBox(width: 5),
-                          ],
-                          if (subtitle.trim().isNotEmpty)
-                            Expanded(
-                              child: Text(
-                                subtitle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  fontSize: 11.5,
-                                  height: 1.05,
-                                  color: theme.colorScheme.onSurface.withAlpha(
-                                    165,
-                                  ),
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ],
+                child: Text(
+                  title,
+                  maxLines: isTightHeight ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontSize: 13.5,
+                    height: 1.08,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
+              if (sourceLabel.isNotEmpty) ...<Widget>[
+                const SizedBox(width: 6),
+                _CompactProductSourceBadge(label: sourceLabel),
+              ],
             ],
           ),
-          SizedBox(height: isTightHeight ? 4 : 6),
+          if (primaryMetadata.isNotEmpty || secondaryMetadata.isNotEmpty) ...[
+            SizedBox(height: isTightHeight ? 2 : 3),
+            _ResponsiveProductMetadata(
+              primaryItems: primaryMetadata,
+              secondaryItems: secondaryMetadata,
+              tight: isTightHeight,
+            ),
+          ],
+          SizedBox(height: isTightHeight ? 3 : 5),
           child,
         ],
       ),
+    );
+  }
+}
+
+class _ResponsiveProductMetadata extends StatelessWidget {
+  const _ResponsiveProductMetadata({
+    required this.primaryItems,
+    required this.secondaryItems,
+    required this.tight,
+  });
+
+  final List<String> primaryItems;
+  final List<String> secondaryItems;
+  final bool tight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.labelSmall?.copyWith(
+      fontSize: 11.5,
+      height: 1.12,
+      letterSpacing: 0,
+      color: theme.colorScheme.onSurfaceVariant,
+      fontWeight: FontWeight.w700,
+    );
+
+    Widget metadataLine(List<String> items) {
+      return Text(items.join(' | '), softWrap: true, style: style);
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final allItems = <String>[...primaryItems, ...secondaryItems];
+        if (constraints.maxWidth < 360) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (primaryItems.isNotEmpty) metadataLine(primaryItems),
+              if (secondaryItems.isNotEmpty) ...<Widget>[
+                if (primaryItems.isNotEmpty) const SizedBox(height: 1),
+                metadataLine(secondaryItems),
+              ],
+            ],
+          );
+        }
+
+        return metadataLine(allItems);
+      },
     );
   }
 }

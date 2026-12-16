@@ -264,8 +264,7 @@ void main() {
 
     expect(_quantityText(tester, 'Irs. Miktar*'), '1');
     expect(_quantityText(tester, 'Fiili Miktar*'), '1');
-    expect(find.text('Koli ici'), findsOneWidget);
-    expect(find.text('12 KL'), findsOneWidget);
+    expect(find.textContaining('Koli 12'), findsOneWidget);
   });
 
   testWidgets('keeps purchase prices out of the operator product card', (

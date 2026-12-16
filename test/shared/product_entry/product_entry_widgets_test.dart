@@ -220,15 +220,15 @@ void main() {
 
     expect(tester.takeException(), isNull);
     expect(find.text('Barkod / stok / urun'), findsOneWidget);
-    expect(find.text('Koli ici: 12 ADET'), findsOneWidget);
-    expect(find.text('Barkod: 8690000000012'), findsOneWidget);
-    expect(find.text('Fiyat: 10,00'), findsOneWidget);
+    expect(find.textContaining('8690000000012'), findsOneWidget);
+    expect(find.textContaining('Koli 12'), findsOneWidget);
+    expect(find.textContaining('10,00'), findsOneWidget);
     expect(find.text('DEPO'), findsOneWidget);
     expect(
       find.byKey(const ValueKey<String>('product-source-badge')),
       findsOneWidget,
     );
-    expect(find.text('STK-001 | ADET'), findsOneWidget);
+    expect(find.textContaining('STK-001'), findsOneWidget);
     expect(find.text('Oku'), findsOneWidget);
     expect(find.text('Vazgec'), findsOneWidget);
     expect(find.text('Ekle'), findsOneWidget);
@@ -350,8 +350,8 @@ void main() {
       ),
     );
 
-    expect(find.text('Kaynak'), findsOneWidget);
     expect(find.text('FIRMA'), findsOneWidget);
+    expect(find.text('Kaynak'), findsNothing);
     expect(find.text('Model 99'), findsNothing);
     expect(find.text('TEST FIRMA'), findsNothing);
   });
@@ -894,7 +894,8 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.byType(TerminalPdaLineCard), findsOneWidget);
+      expect(find.byType(TerminalPdaLineCard), findsNothing);
+      expect(find.text('COCA COLA 2 LT ZERO SUGAR'), findsOneWidget);
 
       final lookupField = find.descendant(
         of: find.byType(ProductLookupField),
@@ -910,7 +911,7 @@ void main() {
       keyboardInset.value = 280;
       await tester.pumpAndSettle();
 
-      expect(find.byType(TerminalPdaLineCard), findsOneWidget);
+      expect(find.byType(TerminalPdaLineCard), findsNothing);
       expect(lookupFocusNode.hasFocus, isTrue);
       expect(tester.testTextInput.isVisible, isTrue);
 

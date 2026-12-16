@@ -1753,7 +1753,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
           child: CustomScrollView(slivers: <Widget>[_buildLazyLineSliver()]),
         ),
         const SizedBox(height: 4),
-        _buildLineStepActions(),
+        if (!_hasPendingEntryLine) _buildLineStepActions(),
       ],
     );
   }

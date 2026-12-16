@@ -1151,20 +1151,21 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
                 padding: const EdgeInsets.only(top: 4),
                 child: TerminalMessageBlock.error(message: _errorMessage!),
               ),
-            Padding(
-              padding: const EdgeInsets.only(top: 4, bottom: 2),
-              child: TerminalFormActionRow(
-                cancel: OutlinedButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  child: const Text('Vazgec'),
-                ),
-                submit: FilledButton.icon(
-                  onPressed: _submit,
-                  icon: const Icon(Icons.save_alt_rounded),
-                  label: const Text('Kaydet'),
+            if (!hasPendingEntry)
+              Padding(
+                padding: const EdgeInsets.only(top: 4, bottom: 2),
+                child: TerminalFormActionRow(
+                  cancel: OutlinedButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    child: const Text('Vazgec'),
+                  ),
+                  submit: FilledButton.icon(
+                    onPressed: _submit,
+                    icon: const Icon(Icons.save_alt_rounded),
+                    label: const Text('Kaydet'),
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

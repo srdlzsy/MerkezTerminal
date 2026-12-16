@@ -191,7 +191,7 @@ void main() {
 
       await scanTestProduct();
 
-      expect(find.text('Listede: 1 AD'), findsOneWidget);
+      expect(find.textContaining('Listede: 1 AD'), findsOneWidget);
       expect(find.textContaining('Kaleme Ekle'), findsNothing);
     },
   );
@@ -235,7 +235,7 @@ void main() {
     },
   );
 
-  testWidgets('keeps pending-line validation visible on a small terminal', (
+  testWidgets('keeps pending-line actions visible on a small terminal', (
     tester,
   ) async {
     tester.view.devicePixelRatio = 1;
@@ -270,12 +270,15 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
-    await tester.pump();
+    expect(find.widgetWithText(FilledButton, 'Kaydet'), findsNothing);
+    final addButton = find.widgetWithText(FilledButton, 'Ekle');
+    expect(addButton, findsOneWidget);
+    expect(tester.getBottomLeft(addButton).dy, lessThanOrEqualTo(568));
 
-    final message = find.text('Secilen urunu once Ekle ile listeye alin.');
-    expect(message, findsOneWidget);
-    expect(tester.getBottomLeft(message).dy, lessThanOrEqualTo(568));
+    await tester.tap(find.text('Vazgec'));
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(FilledButton, 'Kaydet'), findsOneWidget);
   });
 
   testWidgets('shows progress while the draft is prepared for submit', (

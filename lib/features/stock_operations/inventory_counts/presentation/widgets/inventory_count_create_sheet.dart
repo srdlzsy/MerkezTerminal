@@ -917,7 +917,8 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
                   padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
                   child: _ValidationBlock(message: _validationMessage!),
                 ),
-              Padding(
+              if (!hasPendingEntry)
+                Padding(
                   padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
                   child: TerminalFormActionRow(
                     submitFlex: 2,
