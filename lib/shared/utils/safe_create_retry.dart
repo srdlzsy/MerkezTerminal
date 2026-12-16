@@ -10,6 +10,7 @@ enum SafeCreateFailureKind {
   uncertain,
   processing,
   queueBusy,
+  editAndRetry,
   documentIdentityConflict,
   officialDocumentAlreadyReceived,
   payloadChanged,
@@ -29,6 +30,7 @@ SafeCreateFailureKind classifySafeCreateFailure({
   bool? retryable,
   String? recommendedAction,
 }) {
+  final normalizedErrorCode = (errorCode ?? '').trim().toUpperCase();
   switch ((recommendedAction ?? '').trim().toLowerCase()) {
     case 'completed':
       return SafeCreateFailureKind.uncertain;
@@ -37,7 +39,9 @@ SafeCreateFailureKind classifySafeCreateFailure({
     case 'retrysamerequest':
       return SafeCreateFailureKind.retrySameRequest;
     case 'editandretry':
-      return SafeCreateFailureKind.documentIdentityConflict;
+      return normalizedErrorCode == 'MIKRO_DOCUMENT_IDENTITY_CONFLICT'
+          ? SafeCreateFailureKind.documentIdentityConflict
+          : SafeCreateFailureKind.editAndRetry;
     case 'refreshlist':
       return SafeCreateFailureKind.officialDocumentAlreadyReceived;
     case 'recheckexisting':
@@ -50,7 +54,7 @@ SafeCreateFailureKind classifySafeCreateFailure({
       return SafeCreateFailureKind.cancelled;
   }
 
-  switch ((errorCode ?? '').trim().toUpperCase()) {
+  switch (normalizedErrorCode) {
     case 'MIKRO_WRITE_IN_PROGRESS':
       return SafeCreateFailureKind.processing;
     case 'MIKRO_WRITE_QUEUE_BUSY':
@@ -68,6 +72,15 @@ SafeCreateFailureKind classifySafeCreateFailure({
       return SafeCreateFailureKind.manualReview;
     case 'MIKRO_DOCUMENT_IDENTITY_CONFLICT':
       return SafeCreateFailureKind.documentIdentityConflict;
+    case 'SAFE_WRITE_VALIDATION_REJECTED':
+    case 'CREATE_REFERENCE_NOT_FOUND':
+    case 'MIKRO_BUSINESS_RULE_REJECTED':
+      return SafeCreateFailureKind.editAndRetry;
+    case 'MIKRO_DOCUMENT_AMBIGUOUS':
+      return SafeCreateFailureKind.multipleDocuments;
+    case 'MIKRO_POS_DOCUMENT_SEQUENCE_CONFLICT':
+    case 'POS_LEGACY_VAT_RATE_CONFLICT':
+      return SafeCreateFailureKind.manualReview;
     case 'MIKRO_OFFICIAL_DOCUMENT_ALREADY_RECEIVED':
       return SafeCreateFailureKind.officialDocumentAlreadyReceived;
     case 'CLIENT_REQUEST_PAYLOAD_MISMATCH':
@@ -262,6 +275,7 @@ bool canStartNewSafeCreate(SafeCreateFailureKind kind) {
 String safeCreatePendingActionLabel(SafeCreateFailureKind kind) {
   return switch (kind) {
     SafeCreateFailureKind.payloadChanged => 'Yeni Bagimsiz Islem',
+    SafeCreateFailureKind.editAndRetry => 'Bilgileri Duzelt',
     SafeCreateFailureKind.documentIdentityConflict => 'Seri / Sirayi Duzelt',
     SafeCreateFailureKind.officialDocumentAlreadyReceived => 'Listeyi Yenile',
     SafeCreateFailureKind.recheckExisting => 'Taslakta Korundu',
@@ -316,6 +330,9 @@ String _safeCreateRetryErrorMessageForKind(
     SafeCreateFailureKind.payloadChanged =>
       'Bu kayit denemesinin icerigi degismis. Devam etmek icin acikca '
           'Yeni Islem olarak kaydedin.',
+    SafeCreateFailureKind.editAndRetry =>
+      'Bilgiler Mikro yazimi baslamadan reddedildi. Formdaki hatali '
+          'alanlari duzeltip yeniden kaydedin.',
     SafeCreateFailureKind.documentIdentityConflict =>
       'Bu seri ve sira numarasi Mikro\'da zaten kullaniliyor. Yeni evrak '
           'yazimi baslamadi ve kayit Offline listesine alinmadi. Seri veya '

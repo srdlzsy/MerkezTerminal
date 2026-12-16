@@ -151,6 +151,8 @@ String _failureMessage(SafeCreateFailureKind kind) {
       'Kayit sonucu kontrol ediliyor. Kullanici islemi gerekmiyor.',
     SafeCreateFailureKind.retrySameRequest =>
       'Belgenin olusmadigi dogrulandi. Saklanan ayni kayit guvenle yeniden gonderilebilir.',
+    SafeCreateFailureKind.editAndRetry =>
+      'Mikro yazimi baslamadi. Formdaki hatali alanlari duzeltip yeniden kaydedin.',
     SafeCreateFailureKind.documentIdentityConflict =>
       'Bu seri ve sira Mikro tarafinda kullaniliyor. Formdaki seri veya sirayi duzeltip yeniden kaydedin.',
     SafeCreateFailureKind.officialDocumentAlreadyReceived =>

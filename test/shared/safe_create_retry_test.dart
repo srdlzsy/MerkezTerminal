@@ -168,6 +168,30 @@ void main() {
     );
   });
 
+  test('persisted validation rejection uses a generic editable decision', () {
+    const conflict = ApiException(
+      statusCode: 409,
+      title: 'Dogrulama hatasi',
+      detail: 'Stok ve cari uyumlu degil.',
+      errorCode: 'SAFE_WRITE_VALIDATION_REJECTED',
+      retryable: false,
+      recommendedAction: 'EditAndRetry',
+    );
+
+    final kind = classifySafeCreateException(conflict);
+
+    expect(kind, SafeCreateFailureKind.editAndRetry);
+    expect(shouldKeepSafeCreatePending(kind), isFalse);
+    expect(
+      safeCreateRetryErrorMessage(conflict),
+      contains('alanlari duzeltip'),
+    );
+    expect(
+      safeCreateRetryErrorMessage(conflict),
+      isNot(contains('seri ve sira numarasi')),
+    );
+  });
+
   test('existing official documents stay out of the pending queue', () {
     final kind = classifySafeCreateFailure(
       statusCode: 409,
