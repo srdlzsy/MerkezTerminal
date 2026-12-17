@@ -876,8 +876,8 @@ class _OfflineCompanyAcceptanceCreateSheetState
               title: item.displayLabel,
               subtitle:
                   '${item.unitName} | ${AppFormatters.currency(item.price)}',
-              informationLabels: item.sourceInformationLabels,
-              showWarning: item.needsStatusAttention,
+              informationLabels: companyAcceptanceInformationLabels(item),
+              showWarning: companyAcceptanceNeedsAttention(item),
               onTap: onSelect,
             ),
           );
@@ -1999,10 +1999,8 @@ class _OfflineCompanyAcceptanceCreateSheetState
         packageLabel: selectedProduct.unitMultiplier > 1
             ? AppFormatters.quantity(selectedProduct.unitMultiplier)
             : null,
-        warningLabel: selectedProduct.needsStatusAttention
-            ? selectedProduct.statusWarningLabel
-            : null,
-        informationLabels: selectedProduct.sourceInformationLabels,
+        warningLabel: companyAcceptanceWarningLabel(selectedProduct),
+        informationLabels: companyAcceptanceInformationLabels(selectedProduct),
         onConfirm: () => _commitEntryLine(line),
         onCancel: () => _cancelPendingEntryLine(line),
         scanRow: _buildProductLookupRow(line),

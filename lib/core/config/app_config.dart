@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 abstract final class AppConfig {
   static const String appName = 'Furpa Merkez Terminal';
+  static const String clientVersion = '1.1.117+2117';
   static const Duration requestTimeout = Duration(seconds: 300);
   static const Duration barcodeLookupTimeout = Duration(seconds: 15);
   static const Duration createRequestTimeout = Duration(minutes: 5);

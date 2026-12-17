@@ -1,8 +1,9 @@
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
 
-const String companyAcceptanceBranchModelCode = '99';
 const String companyAcceptanceZeroAcceptanceDecisionCode =
     'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED';
+const String companyAcceptanceWarehouseRequiredDecisionCode =
+    'COMPANY_RECEIVING_SOURCE_WAREHOUSE_REQUIRED';
 
 bool companyAcceptanceRequiresZeroAcceptance(SearchProductLookupItem product) =>
     product.operationDecisionCode.trim().toUpperCase() ==
@@ -23,16 +24,38 @@ String? companyAcceptanceProductBlockReason({
     return null;
   }
 
-  final parsedWarehouseNo = int.tryParse(warehouseNo.trim()) ?? 0;
-  final modelCode = product.modelCode.trim();
-  if (parsedWarehouseNo >= 100 &&
-      modelCode.isNotEmpty &&
-      modelCode != companyAcceptanceBranchModelCode) {
-    return '${product.stockCode} - ${product.stockName} Model $modelCode urunu '
-        'Depo $parsedWarehouseNo subesinde firma mal kabul edilemez. '
-        'Subelerde yalniz Model $companyAcceptanceBranchModelCode kabul edilir; '
-        'urunu merkez/depo kabul akisindan subeye sevk edin.';
-  }
-
   return null;
+}
+
+String companyAcceptanceProductTypeLabel(SearchProductLookupItem product) {
+  final decisionCode = product.operationDecisionCode.trim().toUpperCase();
+  final procurementType = product.procurementType.trim().toLowerCase();
+  final isWarehouseProduct =
+      decisionCode == companyAcceptanceWarehouseRequiredDecisionCode ||
+      decisionCode == companyAcceptanceZeroAcceptanceDecisionCode ||
+      product.sourceWarehouses.isNotEmpty ||
+      procurementType == 'warehouse' ||
+      procurementType == 'mixed';
+  return isWarehouseProduct ? 'Depo Urunu' : 'Firma Urunu';
+}
+
+List<String> companyAcceptanceInformationLabels(
+  SearchProductLookupItem product,
+) => <String>[
+  companyAcceptanceProductTypeLabel(product),
+  for (final warehouse in product.sourceWarehouses) warehouse.displayLabel,
+  if (product.hasPurchaseRequirement) 'Firma tedarik baglantisi mevcut',
+  if (product.operationDecision.trim().isNotEmpty)
+    product.operationDecision.trim(),
+];
+
+bool companyAcceptanceNeedsAttention(SearchProductLookupItem product) =>
+    product.needsStatusAttention || product.operationDecision.trim().isNotEmpty;
+
+String? companyAcceptanceWarningLabel(SearchProductLookupItem product) {
+  final operationDecision = product.operationDecision.trim();
+  if (operationDecision.isNotEmpty) {
+    return operationDecision;
+  }
+  return product.needsStatusAttention ? product.statusWarningLabel : null;
 }

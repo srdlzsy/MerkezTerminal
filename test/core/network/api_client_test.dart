@@ -7,6 +7,22 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
 void main() {
+  test('client version is sent when configured', () async {
+    String? receivedVersion;
+    final client = ApiClient(
+      baseUrl: 'http://localhost:5228',
+      httpClient: MockClient((request) async {
+        receivedVersion = request.headers['X-Furpa-Client-Version'];
+        return http.Response('{"ok":true}', 200);
+      }),
+      clientVersion: '1.1.117+2117',
+    );
+
+    await client.getJsonMap('/api/test');
+
+    expect(receivedVersion, '1.1.117+2117');
+  });
+
   test(
     'getJsonMap retries once after unauthorized recovery returns new token',
     () async {
@@ -227,17 +243,16 @@ void main() {
       await expectLater(
         client.getJsonMap('/api/test'),
         throwsA(
-          isA<ApiException>()
-              .having(
-                (error) => error.detail,
-                'detail',
-                allOf(
-                  contains('Satır 1 - Miktar: A hatası.'),
-                  contains('Satır 4 - Miktar: D hatası.'),
-                  contains('(+2 hata)'),
-                  isNot(contains('A hatası. B hatası.')),
-                ),
-              ),
+          isA<ApiException>().having(
+            (error) => error.detail,
+            'detail',
+            allOf(
+              contains('Satır 1 - Miktar: A hatası.'),
+              contains('Satır 4 - Miktar: D hatası.'),
+              contains('(+2 hata)'),
+              isNot(contains('A hatası. B hatası.')),
+            ),
+          ),
         ),
       );
     },

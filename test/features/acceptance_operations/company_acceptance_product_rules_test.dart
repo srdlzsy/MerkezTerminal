@@ -3,24 +3,26 @@ import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acc
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
 
 void main() {
-  test('subede model 99 firma mal kabule izin verir', () {
-    expect(
-      companyAcceptanceProductBlockReason(
-        product: product(modelCode: '99'),
-        warehouseNo: '116',
-      ),
-      isNull,
-    );
-  });
+  test(
+    'API izin verdiginde model kodu istemci tarafinda tekrar yorumlanmaz',
+    () {
+      expect(
+        companyAcceptanceProductBlockReason(
+          product: product(modelCode: '99'),
+          warehouseNo: '116',
+        ),
+        isNull,
+      );
+    },
+  );
 
-  test('subede model 98 firma mal kabulu engeller', () {
+  test('model 98 API izin verdiginde istemci tarafinda engellenmez', () {
     final reason = companyAcceptanceProductBlockReason(
       product: product(modelCode: '98'),
       warehouseNo: '116',
     );
 
-    expect(reason, contains('Model 98'));
-    expect(reason, contains('yalniz Model 99'));
+    expect(reason, isNull);
   });
 
   test('API operasyon karari her depoda onceliklidir', () {
@@ -66,6 +68,28 @@ void main() {
 
     expect(reason, 'Urun pasif.');
   });
+
+  test('karisik kaynak firma mal kabulde depo urunu olarak anlatilir', () {
+    final mixed = product(
+      modelCode: '15',
+      procurementType: 'Mixed',
+      hasPurchaseRequirement: true,
+      sourceWarehouses: const <SearchProductSourceWarehouse>[
+        SearchProductSourceWarehouse(warehouseNo: 50, warehouseName: 'MERKEZ'),
+      ],
+      operationDecision: 'Uyari: urun depo urunudur.',
+    );
+
+    expect(companyAcceptanceProductTypeLabel(mixed), 'Depo Urunu');
+    expect(companyAcceptanceInformationLabels(mixed), <String>[
+      'Depo Urunu',
+      'MERKEZ 50',
+      'Firma tedarik baglantisi mevcut',
+      'Uyari: urun depo urunudur.',
+    ]);
+    expect(companyAcceptanceNeedsAttention(mixed), isTrue);
+    expect(companyAcceptanceWarningLabel(mixed), 'Uyari: urun depo urunudur.');
+  });
 }
 
 SearchProductLookupItem product({
@@ -73,6 +97,10 @@ SearchProductLookupItem product({
   bool isUsableInOperation = true,
   String operationDecisionCode = '',
   String operationDecision = '',
+  String procurementType = '',
+  bool hasPurchaseRequirement = false,
+  List<SearchProductSourceWarehouse> sourceWarehouses =
+      const <SearchProductSourceWarehouse>[],
 }) => SearchProductLookupItem(
   warehouseNo: 116,
   barcode: '8690000000001',
@@ -81,6 +109,9 @@ SearchProductLookupItem product({
   price: 0,
   priceTypeCode: 0,
   modelCode: modelCode,
+  procurementType: procurementType,
+  hasPurchaseRequirement: hasPurchaseRequirement,
+  sourceWarehouses: sourceWarehouses,
   unitName: 'ADET',
   unitMultiplier: 1,
   secondaryUnitName: '',

@@ -71,12 +71,14 @@ class ApiClient {
   ApiClient({
     required String baseUrl,
     required http.Client httpClient,
+    String? clientVersion,
     Duration requestTimeout = AppConfig.requestTimeout,
     Duration createRequestTimeout = AppConfig.createRequestTimeout,
     Duration safeCreateStatusPollInterval = const Duration(seconds: 3),
     Duration safeCreateStatusRequestTimeout = const Duration(seconds: 15),
   }) : _baseUri = Uri.parse(baseUrl),
        _httpClient = httpClient,
+       _clientVersion = clientVersion?.trim() ?? '',
        _requestTimeout = requestTimeout,
        _createRequestTimeout = createRequestTimeout,
        _safeCreateStatusPollInterval = safeCreateStatusPollInterval,
@@ -84,6 +86,7 @@ class ApiClient {
 
   final Uri _baseUri;
   final http.Client _httpClient;
+  final String _clientVersion;
   final Duration _requestTimeout;
   final Duration _createRequestTimeout;
   final Duration _safeCreateStatusPollInterval;
@@ -638,6 +641,7 @@ class ApiClient {
 
     return <String, String>{
       'Accept': accept,
+      if (_clientVersion.isNotEmpty) 'X-Furpa-Client-Version': _clientVersion,
       ...?contentTypeHeader,
       ...?authorizationHeader,
     };

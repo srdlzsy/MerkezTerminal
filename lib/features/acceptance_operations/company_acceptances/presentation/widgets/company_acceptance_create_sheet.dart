@@ -687,8 +687,8 @@ class _CompanyAcceptanceCreateSheetState
               title: item.displayLabel,
               subtitle:
                   '${item.unitName} | ${AppFormatters.currency(item.price)}',
-              informationLabels: item.sourceInformationLabels,
-              showWarning: item.needsStatusAttention,
+              informationLabels: companyAcceptanceInformationLabels(item),
+              showWarning: companyAcceptanceNeedsAttention(item),
               onTap: onSelect,
             ),
           );
@@ -728,7 +728,8 @@ class _CompanyAcceptanceCreateSheetState
       entryLine.applyProduct(pickedProduct);
       entryLine.lookupController.clear();
       entryLine.setLookupStatus(
-        'Secildi: ${pickedProduct.stockCode} | ${pickedProduct.stockName}',
+        companyAcceptanceWarningLabel(pickedProduct) ??
+            'Secildi: ${pickedProduct.stockCode} | ${pickedProduct.stockName}',
       );
       _lookupError = null;
     });
@@ -863,13 +864,21 @@ class _CompanyAcceptanceCreateSheetState
 
   String _resolvedBarcodeMessage(BarcodeResolutionResult resolution) {
     final quantity = AppFormatters.quantity(resolution.suggestedQuantity);
+    final warning = resolution.quickWarningMessage.trim().isNotEmpty
+        ? resolution.quickWarningMessage.trim()
+        : resolution.operationDecision.trim();
+    late final String resolved;
     if (resolution.isVariableWeightBarcode) {
-      return 'Terazi barkodu | $quantity ${resolution.embeddedQuantityUnit}';
+      resolved =
+          'Terazi barkodu | $quantity ${resolution.embeddedQuantityUnit}';
+    } else if (resolution.isCaseBarcode) {
+      resolved =
+          'Koli barkodu | Koli ici $quantity ${resolution.matchedUnitName}';
+    } else {
+      resolved =
+          'Urun barkodu | Miktar $quantity ${resolution.matchedUnitName}';
     }
-    if (resolution.isCaseBarcode) {
-      return 'Koli barkodu | Koli ici $quantity ${resolution.matchedUnitName}';
-    }
-    return 'Urun barkodu | Miktar $quantity ${resolution.matchedUnitName}';
+    return warning.isEmpty ? resolved : '$resolved | $warning';
   }
 
   Future<void> _scanProductWithCamera(_AcceptanceLineDraft line) async {
@@ -2298,10 +2307,8 @@ class _CompanyAcceptanceCreateSheetState
         packageLabel: selectedProduct.unitMultiplier > 1
             ? AppFormatters.quantity(selectedProduct.unitMultiplier)
             : null,
-        warningLabel: selectedProduct.needsStatusAttention
-            ? selectedProduct.statusWarningLabel
-            : null,
-        informationLabels: selectedProduct.sourceInformationLabels,
+        warningLabel: companyAcceptanceWarningLabel(selectedProduct),
+        informationLabels: companyAcceptanceInformationLabels(selectedProduct),
         onConfirm: () => _commitEntryLine(line),
         onCancel: () => _cancelPendingEntryLine(line),
         scanRow: _buildProductLookupRow(line),

@@ -43,6 +43,7 @@ class AppDependencies {
     final apiClient = ApiClient(
       baseUrl: AppConfig.baseUrl,
       httpClient: httpClient,
+      clientVersion: AppConfig.clientVersion,
     );
     final updateService = AppUpdateService(httpClient: httpClient);
     final tokenStorage = TokenStorage();
