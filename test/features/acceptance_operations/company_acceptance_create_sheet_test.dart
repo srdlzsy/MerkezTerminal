@@ -344,6 +344,38 @@ void main() {
   });
 
   testWidgets(
+    'keeps depot product actual quantity zero across repeated scans',
+    (tester) async {
+      final repository = _FakeCompanyAcceptancesRepository()
+        ..barcodeResolution = buildBarcodeResolutionResult(
+          operationDecisionCode: 'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED',
+          operationDecision: 'Depo urunu tam iade edilmelidir.',
+        );
+
+      await _pumpCompanyAcceptance(tester, repository);
+      await _selectProductWithoutConfirm(tester);
+
+      expect(_quantityText(tester, 'Irs. Miktar*'), '1');
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+
+      await _selectProductWithoutConfirm(tester);
+
+      expect(_quantityText(tester, 'Irs. Miktar*'), '2');
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+
+      await _confirmPendingProduct(tester);
+      await _selectProductWithoutConfirm(tester);
+      await _confirmPendingProduct(tester);
+
+      await tester.tap(find.text('Test Urun'));
+      await tester.pumpAndSettle();
+
+      expect(_quantityText(tester, 'Irs. Miktar*'), '3');
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+    },
+  );
+
+  testWidgets(
     'does not start product fallback after barcode connection error',
     (tester) async {
       final repository = _FakeCompanyAcceptancesRepository()

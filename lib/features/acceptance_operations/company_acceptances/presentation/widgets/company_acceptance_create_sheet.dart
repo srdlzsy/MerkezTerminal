@@ -930,9 +930,13 @@ class _CompanyAcceptanceCreateSheetState
       line.dispatchQuantityController.text = _formatDraftQuantity(
         line.dispatchQuantity + increment,
       );
-      line.acceptedQuantityController.text = _formatDraftQuantity(
-        line.acceptedQuantity + increment,
-      );
+      if (line.requiresZeroAcceptance || product.requiresZeroAcceptance) {
+        line.enforceZeroAcceptance();
+      } else {
+        line.acceptedQuantityController.text = _formatDraftQuantity(
+          line.acceptedQuantity + increment,
+        );
+      }
       line.previousDispatchQuantity = line.dispatchQuantity;
       line.quantityStep = increment > 0 ? increment : 1;
       line.lookupController.clear();
@@ -1175,13 +1179,26 @@ class _CompanyAcceptanceCreateSheetState
             line.quantityStep,
           ),
     );
-    existingLine.acceptedQuantityController.text = _formatQuantity(
-      _readDouble(existingLine.acceptedQuantityController.text, fallback: 0) +
-          _quantityInputOrStep(
-            line.acceptedQuantityController.text,
-            line.quantityStep,
-          ),
-    );
+    final requiresZeroAcceptance =
+        existingLine.requiresZeroAcceptance ||
+        line.requiresZeroAcceptance ||
+        product.requiresZeroAcceptance;
+    if (requiresZeroAcceptance) {
+      if (!existingLine.requiresZeroAcceptance) {
+        existingLine.selectedProduct = line.requiresZeroAcceptance
+            ? line.selectedProduct
+            : product;
+      }
+      existingLine.enforceZeroAcceptance();
+    } else {
+      existingLine.acceptedQuantityController.text = _formatQuantity(
+        _readDouble(existingLine.acceptedQuantityController.text, fallback: 0) +
+            _quantityInputOrStep(
+              line.acceptedQuantityController.text,
+              line.quantityStep,
+            ),
+      );
+    }
     existingLine.previousDispatchQuantity = existingLine.dispatchQuantity;
     existingLine.quantityStep = line.quantityStep;
 
@@ -3248,6 +3265,11 @@ class _AcceptanceLineDraft {
       product.companyAcceptanceUnitPrice,
     );
     unitPointer = 1;
+  }
+
+  void enforceZeroAcceptance() {
+    acceptedQuantityController.text = '0';
+    acceptedQuantityManuallyChanged = true;
   }
 
   void setLookupStatus(
