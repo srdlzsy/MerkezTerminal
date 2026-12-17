@@ -22,6 +22,7 @@ import 'package:furpa_merkez_terminal/features/shell/presentation/routing/shell_
 import 'package:furpa_merkez_terminal/features/shell/presentation/view_models/app_session_controller.dart';
 import 'package:furpa_merkez_terminal/features/shipping_operations/incoming_warehouse_shipments/data/incoming_warehouse_shipments_repository.dart';
 import 'package:furpa_merkez_terminal/features/shipping_operations/outgoing_warehouse_shipments/data/outgoing_warehouse_shipments_repository.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/expiry_shelf_control/data/expiry_shelf_control_repository.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/inventory_counts/data/inventory_counts_repository.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/label_documents/data/label_documents_repository.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/offline_inventory_counts_repository.dart';
@@ -77,6 +78,9 @@ class AppDependencies {
       mutationRequestGuard: sessionController.ensureWarehouseContextForMutation,
     );
     final inventoryCountsRepository = ApiInventoryCountsRepository(
+      apiClient: apiClient,
+    );
+    final expiryShelfControlRepository = ApiExpiryShelfControlRepository(
       apiClient: apiClient,
     );
     final companyAcceptancesRepository = ApiCompanyAcceptancesRepository(
@@ -182,6 +186,7 @@ class AppDependencies {
       outgoingWarehouseShipmentsRepository:
           outgoingWarehouseShipmentsRepository,
       inventoryCountsRepository: inventoryCountsRepository,
+      expiryShelfControlRepository: expiryShelfControlRepository,
       outgoingCompanyShipmentsRepository: outgoingCompanyShipmentsRepository,
       incomingCompanyShipmentsRepository: incomingCompanyShipmentsRepository,
       companyReturnsRepository: companyReturnsRepository,

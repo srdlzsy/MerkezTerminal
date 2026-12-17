@@ -31,6 +31,8 @@ import 'package:furpa_merkez_terminal/features/shell/domain/menu_entry.dart';
 import 'package:furpa_merkez_terminal/features/shipping_operations/incoming_warehouse_shipments/data/incoming_warehouse_shipments_repository.dart';
 import 'package:furpa_merkez_terminal/features/shipping_operations/outgoing_warehouse_shipments/data/outgoing_warehouse_shipments_repository.dart';
 import 'package:furpa_merkez_terminal/features/shipping_operations/outgoing_warehouse_shipments/presentation/views/outgoing_warehouse_shipments_page.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/expiry_shelf_control/data/expiry_shelf_control_repository.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/expiry_shelf_control/presentation/views/expiry_shelf_control_page.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/inventory_counts/data/inventory_counts_repository.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/inventory_counts/presentation/views/inventory_counts_page.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/label_documents/data/label_documents_repository.dart';
@@ -143,6 +145,7 @@ class ShellModuleRegistry {
     required this.incomingWarehouseShipmentsRepository,
     required this.outgoingWarehouseShipmentsRepository,
     required this.inventoryCountsRepository,
+    required this.expiryShelfControlRepository,
     required this.outgoingCompanyShipmentsRepository,
     required this.incomingCompanyShipmentsRepository,
     required this.companyReturnsRepository,
@@ -179,6 +182,7 @@ class ShellModuleRegistry {
   final OutgoingWarehouseShipmentsRepository
   outgoingWarehouseShipmentsRepository;
   final InventoryCountsRepository inventoryCountsRepository;
+  final ExpiryShelfControlRepository expiryShelfControlRepository;
   final CompanyMovementsRepository outgoingCompanyShipmentsRepository;
   final CompanyMovementsRepository incomingCompanyShipmentsRepository;
   final CompanyMovementsRepository companyReturnsRepository;
@@ -590,6 +594,18 @@ class ShellModuleRegistry {
           draftModuleKey: 'stok-islemleri.zayiat-fisleri',
           draftRepository: createDraftRepository,
           pendingCreateRepository: pendingCreateRepository,
+        ),
+      ),
+      ShellModuleRoute(
+        exactRouteKey: 'stok-islemleri.skt-raf-kontrolu',
+        menuCodes: const <String>['skt-raf-kontrolu', 'sktRafKontrolu'],
+        keywords: const <String>['skt raf kontrolu', 'son kullanma tarihi'],
+        builder: (context) => ExpiryShelfControlPage(
+          key: context.pageKey,
+          repository: expiryShelfControlRepository,
+          accessToken: context.accessToken,
+          warehouseNo: context.user.warehouseNo,
+          canCreate: context.canCreate,
         ),
       ),
       ShellModuleRoute(

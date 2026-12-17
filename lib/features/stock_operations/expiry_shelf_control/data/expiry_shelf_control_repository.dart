@@ -1,0 +1,131 @@
+import 'package:furpa_merkez_terminal/core/network/api_client.dart';
+import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
+import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_repository.dart';
+
+class ExpiryShelfListItem {
+  const ExpiryShelfListItem({
+    required this.checkId,
+    required this.batchId,
+    required this.stockCode,
+    required this.stockName,
+    required this.unitName,
+    required this.expiryDate,
+    required this.quantity,
+    required this.daysRemaining,
+    required this.status,
+  });
+
+  final String checkId;
+  final String batchId;
+  final String stockCode;
+  final String stockName;
+  final String unitName;
+  final DateTime expiryDate;
+  final double quantity;
+  final int daysRemaining;
+  final String status;
+
+  factory ExpiryShelfListItem.fromJson(JsonMap json) => ExpiryShelfListItem(
+    checkId: json['checkId']?.toString() ?? '',
+    batchId: json['batchId']?.toString() ?? '',
+    stockCode: json['stockCode']?.toString() ?? '',
+    stockName: json['stockName']?.toString() ?? '',
+    unitName: json['unitName']?.toString() ?? 'ADET',
+    expiryDate:
+        DateTime.tryParse(json['expiryDate']?.toString() ?? '') ??
+        DateTime.now(),
+    quantity: (json['quantity'] as num?)?.toDouble() ?? 0,
+    daysRemaining: (json['daysRemaining'] as num?)?.toInt() ?? 0,
+    status: json['status']?.toString() ?? '',
+  );
+}
+
+abstract class ExpiryShelfControlRepository {
+  Future<BarcodeResolutionResult> resolveBarcode({
+    required String accessToken,
+    required String warehouseNo,
+    required String barcode,
+  });
+
+  Future<List<ExpiryShelfListItem>> fetchLatest({
+    required String accessToken,
+    required String warehouseNo,
+  });
+
+  Future<void> createCheck({
+    required String accessToken,
+    required String clientRequestId,
+    required String warehouseNo,
+    required String stockCode,
+    required String barcode,
+    required String note,
+    required List<Map<String, dynamic>> batches,
+  });
+}
+
+class ApiExpiryShelfControlRepository implements ExpiryShelfControlRepository {
+  const ApiExpiryShelfControlRepository({required ApiClient apiClient})
+    : _apiClient = apiClient;
+  final ApiClient _apiClient;
+
+  @override
+  Future<BarcodeResolutionResult> resolveBarcode({
+    required String accessToken,
+    required String warehouseNo,
+    required String barcode,
+  }) => ApiBarcodeResolutionRepository(apiClient: _apiClient).resolveBarcode(
+    accessToken: accessToken,
+    request: BarcodeResolutionRequest(
+      barcode: barcode,
+      warehouseNo: warehouseNo,
+      operationType: 'expiry-shelf-control',
+      screenCode: 'skt-raf-kontrolu',
+    ),
+  );
+
+  @override
+  Future<List<ExpiryShelfListItem>> fetchLatest({
+    required String accessToken,
+    required String warehouseNo,
+  }) async {
+    final response = await _apiClient.getJsonMap(
+      '/api/stok-islemleri/skt-raf-kontrolu',
+      accessToken: accessToken,
+      queryParameters: <String, String>{
+        'warehouseNo': warehouseNo,
+        'take': '100',
+      },
+    );
+    final rawItems = response['items'];
+    return rawItems is List
+        ? rawItems
+              .whereType<Map<String, dynamic>>()
+              .map(ExpiryShelfListItem.fromJson)
+              .toList()
+        : <ExpiryShelfListItem>[];
+  }
+
+  @override
+  Future<void> createCheck({
+    required String accessToken,
+    required String clientRequestId,
+    required String warehouseNo,
+    required String stockCode,
+    required String barcode,
+    required String note,
+    required List<Map<String, dynamic>> batches,
+  }) async {
+    await _apiClient.postJsonMap(
+      '/api/stok-islemleri/skt-raf-kontrolu',
+      accessToken: accessToken,
+      body: <String, dynamic>{
+        'clientRequestId': clientRequestId,
+        'warehouseNo': int.tryParse(warehouseNo),
+        'stockCode': stockCode,
+        'barcode': barcode,
+        'note': note.trim().isEmpty ? null : note.trim(),
+        'batches': batches,
+      },
+    );
+  }
+}
