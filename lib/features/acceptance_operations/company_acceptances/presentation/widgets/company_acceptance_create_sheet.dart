@@ -42,12 +42,14 @@ class CompanyAcceptanceSubmitDecision {
     required this.allowRetry,
     required this.message,
     this.lockFieldsOnRetry = false,
+    this.renewClientRequestId = false,
   });
 
   final bool closeForm;
   final bool allowRetry;
   final String message;
   final bool lockFieldsOnRetry;
+  final bool renewClientRequestId;
 }
 
 class CompanyAcceptanceCreateSheet extends StatefulWidget {
@@ -108,7 +110,7 @@ class _CompanyAcceptanceCreateSheetState
   CompanyAcceptanceEDespatchPrefill? _lastEDespatchPrefill;
   _CompanyAcceptanceCreateStep _step = _CompanyAcceptanceCreateStep.document;
   late final CreateDraftSession _draftSession;
-  late final String _clientRequestId;
+  late String _clientRequestId;
   String? _lastAddedProductKey;
   bool _isSubmitting = false;
   bool _submissionLocked = false;
@@ -972,10 +974,7 @@ class _CompanyAcceptanceCreateSheetState
       return false;
     }
     setState(() {
-      line.setLookupStatus(
-        reason,
-        isError: true,
-      );
+      line.setLookupStatus(reason, isError: true);
       _lookupError = null;
     });
     unawaited(TerminalFeedback.warning());
@@ -1515,6 +1514,14 @@ class _CompanyAcceptanceCreateSheetState
         return;
       }
 
+      if (line.requiresZeroAcceptance && line.acceptedQuantity != 0) {
+        failLine(
+          line,
+          '${index + 1}. satir depo urunudur; fiili kabul miktari 0 olmalidir.',
+        );
+        return;
+      }
+
       if (line.unitPointer <= 0 || line.unitPointer > 255) {
         failLine(line, '${index + 1}. satir icin unitPointer 1-255 olmali.');
         return;
@@ -1557,7 +1564,7 @@ class _CompanyAcceptanceCreateSheetState
       description: _descriptionController.text.trim(),
       allowOrderOverReceiving: _allowOrderOverReceiving,
       autoCreateReturnForPartialAcceptance:
-          _autoCreateReturnForPartialAcceptance,
+          _effectiveAutoCreateReturnForPartialAcceptance,
       lines: activeLines
           .map(
             (line) => CompanyAcceptanceCreateLine(
@@ -1625,10 +1632,16 @@ class _CompanyAcceptanceCreateSheetState
 
       setState(() {
         _isSubmitting = false;
+        if (decision.renewClientRequestId) {
+          _clientRequestId = generateClientRequestId();
+        }
         _retryWithSnapshot = decision.allowRetry && decision.lockFieldsOnRetry;
         _submissionLocked = !decision.allowRetry || _retryWithSnapshot;
         _lookupError = decision.message;
       });
+      if (decision.renewClientRequestId) {
+        _draftSession.scheduleSave();
+      }
     } catch (error) {
       if (!mounted) {
         return;
@@ -2225,6 +2238,12 @@ class _CompanyAcceptanceCreateSheetState
     );
   }
 
+  bool get _hasZeroAcceptanceOnlyLine =>
+      _lines.any((line) => line.requiresZeroAcceptance);
+
+  bool get _effectiveAutoCreateReturnForPartialAcceptance =>
+      _autoCreateReturnForPartialAcceptance || _hasZeroAcceptanceOnlyLine;
+
   Widget _buildEntryLineCard() {
     return _buildLineCard(0);
   }
@@ -2297,6 +2316,7 @@ class _CompanyAcceptanceCreateSheetState
         secondaryQuantityLabel: 'Fiili Miktar*',
         secondaryQuantityStep: line.quantityStep,
         secondaryMaximumQuantity: line.dispatchQuantity,
+        secondaryQuantityEnabled: !line.requiresZeroAcceptance,
         onSecondaryQuantityChanged: (_) => _handleAcceptedQuantityChanged(line),
         secondaryQuantityValidator: (_) {
           if (line.acceptedQuantity < 0) {
@@ -2337,8 +2357,9 @@ class _CompanyAcceptanceCreateSheetState
         secondaryQuantity: _buildAcceptedQuantityField(line),
         footerBanner: line.returnQuantity > 0
             ? TerminalMessageBlock.info(
-                message:
-                    'Iade farki ${AppFormatters.quantity(line.returnQuantity)}. ${_autoCreateReturnForPartialAcceptance ? 'Firma iadesi olusur, e-irsaliye manuel gonderilir.' : 'Otomatik iade kapali; fark manuel iade bekler.'}',
+                message: line.requiresZeroAcceptance
+                    ? 'Depo urunu: irsaliye miktarinin tamami (${AppFormatters.quantity(line.returnQuantity)}) firma iadesi olur. Iade e-irsaliyesi manuel gonderilir.'
+                    : 'Iade farki ${AppFormatters.quantity(line.returnQuantity)}. ${_effectiveAutoCreateReturnForPartialAcceptance ? 'Firma iadesi olusur, e-irsaliye manuel gonderilir.' : 'Otomatik iade kapali; fark manuel iade bekler.'}',
               )
             : null,
       );
@@ -2375,6 +2396,15 @@ class _CompanyAcceptanceCreateSheetState
   }
 
   void _handleDispatchQuantityChanged(_AcceptanceLineDraft line) {
+    if (line.requiresZeroAcceptance) {
+      line.acceptedQuantityController.text = '0';
+      line.acceptedQuantityManuallyChanged = true;
+      line.previousDispatchQuantity = line.dispatchQuantity;
+      _draftSession.scheduleSave();
+      setState(() {});
+      return;
+    }
+
     final shouldSyncAccepted =
         !line.acceptedQuantityManuallyChanged ||
         line.acceptedQuantityController.text.trim().isEmpty ||
@@ -2565,10 +2595,12 @@ class _CompanyAcceptanceCreateSheetState
           },
         ),
         _CompactCheckboxTile(
-          value: _autoCreateReturnForPartialAcceptance,
+          value: _effectiveAutoCreateReturnForPartialAcceptance,
           title: 'Eksik kabul farki icin firma iadesi olustur',
-          subtitle:
-              'E-irsaliye otomatik gonderilmez; iade evragindan manuel gonderilir.',
+          subtitle: _hasZeroAcceptanceOnlyLine
+              ? 'Depo urunu tam iade edilecegi icin bu secenek zorunludur.'
+              : 'E-irsaliye otomatik gonderilmez; iade evragindan manuel gonderilir.',
+          enabled: !_hasZeroAcceptanceOnlyLine,
           onChanged: (value) {
             setState(() {
               _autoCreateReturnForPartialAcceptance = value ?? true;
@@ -2742,6 +2774,7 @@ class _CompanyAcceptanceCreateSheetState
       label: 'Fiili Miktar*',
       step: line.quantityStep,
       dense: true,
+      enabled: !line.requiresZeroAcceptance,
       maximum: line.dispatchQuantity,
       onChanged: (_) => _handleAcceptedQuantityChanged(line),
       validator: (_) {
@@ -2920,12 +2953,14 @@ class _CompactCheckboxTile extends StatelessWidget {
     required this.title,
     required this.onChanged,
     this.subtitle,
+    this.enabled = true,
   });
 
   final bool value;
   final String title;
   final String? subtitle;
   final ValueChanged<bool?> onChanged;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
@@ -2933,7 +2968,7 @@ class _CompactCheckboxTile extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(8),
-      onTap: () => onChanged(!value),
+      onTap: enabled ? () => onChanged(!value) : null,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),
         child: Row(
@@ -2944,7 +2979,7 @@ class _CompactCheckboxTile extends StatelessWidget {
               height: 40,
               child: Checkbox(
                 value: value,
-                onChanged: onChanged,
+                onChanged: enabled ? onChanged : null,
                 visualDensity: VisualDensity.compact,
               ),
             ),
@@ -3032,6 +3067,9 @@ class _AcceptanceLineDraft {
       if (productJson != null) {
         selectedProduct = SearchProductLookupItem.fromJson(productJson);
         lookupController.clear();
+      }
+      if (requiresZeroAcceptance) {
+        acceptedQuantityController.text = '0';
       }
       acceptedQuantityManuallyChanged = !_quantitiesEqual(
         dispatchQuantity,
@@ -3156,6 +3194,8 @@ class _AcceptanceLineDraft {
       _readDouble(dispatchQuantityController.text, fallback: 0);
   double get acceptedQuantity =>
       _readDouble(acceptedQuantityController.text, fallback: 0);
+  bool get requiresZeroAcceptance =>
+      selectedProduct?.requiresZeroAcceptance ?? false;
   double get returnQuantity {
     final value = dispatchQuantity - acceptedQuantity;
     return value > 0 ? value : 0;
@@ -3189,8 +3229,12 @@ class _AcceptanceLineDraft {
     }
     if (acceptedQuantityController.text.trim().isEmpty) {
       acceptedQuantityController.text = _formatDraftQuantity(
-        safeInitialQuantity,
+        product.requiresZeroAcceptance ? 0 : safeInitialQuantity,
       );
+    }
+    if (product.requiresZeroAcceptance) {
+      acceptedQuantityController.text = '0';
+      acceptedQuantityManuallyChanged = true;
     }
     previousDispatchQuantity = dispatchQuantity;
     unitPriceController.text = _formatDraftQuantity(
@@ -3295,6 +3339,21 @@ Map<String, dynamic> _acceptanceProductJson(SearchProductLookupItem item) {
     'stockName': item.stockName,
     'price': item.price,
     'priceTypeCode': item.priceTypeCode,
+    'purchasePrice': item.purchasePrice,
+    'purchaseGrossPrice': item.purchaseGrossPrice,
+    'purchasePriceSource': item.purchasePriceSource,
+    'purchaseSupplierCode': item.purchaseSupplierCode,
+    'modelCode': item.modelCode,
+    'procurementType': item.procurementType,
+    'sourceWarehouses': item.sourceWarehouses
+        .map(
+          (warehouse) => <String, dynamic>{
+            'warehouseNo': warehouse.warehouseNo,
+            'warehouseName': warehouse.warehouseName,
+          },
+        )
+        .toList(growable: false),
+    'hasPurchaseRequirement': item.hasPurchaseRequirement,
     'unitName': item.unitName,
     'unitMultiplier': item.unitMultiplier,
     'secondaryUnitName': item.secondaryUnitName,
@@ -3309,6 +3368,9 @@ Map<String, dynamic> _acceptanceProductJson(SearchProductLookupItem item) {
     'isDelisted': item.isDelisted,
     'delistReason': item.delistReason,
     'productManagerCode': item.productManagerCode,
+    'isUsableInOperation': item.isUsableInOperation,
+    'operationDecisionCode': item.operationDecisionCode,
+    'operationDecision': item.operationDecision,
   };
 }
 

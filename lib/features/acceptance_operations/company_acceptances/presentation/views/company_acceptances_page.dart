@@ -646,12 +646,17 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
         );
       }
 
+      final canEditAndSubmitAsNew = shouldRenewSafeCreateClientRequestId(
+        failureKind,
+      );
+
       return CompanyAcceptanceSubmitDecision(
         closeForm: false,
         allowRetry:
-            failureKind == SafeCreateFailureKind.documentIdentityConflict ||
+            canEditAndSubmitAsNew ||
             failureKind == SafeCreateFailureKind.notRetryable,
         message: safeCreateRetryErrorMessage(error),
+        renewClientRequestId: canEditAndSubmitAsNew,
       );
     } catch (error) {
       return CompanyAcceptanceSubmitDecision(

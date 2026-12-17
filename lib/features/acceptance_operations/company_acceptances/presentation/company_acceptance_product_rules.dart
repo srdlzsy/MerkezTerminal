@@ -1,6 +1,12 @@
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
 
 const String companyAcceptanceBranchModelCode = '99';
+const String companyAcceptanceZeroAcceptanceDecisionCode =
+    'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED';
+
+bool companyAcceptanceRequiresZeroAcceptance(SearchProductLookupItem product) =>
+    product.operationDecisionCode.trim().toUpperCase() ==
+    companyAcceptanceZeroAcceptanceDecisionCode;
 
 String? companyAcceptanceProductBlockReason({
   required SearchProductLookupItem product,
@@ -11,6 +17,10 @@ String? companyAcceptanceProductBlockReason({
     return operationDecision.isEmpty
         ? 'Bu urun secili depoda firma mal kabul isleminde kullanilamaz.'
         : operationDecision;
+  }
+
+  if (companyAcceptanceRequiresZeroAcceptance(product)) {
+    return null;
   }
 
   final parsedWarehouseNo = int.tryParse(warehouseNo.trim()) ?? 0;

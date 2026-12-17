@@ -809,6 +809,41 @@ void main() {
   );
 
   test(
+    'submitCompanyAcceptance exposes changed payload and removes local snapshot',
+    () async {
+      companyAcceptanceRepository.createError = const ApiException(
+        statusCode: 409,
+        title: 'Islem cakismasi',
+        detail: 'Ayni clientRequestId farkli istek icerigiyle kullanilamaz.',
+        errorCode: 'CLIENT_REQUEST_PAYLOAD_MISMATCH',
+        retryable: false,
+        recommendedAction: 'RestoreOriginalRequest',
+      );
+
+      await expectLater(
+        service.submitCompanyAcceptance(
+          accessToken: 'token',
+          userId: 'user-1',
+          warehouseNo: '110',
+          request: _buildCompanyAcceptanceRequest(
+            clientRequestId: 'acceptance-payload-changed',
+          ),
+        ),
+        throwsA(
+          isA<ApiException>().having(
+            (error) => error.errorCode,
+            'errorCode',
+            'CLIENT_REQUEST_PAYLOAD_MISMATCH',
+          ),
+        ),
+      );
+
+      expect(companyAcceptanceRepository.fetchOfflineSyncStatusCallCount, 0);
+      expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
+    },
+  );
+
+  test(
     'submitCompanyAcceptance does not queue non-network status zero errors',
     () async {
       companyAcceptanceRepository.createError = const ApiException(

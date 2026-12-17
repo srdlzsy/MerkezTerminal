@@ -272,6 +272,12 @@ bool canStartNewSafeCreate(SafeCreateFailureKind kind) {
   return kind == SafeCreateFailureKind.payloadChanged;
 }
 
+bool shouldRenewSafeCreateClientRequestId(SafeCreateFailureKind kind) {
+  return kind == SafeCreateFailureKind.documentIdentityConflict ||
+      kind == SafeCreateFailureKind.editAndRetry ||
+      kind == SafeCreateFailureKind.payloadChanged;
+}
+
 String safeCreatePendingActionLabel(SafeCreateFailureKind kind) {
   return switch (kind) {
     SafeCreateFailureKind.payloadChanged => 'Yeni Bagimsiz Islem',
@@ -328,11 +334,10 @@ String _safeCreateRetryErrorMessageForKind(
       'Kayit Mikro tarafinda halen isleniyor. Sonuc uygulama tarafindan '
           'otomatik kontrol edilecek; girdiginiz bilgiler korunuyor.',
     SafeCreateFailureKind.payloadChanged =>
-      'Bu kayit denemesinin icerigi degismis. Devam etmek icin acikca '
-          'Yeni Islem olarak kaydedin.',
-    SafeCreateFailureKind.editAndRetry =>
-      'Bilgiler Mikro yazimi baslamadan reddedildi. Formdaki hatali '
-          'alanlari duzeltip yeniden kaydedin.',
+      'Bu form daha once gonderildikten sonra degistirildi. Eski istek '
+          'kimligi degisen bilgilerle kullanilamaz. Formu yeni islem olarak '
+          'yeniden kaydedin.',
+    SafeCreateFailureKind.editAndRetry => error.message,
     SafeCreateFailureKind.documentIdentityConflict =>
       'Bu seri ve sira numarasi Mikro\'da zaten kullaniliyor. Yeni evrak '
           'yazimi baslamadi ve kayit Offline listesine alinmadi. Seri veya '

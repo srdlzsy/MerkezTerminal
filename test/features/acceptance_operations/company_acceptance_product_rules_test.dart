@@ -35,11 +35,43 @@ void main() {
 
     expect(reason, 'Kaynak depo 50 kullanilmali.');
   });
+
+  test('API tam iade karari depo urununu secilebilir yapar', () {
+    final depotProduct = product(
+      modelCode: '15',
+      operationDecisionCode: companyAcceptanceZeroAcceptanceDecisionCode,
+      operationDecision: 'Fiili kabul 0 olmali.',
+    );
+
+    expect(companyAcceptanceRequiresZeroAcceptance(depotProduct), isTrue);
+    expect(
+      companyAcceptanceProductBlockReason(
+        product: depotProduct,
+        warehouseNo: '116',
+      ),
+      isNull,
+    );
+  });
+
+  test('API kullanilamaz karari tam iade kodundan once gelir', () {
+    final reason = companyAcceptanceProductBlockReason(
+      product: product(
+        modelCode: '15',
+        isUsableInOperation: false,
+        operationDecisionCode: companyAcceptanceZeroAcceptanceDecisionCode,
+        operationDecision: 'Urun pasif.',
+      ),
+      warehouseNo: '116',
+    );
+
+    expect(reason, 'Urun pasif.');
+  });
 }
 
 SearchProductLookupItem product({
   required String modelCode,
   bool isUsableInOperation = true,
+  String operationDecisionCode = '',
   String operationDecision = '',
 }) => SearchProductLookupItem(
   warehouseNo: 116,
@@ -61,5 +93,6 @@ SearchProductLookupItem product({
   isGoodsAcceptanceBlocked: false,
   productManagerCode: '',
   isUsableInOperation: isUsableInOperation,
+  operationDecisionCode: operationDecisionCode,
   operationDecision: operationDecision,
 );

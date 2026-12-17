@@ -103,6 +103,7 @@ class BarcodeResolutionResult {
     this.isDelisted = false,
     this.delistReason = '',
     required this.isUsableInOperation,
+    this.operationDecisionCode = '',
     required this.operationDecision,
     required this.warnings,
     required this.errors,
@@ -162,6 +163,7 @@ class BarcodeResolutionResult {
   final bool isDelisted;
   final String delistReason;
   final bool isUsableInOperation;
+  final String operationDecisionCode;
   final String operationDecision;
   final List<String> warnings;
   final List<String> errors;
@@ -337,6 +339,7 @@ class BarcodeResolutionResult {
       isDelisted: _readBool(json['isDelisted']),
       delistReason: _readString(json['delistReason']),
       isUsableInOperation: _readBool(json['isUsableInOperation']),
+      operationDecisionCode: _readString(json['operationDecisionCode']),
       operationDecision: _readString(json['operationDecision']),
       warnings: _readStringList(json['warnings']),
       errors: _readStringList(json['errors']),

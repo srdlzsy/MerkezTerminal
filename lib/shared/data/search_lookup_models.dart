@@ -110,12 +110,17 @@ class SearchProductLookupItem {
     for (final warehouse in sourceWarehouses) warehouse.displayLabel,
     if (procurementTypeLabel.isNotEmpty) procurementTypeLabel,
     if (hasPurchaseRequirement) 'Alis Ihtiyaci Var',
-    if (!isUsableInOperation && operationDecision.trim().isNotEmpty)
+    if ((!isUsableInOperation || requiresZeroAcceptance) &&
+        operationDecision.trim().isNotEmpty)
       operationDecision.trim(),
   ];
 
+  bool get requiresZeroAcceptance =>
+      operationDecisionCode.trim().toUpperCase() ==
+      'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED';
+
   bool get needsStatusAttention =>
-      isPassive || isDelisted || !isUsableInOperation;
+      isPassive || isDelisted || !isUsableInOperation || requiresZeroAcceptance;
 
   String get statusWarningLabel {
     if (isDelisted && isPassive) {
@@ -126,6 +131,9 @@ class SearchProductLookupItem {
     }
     if (isPassive) {
       return 'Pasif';
+    }
+    if (requiresZeroAcceptance) {
+      return 'Depo Urunu / Tam Iade';
     }
     return '';
   }
@@ -240,6 +248,7 @@ class SearchProductLookupItem {
       isDelisted: resolution.isDelisted,
       delistReason: resolution.delistReason,
       isUsableInOperation: resolution.isUsableInOperation,
+      operationDecisionCode: resolution.operationDecisionCode,
       operationDecision: resolution.operationDecision,
     );
   }

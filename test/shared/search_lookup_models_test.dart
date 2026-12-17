@@ -202,4 +202,20 @@ void main() {
       'Alis Ihtiyaci Var',
     ]);
   });
+
+  test('product lookup exposes zero acceptance company receiving decision', () {
+    final item = SearchProductLookupItem.fromJson(<String, dynamic>{
+      'stockCode': '000219',
+      'stockName': 'PALET',
+      'modelCode': '15',
+      'isUsableInOperation': true,
+      'operationDecisionCode': 'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED',
+      'operationDecision': 'Fiili kabul 0 olmali.',
+    });
+
+    expect(item.requiresZeroAcceptance, isTrue);
+    expect(item.needsStatusAttention, isTrue);
+    expect(item.statusWarningLabel, 'Depo Urunu / Tam Iade');
+    expect(item.sourceInformationLabels, contains('Fiili kabul 0 olmali.'));
+  });
 }

@@ -64,6 +64,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
     this.secondaryQuantityLabel = 'Fiili Miktar',
     this.secondaryQuantityStep = 1,
     this.secondaryMaximumQuantity = terminalCreateMaximumQuantity,
+    this.secondaryQuantityEnabled = true,
     this.secondaryQuantityInputFormatters = const <TextInputFormatter>[],
     this.secondaryQuantityValidator,
     this.onSecondaryQuantityChanged,
@@ -94,6 +95,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
   final String secondaryQuantityLabel;
   final double secondaryQuantityStep;
   final double? secondaryMaximumQuantity;
+  final bool secondaryQuantityEnabled;
   final List<TextInputFormatter> secondaryQuantityInputFormatters;
   final FormFieldValidator<String>? secondaryQuantityValidator;
   final ValueChanged<String>? onSecondaryQuantityChanged;
@@ -459,6 +461,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
       label: secondaryQuantityLabel,
       step: secondaryQuantityStep,
       maximum: secondaryMaximumQuantity,
+      enabled: secondaryQuantityEnabled,
       inputFormatters: secondaryQuantityInputFormatters,
       validator: secondaryQuantityValidator,
       onChanged: onSecondaryQuantityChanged,

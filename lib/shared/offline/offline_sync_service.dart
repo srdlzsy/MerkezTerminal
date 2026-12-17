@@ -245,7 +245,9 @@ class OfflineSyncService {
       if (initialFailureKind ==
               SafeCreateFailureKind.documentIdentityConflict ||
           initialFailureKind ==
-              SafeCreateFailureKind.officialDocumentAlreadyReceived) {
+              SafeCreateFailureKind.officialDocumentAlreadyReceived ||
+          initialFailureKind == SafeCreateFailureKind.editAndRetry ||
+          initialFailureKind == SafeCreateFailureKind.payloadChanged) {
         await _offlineCompanyAcceptanceRepository.deleteDraft(snapshot.id);
         rethrow;
       }

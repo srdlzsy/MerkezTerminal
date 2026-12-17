@@ -4,6 +4,33 @@ import 'package:furpa_merkez_terminal/shared/offline/offline_sync_status.dart';
 import 'package:furpa_merkez_terminal/shared/utils/safe_create_retry.dart';
 
 void main() {
+  test('renews request identity only after definitive editable failures', () {
+    expect(
+      shouldRenewSafeCreateClientRequestId(
+        SafeCreateFailureKind.documentIdentityConflict,
+      ),
+      isTrue,
+    );
+    expect(
+      shouldRenewSafeCreateClientRequestId(SafeCreateFailureKind.editAndRetry),
+      isTrue,
+    );
+    expect(
+      shouldRenewSafeCreateClientRequestId(
+        SafeCreateFailureKind.payloadChanged,
+      ),
+      isTrue,
+    );
+    expect(
+      shouldRenewSafeCreateClientRequestId(SafeCreateFailureKind.uncertain),
+      isFalse,
+    );
+    expect(
+      shouldRenewSafeCreateClientRequestId(SafeCreateFailureKind.processing),
+      isFalse,
+    );
+  });
+
   test('uncertain transport and server failures require status checks', () {
     expect(shouldOfferSafeCreateRetry(0), isFalse);
     expect(shouldOfferSafeCreateRetry(503), isFalse);
@@ -168,7 +195,7 @@ void main() {
     );
   });
 
-  test('persisted validation rejection uses a generic editable decision', () {
+  test('persisted validation rejection preserves the actionable detail', () {
     const conflict = ApiException(
       statusCode: 409,
       title: 'Dogrulama hatasi',
@@ -184,7 +211,7 @@ void main() {
     expect(shouldKeepSafeCreatePending(kind), isFalse);
     expect(
       safeCreateRetryErrorMessage(conflict),
-      contains('alanlari duzeltip'),
+      contains('Stok ve cari uyumlu degil'),
     );
     expect(
       safeCreateRetryErrorMessage(conflict),
