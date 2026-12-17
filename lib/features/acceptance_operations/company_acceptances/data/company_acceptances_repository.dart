@@ -218,6 +218,7 @@ class ApiCompanyAcceptancesRepository
         if (!includeDelisted) 'includeDelisted': 'false',
         if (customerCode != null && customerCode.trim().isNotEmpty)
           'companyCode': customerCode.trim(),
+        'operationType': 'firma-mal-kabulleri',
         if (isBarcodeQuery)
           'barcode': normalizedQuery
         else if (isStockCodeQuery)

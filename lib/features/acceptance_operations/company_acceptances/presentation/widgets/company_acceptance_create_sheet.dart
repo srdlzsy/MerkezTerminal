@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/company_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/models/company_acceptance_models.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/company_acceptance_product_rules.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/given_company_orders/data/given_company_orders_repository.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/given_company_orders/data/models/given_company_order_models.dart';
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
@@ -706,6 +707,10 @@ class _CompanyAcceptanceCreateSheetState
       return;
     }
 
+    if (_rejectOperationBlockedProduct(line, pickedProduct)) {
+      return;
+    }
+
     if (_increasePendingQuantityIfSameProduct(line, pickedProduct)) {
       _draftSession.scheduleSave();
       _refocusLine(line.lookupFocusNode);
@@ -800,6 +805,10 @@ class _CompanyAcceptanceCreateSheetState
 
     final product = SearchProductLookupItem.fromBarcodeResolution(resolution);
     if (_rejectDelistedProduct(line, product)) {
+      return true;
+    }
+
+    if (_rejectOperationBlockedProduct(line, product)) {
       return true;
     }
 
@@ -951,6 +960,29 @@ class _CompanyAcceptanceCreateSheetState
     return true;
   }
 
+  bool _rejectOperationBlockedProduct(
+    _AcceptanceLineDraft line,
+    SearchProductLookupItem product,
+  ) {
+    final reason = companyAcceptanceProductBlockReason(
+      product: product,
+      warehouseNo: widget.defaultWarehouseNo,
+    );
+    if (reason == null) {
+      return false;
+    }
+    setState(() {
+      line.setLookupStatus(
+        reason,
+        isError: true,
+      );
+      _lookupError = null;
+    });
+    unawaited(TerminalFeedback.warning());
+    _refocusLine(line.lookupFocusNode);
+    return true;
+  }
+
   Future<_AcceptanceLineDraft?> _commitPendingEntryBeforeNextProduct(
     _AcceptanceLineDraft line,
   ) async {
@@ -1053,6 +1085,10 @@ class _CompanyAcceptanceCreateSheetState
     }
 
     if (_rejectDelistedProduct(line, product)) {
+      return;
+    }
+
+    if (_rejectOperationBlockedProduct(line, product)) {
       return;
     }
 

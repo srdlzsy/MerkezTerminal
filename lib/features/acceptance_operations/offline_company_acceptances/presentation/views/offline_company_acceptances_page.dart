@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/company_acceptances_repository.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/company_acceptance_product_rules.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/models/offline_company_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/offline_company_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/given_company_orders/data/given_company_orders_repository.dart';
@@ -892,6 +893,10 @@ class _OfflineCompanyAcceptanceCreateSheetState
       return;
     }
 
+    if (_rejectOperationBlockedProduct(line, pickedProduct)) {
+      return;
+    }
+
     if (_increasePendingQuantityIfSameProduct(line, pickedProduct)) {
       _refocusLine(line.lookupFocusNode);
       return;
@@ -1021,6 +1026,25 @@ class _OfflineCompanyAcceptanceCreateSheetState
     return true;
   }
 
+  bool _rejectOperationBlockedProduct(
+    _OfflineCompanyAcceptanceLineDraft line,
+    SearchProductLookupItem product,
+  ) {
+    final reason = companyAcceptanceProductBlockReason(
+      product: product,
+      warehouseNo: widget.defaultWarehouseNo,
+    );
+    if (reason == null) {
+      return false;
+    }
+
+    setState(() => _validationMessage = reason);
+    unawaited(TerminalFeedback.warning());
+    _showFeedback(reason, tone: TerminalFeedbackTone.warning);
+    _refocusLine(line.lookupFocusNode);
+    return true;
+  }
+
   Future<_OfflineCompanyAcceptanceLineDraft?>
   _commitPendingEntryBeforeNextProduct(
     _OfflineCompanyAcceptanceLineDraft line,
@@ -1124,6 +1148,10 @@ class _OfflineCompanyAcceptanceCreateSheetState
     }
 
     if (_rejectDelistedProduct(line, product)) {
+      return;
+    }
+
+    if (_rejectOperationBlockedProduct(line, product)) {
       return;
     }
 

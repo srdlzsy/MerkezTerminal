@@ -41,6 +41,9 @@ class SearchProductLookupItem {
     this.isPassive = false,
     this.isDelisted = false,
     this.delistReason = '',
+    this.isUsableInOperation = true,
+    this.operationDecisionCode = '',
+    this.operationDecision = '',
   });
 
   final int warehouseNo;
@@ -81,6 +84,9 @@ class SearchProductLookupItem {
   final bool isPassive;
   final bool isDelisted;
   final String delistReason;
+  final bool isUsableInOperation;
+  final String operationDecisionCode;
+  final String operationDecision;
 
   String get displayLabel => '$stockCode - $stockName';
 
@@ -104,9 +110,12 @@ class SearchProductLookupItem {
     for (final warehouse in sourceWarehouses) warehouse.displayLabel,
     if (procurementTypeLabel.isNotEmpty) procurementTypeLabel,
     if (hasPurchaseRequirement) 'Alis Ihtiyaci Var',
+    if (!isUsableInOperation && operationDecision.trim().isNotEmpty)
+      operationDecision.trim(),
   ];
 
-  bool get needsStatusAttention => isPassive || isDelisted;
+  bool get needsStatusAttention =>
+      isPassive || isDelisted || !isUsableInOperation;
 
   String get statusWarningLabel {
     if (isDelisted && isPassive) {
@@ -174,6 +183,11 @@ class SearchProductLookupItem {
       isPassive: _readBool(json['isPassive']),
       isDelisted: _readBool(json['isDelisted']),
       delistReason: _readString(json['delistReason']),
+      isUsableInOperation: json.containsKey('isUsableInOperation')
+          ? _readBool(json['isUsableInOperation'])
+          : true,
+      operationDecisionCode: _readString(json['operationDecisionCode']),
+      operationDecision: _readString(json['operationDecision']),
     );
   }
 
@@ -225,6 +239,8 @@ class SearchProductLookupItem {
       isPassive: resolution.isPassive,
       isDelisted: resolution.isDelisted,
       delistReason: resolution.delistReason,
+      isUsableInOperation: resolution.isUsableInOperation,
+      operationDecision: resolution.operationDecision,
     );
   }
 }

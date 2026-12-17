@@ -31,6 +31,7 @@ class MobileProductCatalogItem {
     this.delistReason = '',
     required this.isDeleted,
     required this.productManagerCode,
+    this.modelCode = '',
     this.updatedAt,
     this.cachedAt,
   });
@@ -59,6 +60,7 @@ class MobileProductCatalogItem {
   final String delistReason;
   final bool isDeleted;
   final String productManagerCode;
+  final String modelCode;
   final DateTime? updatedAt;
   final DateTime? cachedAt;
 
@@ -87,6 +89,7 @@ class MobileProductCatalogItem {
       isDelisted: isDelisted || isDeleted,
       delistReason: delistReason,
       productManagerCode: productManagerCode,
+      modelCode: modelCode,
     );
   }
 
@@ -133,6 +136,7 @@ class MobileProductCatalogItem {
       delistReason: delistReason,
       isDeleted: isDeleted,
       productManagerCode: productManagerCode,
+      modelCode: modelCode,
       updatedAt: updatedAt,
       cachedAt: cachedAt ?? this.cachedAt,
     );
@@ -164,6 +168,7 @@ class MobileProductCatalogItem {
       'delistReason': delistReason,
       'isDeleted': isDeleted,
       'productManagerCode': productManagerCode,
+      'modelCode': modelCode,
       'updatedAt': updatedAt?.toIso8601String(),
       'cachedAt': cachedAt?.toIso8601String(),
     };
@@ -199,6 +204,7 @@ class MobileProductCatalogItem {
       delistReason: _readString(json['delistReason']),
       isDeleted: _readBool(json['isDeleted']),
       productManagerCode: _readString(json['productManagerCode']),
+      modelCode: _readString(json['modelCode']),
       updatedAt: _readDate(json['updatedAt']),
       cachedAt: _readDate(json['cachedAt']),
     );
@@ -263,7 +269,7 @@ class MobileProductCatalogMetadata {
     this.schemaVersion = currentSchemaVersion,
   });
 
-  static const int currentSchemaVersion = 2;
+  static const int currentSchemaVersion = 3;
 
   final int warehouseNo;
   final String syncToken;
