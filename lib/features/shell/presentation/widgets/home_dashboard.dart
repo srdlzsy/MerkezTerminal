@@ -26,6 +26,10 @@ class HomeDashboard extends StatelessWidget {
     this.updateStatusMessage,
     this.onCheckForUpdate,
     this.onInstallUpdate,
+    this.onOpenOfflineQueue,
+    this.onRefreshCatalogs,
+    this.isRefreshingCatalogs = false,
+    this.catalogStatusMessage,
   });
 
   final CurrentUser user;
@@ -47,6 +51,10 @@ class HomeDashboard extends StatelessWidget {
   final String? updateStatusMessage;
   final VoidCallback? onCheckForUpdate;
   final VoidCallback? onInstallUpdate;
+  final VoidCallback? onOpenOfflineQueue;
+  final VoidCallback? onRefreshCatalogs;
+  final bool isRefreshingCatalogs;
+  final String? catalogStatusMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +86,10 @@ class HomeDashboard extends StatelessWidget {
           updateStatusMessage: updateStatusMessage,
           onCheckForUpdate: onCheckForUpdate,
           onInstallUpdate: onInstallUpdate,
+          onOpenOfflineQueue: onOpenOfflineQueue,
+          onRefreshCatalogs: onRefreshCatalogs,
+          isRefreshingCatalogs: isRefreshingCatalogs,
+          catalogStatusMessage: catalogStatusMessage,
         ),
         const SizedBox(height: 8),
         SectionCard(
@@ -147,6 +159,10 @@ class _UserSummary extends StatelessWidget {
     required this.updateStatusMessage,
     required this.onCheckForUpdate,
     required this.onInstallUpdate,
+    required this.onOpenOfflineQueue,
+    required this.onRefreshCatalogs,
+    required this.isRefreshingCatalogs,
+    required this.catalogStatusMessage,
   });
 
   final CurrentUser user;
@@ -166,6 +182,10 @@ class _UserSummary extends StatelessWidget {
   final String? updateStatusMessage;
   final VoidCallback? onCheckForUpdate;
   final VoidCallback? onInstallUpdate;
+  final VoidCallback? onOpenOfflineQueue;
+  final VoidCallback? onRefreshCatalogs;
+  final bool isRefreshingCatalogs;
+  final String? catalogStatusMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -249,6 +269,10 @@ class _UserSummary extends StatelessWidget {
                 customerCatalogCount: customerCatalogCount,
                 warehouseCatalogCount: warehouseCatalogCount,
                 catalogUpdatedAt: catalogUpdatedAt,
+                onOpenOfflineQueue: onOpenOfflineQueue,
+                onRefreshCatalogs: onRefreshCatalogs,
+                isRefreshingCatalogs: isRefreshingCatalogs,
+                catalogStatusMessage: catalogStatusMessage,
               ),
               const SizedBox(height: 7),
               _UpdateStatusRow(
@@ -392,6 +416,10 @@ class _OfflineReadinessPanel extends StatelessWidget {
     required this.customerCatalogCount,
     required this.warehouseCatalogCount,
     required this.catalogUpdatedAt,
+    required this.onOpenOfflineQueue,
+    required this.onRefreshCatalogs,
+    required this.isRefreshingCatalogs,
+    required this.catalogStatusMessage,
   });
 
   final int offlineQueueCount;
@@ -402,6 +430,10 @@ class _OfflineReadinessPanel extends StatelessWidget {
   final int customerCatalogCount;
   final int warehouseCatalogCount;
   final DateTime? catalogUpdatedAt;
+  final VoidCallback? onOpenOfflineQueue;
+  final VoidCallback? onRefreshCatalogs;
+  final bool isRefreshingCatalogs;
+  final String? catalogStatusMessage;
 
   @override
   Widget build(BuildContext context) {
@@ -412,9 +444,13 @@ class _OfflineReadinessPanel extends StatelessWidget {
         : isConnectionVerified
         ? 'Online'
         : 'Cevrimdisi';
-    final hasCatalog =
+    final hasAnyCatalog =
         productCatalogCount > 0 ||
         customerCatalogCount > 0 ||
+        warehouseCatalogCount > 0;
+    final hasCompleteCatalog =
+        productCatalogCount > 0 &&
+        customerCatalogCount > 0 &&
         warehouseCatalogCount > 0;
     final updatedLabel = catalogUpdatedAt == null
         ? 'Katalog yenilenmemis'
@@ -453,50 +489,141 @@ class _OfflineReadinessPanel extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              Icon(
-                hasError
-                    ? Icons.error_outline_rounded
-                    : Icons.cloud_upload_outlined,
-                color: Colors.white,
-                size: 16,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                flex: 5,
-                child: Text(
-                  hasError
-                      ? '$offlineQueueCount bekliyor, $offlineFailedCount hata'
-                      : '$offlineQueueCount evrak bekliyor',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.end,
+              if (offlineQueueCount > 0)
+                Flexible(
+                  flex: 5,
+                  child: InkWell(
+                    key: const ValueKey<String>('home-offline-queue-action'),
+                    onTap: onOpenOfflineQueue,
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 3,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: <Widget>[
+                          Icon(
+                            hasError
+                                ? Icons.error_outline_rounded
+                                : Icons.cloud_upload_outlined,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              hasError
+                                  ? '$offlineQueueCount bekliyor, '
+                                        '$offlineFailedCount hata'
+                                  : '$offlineQueueCount evrak bekliyor',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.end,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          const Icon(
+                            Icons.chevron_right_rounded,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                )
+              else ...<Widget>[
+                const Icon(
+                  Icons.cloud_done_outlined,
+                  color: Colors.white,
+                  size: 16,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  'Bekleyen evrak yok',
                   style: theme.textTheme.labelSmall?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-              ),
+              ],
             ],
           ),
           const SizedBox(height: 3),
-          Text(
-            hasCatalog
-                ? 'Katalog: $productCatalogCount urun | '
-                      '$customerCatalogCount cari | $warehouseCatalogCount depo'
-                : 'Offline kataloglar henuz hazir degil',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: Colors.white.withAlpha(220),
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-          Text(
-            updatedLabel,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: Colors.white.withAlpha(185),
+          InkWell(
+            key: const ValueKey<String>('home-catalog-refresh-action'),
+            onTap: isRefreshingCatalogs ? null : onRefreshCatalogs,
+            borderRadius: BorderRadius.circular(6),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: <Widget>[
+                  if (isRefreshingCatalogs)
+                    const SizedBox.square(
+                      dimension: 15,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  else
+                    const Icon(
+                      Icons.download_for_offline_outlined,
+                      color: Colors.white,
+                      size: 16,
+                    ),
+                  const SizedBox(width: 5),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          isRefreshingCatalogs
+                              ? catalogStatusMessage ?? 'Katalog yenileniyor'
+                              : hasCompleteCatalog
+                              ? 'Katalog: $productCatalogCount urun | '
+                                    '$customerCatalogCount cari | '
+                                    '$warehouseCatalogCount depo'
+                              : hasAnyCatalog
+                              ? 'Katalog eksik: $productCatalogCount urun | '
+                                    '$customerCatalogCount cari | '
+                                    '$warehouseCatalogCount depo'
+                              : 'Offline kataloglari indir',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Colors.white.withAlpha(220),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          isRefreshingCatalogs
+                              ? 'Lutfen bu ekran acik kalsin'
+                              : '$updatedLabel - Yenilemek icin dokun',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Colors.white.withAlpha(185),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (!isRefreshingCatalogs)
+                    const Icon(
+                      Icons.refresh_rounded,
+                      color: Colors.white,
+                      size: 17,
+                    ),
+                ],
+              ),
             ),
           ),
         ],

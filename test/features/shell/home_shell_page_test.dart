@@ -5,12 +5,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/core/storage/token_storage.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/models/offline_company_acceptance_models.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/offline_company_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/auth/data/auth_repository.dart';
 import 'package:furpa_merkez_terminal/features/auth/data/models/auth_models.dart';
 import 'package:furpa_merkez_terminal/features/shell/domain/menu_entry.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/routing/shell_module_registry.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/view_models/app_session_controller.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/views/home_shell_page.dart';
+import 'package:furpa_merkez_terminal/features/shell/presentation/widgets/home_dashboard.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/inventory_counts/data/inventory_counts_repository.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/models/offline_inventory_count_models.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/offline_inventory_counts_repository.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/presentation/views/offline_inventory_counts_page.dart';
+import 'package:furpa_merkez_terminal/shared/offline/mobile_customer_catalog_repository.dart';
+import 'package:furpa_merkez_terminal/shared/offline/mobile_product_catalog_repository.dart';
+import 'package:furpa_merkez_terminal/shared/offline/mobile_warehouse_catalog_repository.dart';
+import 'package:furpa_merkez_terminal/shared/offline/offline_record_status.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_sync_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -188,15 +199,182 @@ void main() {
       expect(registry.syncCallCount, 1);
     },
   );
+
+  testWidgets('home cloud opens the related offline inventory queue', (
+    tester,
+  ) async {
+    final session = _buildSession();
+    final sessionController = AppSessionController(
+      authRepository: _FakeAuthRepository(session),
+    );
+    final registry = _FakeShellModuleRegistry(
+      inventoryDrafts: <OfflineInventoryCountDraft>[
+        OfflineInventoryCountDraft(
+          id: 'count-1',
+          userId: 'user-1',
+          warehouseNo: '110',
+          name: 'Sayim 1',
+          documentDate: DateTime(2026, 12, 17),
+          createdAt: DateTime(2026, 12, 17),
+          status: OfflineRecordStatus.pending,
+          lastSyncAttemptAt: null,
+          lastError: null,
+          lines: const <OfflineInventoryCountLine>[],
+        ),
+      ],
+    );
+    await sessionController.signIn(usernameOrEmail: 'demo', password: '1234');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShellPage(
+          sessionController: sessionController,
+          moduleRegistry: registry,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('home-offline-queue-action')),
+      findsOneWidget,
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('home-offline-queue-action')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(OfflineInventoryCountsPage), findsOneWidget);
+  });
+
+  testWidgets('home catalog row starts catalog refresh action', (tester) async {
+    var refreshCount = 0;
+    final user = _buildSession().user;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeDashboard(
+            user: user,
+            menus: const <MenuEntry>[],
+            onSelectMenu: (_) {},
+            onRefreshCatalogs: () => refreshCount += 1,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('home-catalog-refresh-action')),
+    );
+    await tester.pump();
+
+    expect(refreshCount, 1);
+  });
+
+  testWidgets('home catalog action refreshes all offline catalogs', (
+    tester,
+  ) async {
+    final session = _buildSession();
+    final sessionController = AppSessionController(
+      authRepository: _FakeAuthRepository(session),
+    );
+    final registry = _FakeShellModuleRegistry();
+    await sessionController.signIn(usernameOrEmail: 'demo', password: '1234');
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeShellPage(
+          sessionController: sessionController,
+          moduleRegistry: registry,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(
+      find.byKey(const ValueKey<String>('home-catalog-refresh-action')),
+    );
+    await tester.pumpAndSettle();
+
+    expect(registry.productCatalogSyncCount, 1);
+    expect(registry.customerCatalogSyncCount, 1);
+    expect(registry.warehouseCatalogSyncCount, 1);
+    expect(find.text('Offline kataloglar guncellendi.'), findsOneWidget);
+  });
 }
 
 class _FakeShellModuleRegistry implements ShellModuleRegistry {
+  _FakeShellModuleRegistry({
+    List<OfflineInventoryCountDraft> inventoryDrafts =
+        const <OfflineInventoryCountDraft>[],
+  }) : _offlineInventoryRepository = _FakeOfflineInventoryCountsRepository(
+         inventoryDrafts,
+       );
+
   final _NoopOfflineSyncService _offlineSyncService = _NoopOfflineSyncService();
+  final _FakeOfflineInventoryCountsRepository _offlineInventoryRepository;
+  final _EmptyOfflineCompanyAcceptancesRepository _offlineCompanyRepository =
+      _EmptyOfflineCompanyAcceptancesRepository();
+  final _NoopInventoryCountsRepository _inventoryRepository =
+      _NoopInventoryCountsRepository();
+  final _EmptyMobileProductCatalogRepository _productCatalogRepository =
+      _EmptyMobileProductCatalogRepository();
+  final _EmptyMobileCustomerCatalogRepository _customerCatalogRepository =
+      _EmptyMobileCustomerCatalogRepository();
+  final _EmptyMobileWarehouseCatalogRepository _warehouseCatalogRepository =
+      _EmptyMobileWarehouseCatalogRepository();
+  final _CountingProductCatalogSyncService _productCatalogSyncService =
+      _CountingProductCatalogSyncService();
+  final _CountingCustomerCatalogSyncService _customerCatalogSyncService =
+      _CountingCustomerCatalogSyncService();
+  final _CountingWarehouseCatalogSyncService _warehouseCatalogSyncService =
+      _CountingWarehouseCatalogSyncService();
 
   int get syncCallCount => _offlineSyncService.syncCallCount;
+  int get productCatalogSyncCount => _productCatalogSyncService.callCount;
+  int get customerCatalogSyncCount => _customerCatalogSyncService.callCount;
+  int get warehouseCatalogSyncCount => _warehouseCatalogSyncService.callCount;
 
   @override
   OfflineSyncService get offlineSyncService => _offlineSyncService;
+
+  @override
+  OfflineInventoryCountsRepository get offlineInventoryCountsRepository =>
+      _offlineInventoryRepository;
+
+  @override
+  OfflineCompanyAcceptancesRepository get offlineCompanyAcceptancesRepository =>
+      _offlineCompanyRepository;
+
+  @override
+  InventoryCountsRepository get inventoryCountsRepository =>
+      _inventoryRepository;
+
+  @override
+  MobileProductCatalogLocalRepository get mobileProductCatalogLocalRepository =>
+      _productCatalogRepository;
+
+  @override
+  MobileCustomerCatalogLocalRepository
+  get mobileCustomerCatalogLocalRepository => _customerCatalogRepository;
+
+  @override
+  MobileWarehouseCatalogLocalRepository
+  get mobileWarehouseCatalogLocalRepository => _warehouseCatalogRepository;
+
+  @override
+  MobileProductCatalogSyncService get mobileProductCatalogSyncService =>
+      _productCatalogSyncService;
+
+  @override
+  MobileCustomerCatalogSyncService get mobileCustomerCatalogSyncService =>
+      _customerCatalogSyncService;
+
+  @override
+  MobileWarehouseCatalogSyncService get mobileWarehouseCatalogSyncService =>
+      _warehouseCatalogSyncService;
 
   @override
   bool canOpenWithoutVerifiedWarehouseContext(MenuEntry menu) {
@@ -210,6 +388,157 @@ class _FakeShellModuleRegistry implements ShellModuleRegistry {
     required String accessToken,
   }) {
     return Center(child: Text('Content: ${selectedMenu.displayMenuName}'));
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeOfflineInventoryCountsRepository
+    implements OfflineInventoryCountsRepository {
+  _FakeOfflineInventoryCountsRepository(this.drafts);
+
+  final List<OfflineInventoryCountDraft> drafts;
+
+  @override
+  Future<List<OfflineInventoryCountDraft>> fetchDrafts({
+    required String userId,
+    required String warehouseNo,
+  }) async => drafts;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptyOfflineCompanyAcceptancesRepository
+    implements OfflineCompanyAcceptancesRepository {
+  @override
+  Future<List<OfflineCompanyAcceptanceDraft>> fetchDrafts({
+    required String userId,
+    required String warehouseNo,
+  }) async => const <OfflineCompanyAcceptanceDraft>[];
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _NoopInventoryCountsRepository implements InventoryCountsRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptyMobileProductCatalogRepository
+    implements MobileProductCatalogLocalRepository {
+  @override
+  Future<MobileProductCatalogMetadata?> fetchMetadata({
+    required String warehouseNo,
+  }) async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptyMobileCustomerCatalogRepository
+    implements MobileCustomerCatalogLocalRepository {
+  @override
+  Future<MobileCustomerCatalogMetadata?> fetchMetadata() async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _EmptyMobileWarehouseCatalogRepository
+    implements MobileWarehouseCatalogLocalRepository {
+  @override
+  Future<MobileWarehouseCatalogMetadata?> fetchMetadata() async => null;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingProductCatalogSyncService
+    implements MobileProductCatalogSyncService {
+  int callCount = 0;
+
+  @override
+  Future<MobileProductCatalogSyncResult> syncCatalog({
+    required String accessToken,
+    required String warehouseNo,
+    int pageSize = 5000,
+    bool forceFull = false,
+  }) async {
+    callCount += 1;
+    return MobileProductCatalogSyncResult(
+      metadata: MobileProductCatalogMetadata(
+        warehouseNo: int.parse(warehouseNo),
+        syncToken: 'product-token',
+        generatedAt: DateTime(2026, 12, 17),
+        lastCompletedAt: DateTime(2026, 12, 17),
+        itemCount: 10,
+      ),
+      pagesFetched: 1,
+      upsertedCount: 10,
+      deletedCount: 0,
+      wasFullSync: true,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingCustomerCatalogSyncService
+    implements MobileCustomerCatalogSyncService {
+  int callCount = 0;
+
+  @override
+  Future<MobileCustomerCatalogSyncResult> syncCatalog({
+    required String accessToken,
+    int pageSize = 5000,
+    bool forceFull = false,
+  }) async {
+    callCount += 1;
+    return MobileCustomerCatalogSyncResult(
+      metadata: MobileCustomerCatalogMetadata(
+        syncToken: 'customer-token',
+        generatedAt: DateTime(2026, 12, 17),
+        lastCompletedAt: DateTime(2026, 12, 17),
+        itemCount: 5,
+      ),
+      pagesFetched: 1,
+      upsertedCount: 5,
+      deletedCount: 0,
+      wasFullSync: true,
+    );
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _CountingWarehouseCatalogSyncService
+    implements MobileWarehouseCatalogSyncService {
+  int callCount = 0;
+
+  @override
+  Future<MobileWarehouseCatalogSyncResult> syncCatalog({
+    required String accessToken,
+    int pageSize = 5000,
+    bool forceFull = false,
+  }) async {
+    callCount += 1;
+    return MobileWarehouseCatalogSyncResult(
+      metadata: MobileWarehouseCatalogMetadata(
+        syncToken: 'warehouse-token',
+        generatedAt: DateTime(2026, 12, 17),
+        lastCompletedAt: DateTime(2026, 12, 17),
+        itemCount: 3,
+      ),
+      pagesFetched: 1,
+      upsertedCount: 3,
+      deletedCount: 0,
+      wasFullSync: true,
+    );
   }
 
   @override

@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/presentation/views/offline_company_acceptances_page.dart';
 import 'package:furpa_merkez_terminal/features/auth/data/models/auth_models.dart';
 import 'package:furpa_merkez_terminal/features/shell/domain/menu_entry.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/routing/shell_module_registry.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/view_models/app_session_controller.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/widgets/home_dashboard.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/widgets/module_navigation_panel.dart';
+import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/presentation/views/offline_inventory_counts_page.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_record_status.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/furpa_brand.dart';
 
@@ -56,6 +59,8 @@ class _HomeShellPageState extends State<HomeShellPage>
   bool _isWarehouseContextChecking = true;
   bool _isWarehouseContextVerified = false;
   bool _isWarehouseContextUnavailable = false;
+  bool _isCatalogRefreshing = false;
+  String? _catalogStatusMessage;
 
   @override
   void initState() {
@@ -154,6 +159,10 @@ class _HomeShellPageState extends State<HomeShellPage>
             updateStatusMessage: widget.updateStatusMessage,
             onCheckForUpdate: widget.onCheckForUpdate,
             onInstallUpdate: widget.onInstallUpdate,
+            onOpenOfflineQueue: () => unawaited(_openOfflineQueue()),
+            onRefreshCatalogs: () => unawaited(_refreshOfflineCatalogs()),
+            isRefreshingCatalogs: _isCatalogRefreshing,
+            catalogStatusMessage: _catalogStatusMessage,
             onSelectMenu: (menu) => unawaited(_openMenu(menu)),
           )
         : _buildContent(
@@ -184,7 +193,8 @@ class _HomeShellPageState extends State<HomeShellPage>
                         offlineQueueSummary: _offlineQueueSummary,
                         isSidebarExpanded: _isSidebarExpanded,
                         onHomeTap: _goHome,
-                        onSyncOffline: () => unawaited(_triggerOfflineSync()),
+                        onOpenOfflineQueue: () =>
+                            unawaited(_openOfflineQueue()),
                         onToggleMenu: () {
                           setState(() {
                             _isSidebarExpanded = !_isSidebarExpanded;
@@ -219,7 +229,7 @@ class _HomeShellPageState extends State<HomeShellPage>
             if (_offlineQueueSummary.total > 0)
               _OfflineQueueIconButton(
                 summary: _offlineQueueSummary,
-                onPressed: () => unawaited(_triggerOfflineSync()),
+                onPressed: () => unawaited(_openOfflineQueue()),
               ),
             IconButton(
               onPressed: _goHome,
@@ -335,6 +345,179 @@ class _HomeShellPageState extends State<HomeShellPage>
       user: user,
       accessToken: session.accessToken ?? '',
     );
+  }
+
+  Future<void> _openOfflineQueue() async {
+    await _refreshOfflineQueueSummary();
+    if (!mounted) {
+      return;
+    }
+
+    final summary = _offlineQueueSummary;
+    if (summary.total == 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bekleyen offline evrak bulunmuyor.')),
+      );
+      return;
+    }
+
+    var target = summary.inventoryCount > 0
+        ? _OfflineQueueTarget.inventoryCounts
+        : _OfflineQueueTarget.companyAcceptances;
+
+    if (summary.inventoryCount > 0 && summary.companyAcceptanceCount > 0) {
+      final selected = await showModalBottomSheet<_OfflineQueueTarget>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: const Text('Offline Sayim'),
+                subtitle: Text('${summary.inventoryCount} kayit bekliyor'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(
+                  sheetContext,
+                ).pop(_OfflineQueueTarget.inventoryCounts),
+              ),
+              ListTile(
+                leading: const Icon(Icons.local_shipping_outlined),
+                title: const Text('Offline Firma Mal Kabul'),
+                subtitle: Text(
+                  '${summary.companyAcceptanceCount} kayit bekliyor',
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(
+                  sheetContext,
+                ).pop(_OfflineQueueTarget.companyAcceptances),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (selected == null || !mounted) {
+        return;
+      }
+      target = selected;
+    }
+
+    final user = widget.sessionController.currentUser;
+    if (user == null) {
+      return;
+    }
+    final accessToken = widget.sessionController.accessToken ?? '';
+
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => target == _OfflineQueueTarget.inventoryCounts
+            ? OfflineInventoryCountsPage(
+                offlineRepository:
+                    widget.moduleRegistry.offlineInventoryCountsRepository,
+                onlineRepository:
+                    widget.moduleRegistry.inventoryCountsRepository,
+                accessToken: accessToken,
+                offlineSyncService: widget.moduleRegistry.offlineSyncService,
+                mobileProductCatalogRepository:
+                    widget.moduleRegistry.mobileProductCatalogLocalRepository,
+                currentUserId: user.id,
+                defaultWarehouseNo: user.warehouseNo,
+                userWarehouseName: user.warehouseName,
+                standalone: true,
+              )
+            : OfflineCompanyAcceptancesPage(
+                offlineRepository:
+                    widget.moduleRegistry.offlineCompanyAcceptancesRepository,
+                onlineRepository:
+                    widget.moduleRegistry.companyAcceptancesRepository,
+                ordersRepository:
+                    widget.moduleRegistry.givenCompanyOrdersRepository,
+                accessToken: accessToken,
+                offlineSyncService: widget.moduleRegistry.offlineSyncService,
+                mobileCustomerCatalogRepository:
+                    widget.moduleRegistry.mobileCustomerCatalogLocalRepository,
+                mobileProductCatalogRepository:
+                    widget.moduleRegistry.mobileProductCatalogLocalRepository,
+                currentUserId: user.id,
+                defaultWarehouseNo: user.warehouseNo,
+                userWarehouseName: user.warehouseName,
+                standalone: true,
+              ),
+      ),
+    );
+
+    await _refreshOfflineQueueSummary();
+  }
+
+  Future<void> _refreshOfflineCatalogs() async {
+    if (_isCatalogRefreshing) {
+      return;
+    }
+
+    final user = widget.sessionController.currentUser;
+    final accessToken = widget.sessionController.accessToken;
+    if (user == null || accessToken == null || accessToken.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Katalog yenilemek icin yeniden giris yapin.'),
+        ),
+      );
+      return;
+    }
+
+    setState(() {
+      _isCatalogRefreshing = true;
+      _catalogStatusMessage = 'Urun katalogu indiriliyor';
+    });
+
+    try {
+      await widget.moduleRegistry.mobileProductCatalogSyncService.syncCatalog(
+        accessToken: accessToken,
+        warehouseNo: user.warehouseNo,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() => _catalogStatusMessage = 'Cari katalog indiriliyor');
+
+      await widget.moduleRegistry.mobileCustomerCatalogSyncService.syncCatalog(
+        accessToken: accessToken,
+      );
+      if (!mounted) {
+        return;
+      }
+      setState(() => _catalogStatusMessage = 'Depo katalogu indiriliyor');
+
+      await widget.moduleRegistry.mobileWarehouseCatalogSyncService.syncCatalog(
+        accessToken: accessToken,
+      );
+      await _refreshOfflineQueueSummary();
+      if (!mounted) {
+        return;
+      }
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Offline kataloglar guncellendi.')),
+      );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      final message = error is ApiException
+          ? error.message
+          : 'Kataloglar yenilenemedi. Baglantiyi kontrol edip tekrar deneyin.';
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(message)));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isCatalogRefreshing = false;
+          _catalogStatusMessage = null;
+        });
+      }
+    }
   }
 
   Future<void> _triggerOfflineSync() async {
@@ -497,15 +680,17 @@ class _HomeShellPageState extends State<HomeShellPage>
           .moduleRegistry
           .mobileWarehouseCatalogLocalRepository
           .fetchMetadata();
-      final summary = _OfflineQueueSummary.fromStatuses(<OfflineRecordStatus>[
-        ...inventoryDrafts.map((item) => item.status),
-        ...companyAcceptanceDrafts.map((item) => item.status),
-      ]);
+      final summary = _OfflineQueueSummary.fromDraftStatuses(
+        inventoryStatuses: inventoryDrafts.map((item) => item.status),
+        companyAcceptanceStatuses: companyAcceptanceDrafts.map(
+          (item) => item.status,
+        ),
+      );
       final catalogSummary = _OfflineCatalogSummary(
         productCount: productMetadata?.itemCount ?? 0,
         customerCount: customerMetadata?.itemCount ?? 0,
         warehouseCount: warehouseMetadata?.itemCount ?? 0,
-        lastCompletedAt: _latestDate(<DateTime?>[
+        lastCompletedAt: _oldestCompletedDate(<DateTime?>[
           productMetadata?.lastCompletedAt,
           customerMetadata?.lastCompletedAt,
           warehouseMetadata?.lastCompletedAt,
@@ -525,14 +710,17 @@ class _HomeShellPageState extends State<HomeShellPage>
     }
   }
 
-  DateTime? _latestDate(Iterable<DateTime?> values) {
-    DateTime? latest;
+  DateTime? _oldestCompletedDate(Iterable<DateTime?> values) {
+    DateTime? oldest;
     for (final value in values) {
-      if (value != null && (latest == null || value.isAfter(latest))) {
-        latest = value;
+      if (value == null) {
+        return null;
+      }
+      if (oldest == null || value.isBefore(oldest)) {
+        oldest = value;
       }
     }
-    return latest?.toLocal();
+    return oldest?.toLocal();
   }
 }
 
@@ -543,7 +731,7 @@ class _WideTopBar extends StatelessWidget {
     required this.offlineQueueSummary,
     required this.isSidebarExpanded,
     required this.onHomeTap,
-    required this.onSyncOffline,
+    required this.onOpenOfflineQueue,
     required this.onToggleMenu,
     required this.onSignOut,
   });
@@ -553,7 +741,7 @@ class _WideTopBar extends StatelessWidget {
   final _OfflineQueueSummary offlineQueueSummary;
   final bool isSidebarExpanded;
   final VoidCallback onHomeTap;
-  final VoidCallback onSyncOffline;
+  final VoidCallback onOpenOfflineQueue;
   final VoidCallback onToggleMenu;
   final VoidCallback onSignOut;
 
@@ -598,7 +786,7 @@ class _WideTopBar extends StatelessWidget {
           ),
           if (offlineQueueSummary.total > 0) ...<Widget>[
             OutlinedButton.icon(
-              onPressed: onSyncOffline,
+              onPressed: onOpenOfflineQueue,
               icon: Icon(
                 offlineQueueSummary.failed > 0
                     ? Icons.error_outline_rounded
@@ -658,28 +846,50 @@ class _OfflineQueueIconButton extends StatelessWidget {
 }
 
 class _OfflineQueueSummary {
-  const _OfflineQueueSummary({required this.total, required this.failed});
+  const _OfflineQueueSummary({
+    required this.total,
+    required this.failed,
+    required this.inventoryCount,
+    required this.companyAcceptanceCount,
+  });
 
-  const _OfflineQueueSummary.empty() : total = 0, failed = 0;
+  const _OfflineQueueSummary.empty()
+    : total = 0,
+      failed = 0,
+      inventoryCount = 0,
+      companyAcceptanceCount = 0;
 
   final int total;
   final int failed;
+  final int inventoryCount;
+  final int companyAcceptanceCount;
 
-  factory _OfflineQueueSummary.fromStatuses(
-    Iterable<OfflineRecordStatus> statuses,
-  ) {
-    var total = 0;
+  factory _OfflineQueueSummary.fromDraftStatuses({
+    required Iterable<OfflineRecordStatus> inventoryStatuses,
+    required Iterable<OfflineRecordStatus> companyAcceptanceStatuses,
+  }) {
+    final inventory = inventoryStatuses.toList(growable: false);
+    final companyAcceptances = companyAcceptanceStatuses.toList(
+      growable: false,
+    );
+    final statuses = <OfflineRecordStatus>[...inventory, ...companyAcceptances];
     var failed = 0;
     for (final status in statuses) {
-      total += 1;
       if (status == OfflineRecordStatus.failed) {
         failed += 1;
       }
     }
 
-    return _OfflineQueueSummary(total: total, failed: failed);
+    return _OfflineQueueSummary(
+      total: statuses.length,
+      failed: failed,
+      inventoryCount: inventory.length,
+      companyAcceptanceCount: companyAcceptances.length,
+    );
   }
 }
+
+enum _OfflineQueueTarget { inventoryCounts, companyAcceptances }
 
 class _OfflineCatalogSummary {
   const _OfflineCatalogSummary({
