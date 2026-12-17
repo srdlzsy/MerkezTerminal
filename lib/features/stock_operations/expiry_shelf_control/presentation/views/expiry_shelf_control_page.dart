@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/expiry_shelf_control/data/expiry_shelf_control_repository.dart';
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
+import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 import 'package:furpa_merkez_terminal/shared/utils/client_request_id.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 
@@ -77,6 +78,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   Future<void> _resolve([String? value]) async {
     final barcode = (value ?? _barcodeController.text).trim();
     if (barcode.isEmpty || _resolving) return;
+    final previousProduct = _product;
     setState(() {
       _resolving = true;
       _message = null;
@@ -92,15 +94,36 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
           'Urun bulunamadi. Barkodu veya stok kodunu kontrol edin.',
         );
       }
+      if (!result.isUsableInOperation) {
+        throw FormatException(
+          result.operationDecision.trim().isEmpty
+              ? 'Bu urun SKT raf kontrolunde kullanilamaz.'
+              : result.operationDecision.trim(),
+        );
+      }
       if (!mounted) return;
       setState(() {
+        if (previousProduct != null &&
+            previousProduct.stockCode != result.stockCode) {
+          _clearProductDraft();
+        }
         _product = result;
         _barcodeController.text = result.effectiveBarcode.isEmpty
             ? barcode
             : result.effectiveBarcode;
       });
     } catch (error) {
-      if (mounted) setState(() => _message = _errorText(error));
+      if (mounted) {
+        setState(() {
+          // Hatali ikinci aramadan sonra eski urunun yeni barkodla
+          // kaydedilmesini engelle.
+          if (previousProduct != null) {
+            _clearProductDraft();
+          }
+          _product = null;
+          _message = _errorText(error);
+        });
+      }
     } finally {
       if (mounted) setState(() => _resolving = false);
     }
@@ -201,6 +224,14 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   }
 
   void _reset() {
+    _clearProductDraft();
+    _product = null;
+    _barcodeController.clear();
+    _message = null;
+    _barcodeFocus.requestFocus();
+  }
+
+  void _clearProductDraft() {
     _clientRequestId = generateClientRequestId();
     for (final batch in _batches) {
       batch.dispose();
@@ -209,11 +240,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
     _batches.add(
       _BatchDraft(expiryDate: DateTime.now().add(const Duration(days: 7))),
     );
-    _product = null;
-    _barcodeController.clear();
     _noteController.clear();
-    _message = null;
-    _barcodeFocus.requestFocus();
   }
 
   @override
@@ -234,38 +261,35 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
         child: ListView(
           padding: const EdgeInsets.all(12),
           children: <Widget>[
-            TextField(
+            ProductLookupField(
               controller: _barcodeController,
               focusNode: _barcodeFocus,
               autofocus: true,
-              textInputAction: TextInputAction.search,
-              onSubmitted: _resolve,
-              decoration: InputDecoration(
-                labelText: 'Barkod / stok kodu',
-                suffixIcon: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    if (_resolving)
-                      const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
+              enabled: !_resolving && !_saving,
+              labelText: 'Barkod / stok kodu',
+              onSubmit: _resolve,
+              suffixIcon: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (_resolving)
+                    const Padding(
+                      padding: EdgeInsets.all(10),
+                      child: SizedBox.square(
+                        dimension: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
                       ),
-                    IconButton(
-                      tooltip: 'Kamera',
-                      onPressed: _resolving ? null : _scanCamera,
-                      icon: const Icon(Icons.qr_code_scanner),
                     ),
-                    IconButton(
-                      tooltip: 'Urunu bul',
-                      onPressed: _resolving ? null : _resolve,
-                      icon: const Icon(Icons.search),
-                    ),
-                  ],
-                ),
-                border: const OutlineInputBorder(),
+                  IconButton(
+                    tooltip: 'Kamera',
+                    onPressed: _resolving || _saving ? null : _scanCamera,
+                    icon: const Icon(Icons.qr_code_scanner),
+                  ),
+                  IconButton(
+                    tooltip: 'Urunu bul',
+                    onPressed: _resolving || _saving ? null : _resolve,
+                    icon: const Icon(Icons.search),
+                  ),
+                ],
               ),
             ),
             if (_message != null)
@@ -306,7 +330,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
                               ),
                             ),
                             Text(
-                              '${product.stockCode} · ${_unitName(product)}',
+                              '${product.stockCode} - ${_unitName(product)}',
                             ),
                           ],
                         ),
@@ -344,7 +368,9 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
               ),
               const SizedBox(height: 8),
               FilledButton.icon(
-                onPressed: !widget.canCreate || _saving ? null : _save,
+                onPressed: !widget.canCreate || _saving || _resolving
+                    ? null
+                    : _save,
                 icon: const Icon(Icons.save),
                 label: Text(_saving ? 'Kaydediliyor...' : 'Kaydet'),
               ),
@@ -420,7 +446,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
     contentPadding: EdgeInsets.zero,
     leading: CircleAvatar(child: Text('${item.daysRemaining}')),
     title: Text(item.stockName, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text('${item.stockCode} · ${_displayDate(item.expiryDate)}'),
+    subtitle: Text('${item.stockCode} - ${_displayDate(item.expiryDate)}'),
     trailing: Text(
       '${_quantity(item.quantity)} ${item.unitName}',
       style: const TextStyle(fontWeight: FontWeight.w800),
