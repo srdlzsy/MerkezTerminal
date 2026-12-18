@@ -615,28 +615,39 @@ class _ResponsiveProductMetadata extends StatelessWidget {
       fontWeight: FontWeight.w700,
     );
 
-    Widget metadataLine(List<String> items) {
-      return Text(items.join(' | '), softWrap: true, style: style);
+    Widget metadataLine(List<String> items, {bool singleLine = false}) {
+      return Text(
+        items.join(' | '),
+        maxLines: singleLine ? 1 : null,
+        softWrap: !singleLine,
+        style: style,
+      );
     }
 
     return LayoutBuilder(
       builder: (context, constraints) {
         final allItems = <String>[...primaryItems, ...secondaryItems];
-        if (constraints.maxWidth < 360) {
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: <Widget>[
-              if (primaryItems.isNotEmpty) metadataLine(primaryItems),
-              if (secondaryItems.isNotEmpty) ...<Widget>[
-                if (primaryItems.isNotEmpty) const SizedBox(height: 1),
-                metadataLine(secondaryItems),
-              ],
-            ],
-          );
+        final combinedText = allItems.join(' | ');
+        final textPainter = TextPainter(
+          text: TextSpan(text: combinedText, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        )..layout(maxWidth: constraints.maxWidth);
+        if (textPainter.computeLineMetrics().length <= 1) {
+          return metadataLine(allItems, singleLine: true);
         }
 
-        return metadataLine(allItems);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (primaryItems.isNotEmpty) metadataLine(primaryItems),
+            if (secondaryItems.isNotEmpty) ...<Widget>[
+              if (primaryItems.isNotEmpty) const SizedBox(height: 1),
+              metadataLine(secondaryItems),
+            ],
+          ],
+        );
       },
     );
   }

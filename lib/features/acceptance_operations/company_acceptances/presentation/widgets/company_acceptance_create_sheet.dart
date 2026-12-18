@@ -725,7 +725,7 @@ class _CompanyAcceptanceCreateSheetState
     }
 
     setState(() {
-      entryLine.applyProduct(pickedProduct);
+      _applyProductToEntryLine(entryLine, pickedProduct);
       entryLine.lookupController.clear();
       entryLine.setLookupStatus(
         companyAcceptanceWarningLabel(pickedProduct) ??
@@ -843,7 +843,8 @@ class _CompanyAcceptanceCreateSheetState
     }
 
     setState(() {
-      entryLine.applyProduct(
+      _applyProductToEntryLine(
+        entryLine,
         product,
         initialQuantity: addedQuantity,
         quantityStep: addedQuantity,
@@ -860,6 +861,38 @@ class _CompanyAcceptanceCreateSheetState
       unawaited(TerminalFeedback.success());
     }
     return true;
+  }
+
+  void _applyProductToEntryLine(
+    _AcceptanceLineDraft line,
+    SearchProductLookupItem product, {
+    double initialQuantity = 1,
+    double quantityStep = 1,
+  }) {
+    line.applyProduct(
+      product,
+      initialQuantity: initialQuantity,
+      quantityStep: quantityStep,
+      forceZeroAcceptance: _hasZeroAcceptancePolicyForProduct(line, product),
+    );
+  }
+
+  bool _hasZeroAcceptancePolicyForProduct(
+    _AcceptanceLineDraft currentLine,
+    SearchProductLookupItem product,
+  ) {
+    for (final candidate in _lines) {
+      if (identical(candidate, currentLine) ||
+          !candidate.requiresZeroAcceptance) {
+        continue;
+      }
+      final candidateProduct = candidate.selectedProduct;
+      if (candidateProduct != null &&
+          _isSameProduct(candidateProduct, product)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   String _resolvedBarcodeMessage(BarcodeResolutionResult resolution) {
@@ -3086,6 +3119,7 @@ class _AcceptanceLineDraft {
       orderGuid = draft['orderGuid']?.toString().trim().isEmpty ?? true
           ? null
           : draft['orderGuid']?.toString();
+      forceZeroAcceptance = draft['forceZeroAcceptance'] == true;
       unitPointer = 1;
       final productJson = _acceptanceDraftMap(draft['selectedProduct']);
       if (productJson != null) {
@@ -3179,6 +3213,7 @@ class _AcceptanceLineDraft {
   String? orderGuid;
   int unitPointer = 1;
   bool acceptedQuantityManuallyChanged = false;
+  bool forceZeroAcceptance = false;
   double previousDispatchQuantity = 0;
   double quantityStep = 1;
 
@@ -3219,7 +3254,7 @@ class _AcceptanceLineDraft {
   double get acceptedQuantity =>
       _readDouble(acceptedQuantityController.text, fallback: 0);
   bool get requiresZeroAcceptance =>
-      selectedProduct?.requiresZeroAcceptance ?? false;
+      forceZeroAcceptance || (selectedProduct?.requiresZeroAcceptance ?? false);
   double get returnQuantity {
     final value = dispatchQuantity - acceptedQuantity;
     return value > 0 ? value : 0;
@@ -3239,8 +3274,10 @@ class _AcceptanceLineDraft {
     SearchProductLookupItem product, {
     double initialQuantity = 1,
     double quantityStep = 1,
+    bool forceZeroAcceptance = false,
   }) {
     selectedProduct = product;
+    this.forceZeroAcceptance = forceZeroAcceptance;
     lookupController.clear();
     stockCodeController.text = product.stockCode;
     acceptedQuantityManuallyChanged = false;
@@ -3253,10 +3290,10 @@ class _AcceptanceLineDraft {
     }
     if (acceptedQuantityController.text.trim().isEmpty) {
       acceptedQuantityController.text = _formatDraftQuantity(
-        product.requiresZeroAcceptance ? 0 : safeInitialQuantity,
+        requiresZeroAcceptance ? 0 : safeInitialQuantity,
       );
     }
-    if (product.requiresZeroAcceptance) {
+    if (requiresZeroAcceptance) {
       acceptedQuantityController.text = '0';
       acceptedQuantityManuallyChanged = true;
     }
@@ -3305,6 +3342,7 @@ class _AcceptanceLineDraft {
     orderGuid = null;
     unitPointer = 1;
     acceptedQuantityManuallyChanged = false;
+    forceZeroAcceptance = false;
     previousDispatchQuantity = 0;
     quantityStep = 1;
     clearLookupStatus();
@@ -3343,6 +3381,7 @@ class _AcceptanceLineDraft {
       'productRc': productRcController.text,
       'lastConsumingDate': lastConsumingDateController.text,
       'orderGuid': orderGuid,
+      'forceZeroAcceptance': forceZeroAcceptance,
       'selectedProduct': selectedProduct == null
           ? null
           : _acceptanceProductJson(selectedProduct!),

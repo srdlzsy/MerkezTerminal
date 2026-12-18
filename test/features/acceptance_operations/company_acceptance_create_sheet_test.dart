@@ -376,6 +376,40 @@ void main() {
   );
 
   testWidgets(
+    'inherits zero acceptance policy when repeated barcode omits decision code',
+    (tester) async {
+      final repository = _FakeCompanyAcceptancesRepository()
+        ..products = <SearchProductLookupItem>[
+          _buildProduct(
+            operationDecisionCode: 'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED',
+            operationDecision: 'Depo urunu tam iade edilmelidir.',
+          ),
+        ];
+
+      await _pumpCompanyAcceptance(tester, repository);
+      await _pickProduct(tester);
+
+      repository.barcodeResolution = buildBarcodeResolutionResult();
+      await _selectProductWithoutConfirm(tester);
+
+      expect(_quantityText(tester, 'Irs. Miktar*'), '1');
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+
+      final actualField = tester.widget<TextFormField>(
+        find.widgetWithText(TextFormField, 'Fiili Miktar*'),
+      );
+      expect(actualField.enabled, isFalse);
+
+      await _confirmPendingProduct(tester);
+      await tester.tap(find.text('Test Urun'));
+      await tester.pumpAndSettle();
+
+      expect(_quantityText(tester, 'Irs. Miktar*'), '2');
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+    },
+  );
+
+  testWidgets(
     'does not start product fallback after barcode connection error',
     (tester) async {
       final repository = _FakeCompanyAcceptancesRepository()
@@ -1103,6 +1137,8 @@ SearchProductLookupItem _buildProduct({
   double unitMultiplier = 1,
   double purchasePrice = 0,
   double purchaseGrossPrice = 0,
+  String operationDecisionCode = '',
+  String operationDecision = '',
 }) {
   return SearchProductLookupItem(
     warehouseNo: 110,
@@ -1124,6 +1160,8 @@ SearchProductLookupItem _buildProduct({
     isOrderBlocked: false,
     isGoodsAcceptanceBlocked: false,
     productManagerCode: '',
+    operationDecisionCode: operationDecisionCode,
+    operationDecision: operationDecision,
   );
 }
 

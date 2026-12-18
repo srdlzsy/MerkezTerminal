@@ -238,6 +238,40 @@ void main() {
     );
   });
 
+  testWidgets('product draft metadata stays on one line when it fits', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(500, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final quantityController = TextEditingController(text: '1');
+    addTearDown(quantityController.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProductDraftEntryPanel(
+            stockCode: '015962',
+            stockName: 'YUDUM 1LT AYCICEK YAGI*20',
+            quantityController: quantityController,
+            unitLabel: 'ADET',
+            barcode: '8690876010016',
+            packageLabel: '20',
+            onConfirm: () {},
+            onCancel: () {},
+          ),
+        ),
+      ),
+    );
+
+    final metadata = find.text('015962 | 8690876010016 | ADET | Koli 20');
+    expect(metadata, findsOneWidget);
+    expect(tester.widget<Text>(metadata).maxLines, 1);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets(
     'selected product quantity and add actions stay tappable with keyboard',
     (tester) async {
