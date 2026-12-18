@@ -74,13 +74,13 @@ void main() {
         barcode: '8690000000001',
         note: 'Raf A',
         batches: <Map<String, dynamic>>[
-          <String, dynamic>{'expiryDate': '2027-01-15', 'quantity': 20},
+          <String, dynamic>{'expiryDate': '2027-01-15', 'quantity': 0.001},
         ],
       );
 
       expect(requestBody?['clientRequestId'], 'same-request-id');
       expect(requestBody?['warehouseNo'], 116);
-      expect((requestBody?['batches'] as List).single['quantity'], 20);
+      expect((requestBody?['batches'] as List).single['quantity'], 0.001);
     },
   );
 }
