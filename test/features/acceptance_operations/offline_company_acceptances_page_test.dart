@@ -15,15 +15,265 @@ import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventor
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/offline_inventory_counts_repository.dart';
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_customer_catalog_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_product_catalog_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_record_status.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_sync_service.dart';
+import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 
 import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  testWidgets(
+    'result identity review permits status GET but not POST or local deletion',
+    (tester) async {
+      final queue = _FakeOfflineCompanyAcceptancesRepository();
+      queue.drafts.add(
+        OfflineCompanyAcceptanceDraft.fromCreateRequest(
+          _buildCompanyAcceptanceRequest(),
+          userId: 'u1',
+          warehouseNo: '110',
+          customerDisplayName: 'Test Cari',
+          createdAt: DateTime.now(),
+          status: OfflineRecordStatus.failed,
+          lastSyncAttemptAt: DateTime.now(),
+          hasBeenSubmitted: true,
+          retryable: false,
+          errorCode: 'LOCAL_CREATE_RESULT_MISMATCH',
+          lastError: 'Sonuc bu belgeyle eslesmedi.',
+        ),
+      );
+      final remote = _ResultReviewRepository();
+      final database = MemoryLocalDatabase();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OfflineCompanyAcceptancesPage(
+              offlineRepository: queue,
+              onlineRepository: remote,
+              ordersRepository: _FakeGivenCompanyOrdersRepository(),
+              accessToken: 'token',
+              offlineSyncService: OfflineSyncService(
+                inventoryRepository: _FakeInventoryCountsRepository(),
+                companyAcceptanceRepository: remote,
+                offlineInventoryRepository:
+                    _FakeOfflineInventoryCountsRepository(),
+                offlineCompanyAcceptanceRepository: queue,
+              ),
+              mobileCustomerCatalogRepository:
+                  MobileCustomerCatalogLocalRepository(database: database),
+              mobileProductCatalogRepository:
+                  MobileProductCatalogLocalRepository(database: database),
+              currentUserId: 'u1',
+              defaultWarehouseNo: '110',
+              userWarehouseName: 'TEST',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(remote.statusCalls, 0);
+      expect(find.text('Yerel Taslagi Sil'), findsNothing);
+      expect(find.text('Kaydet'), findsNothing);
+      expect(find.text('Inceleme Bilgisini Kopyala'), findsOneWidget);
+      await tester.ensureVisible(find.text('Sonucu Kontrol Et'));
+      await tester.tap(find.text('Sonucu Kontrol Et'));
+      await tester.pumpAndSettle();
+      expect(remote.statusCalls, 1);
+      expect(remote.createCalls, 0);
+      expect(queue.drafts, isEmpty);
+    },
+  );
+  for (final scenario in [
+    (size: const Size(320, 533), zeroRequired: true, localOnly: false),
+    (size: const Size(360, 640), zeroRequired: true, localOnly: false),
+    (size: const Size(320, 533), zeroRequired: false, localOnly: false),
+    (size: const Size(320, 533), zeroRequired: false, localOnly: true),
+  ]) {
+    final size = scenario.size;
+    testWidgets(
+      'offline zero acceptance (required=${scenario.zeroRequired}, local=${scenario.localOnly}), resume and queue save on $size',
+      (tester) async {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final database = MemoryLocalDatabase();
+        final forms = LocalCreateDraftRepository(database: database);
+        final queue = _FakeOfflineCompanyAcceptancesRepository();
+        final product = SearchProductLookupItem.fromJson({
+          'stockCode': '001',
+          'stockName': 'Depo Test Urunu',
+          'barcode': '8690000000012',
+          'unitName': 'ADET',
+          'unitMultiplier': 12,
+          'matchedUnitMultiplier': 1,
+          'operationDecisionCode': scenario.zeroRequired
+              ? 'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED'
+              : '',
+        });
+        final remote = _FakeCompanyAcceptancesRepository()
+          ..products = [product];
+        if (scenario.localOnly) {
+          await MobileProductCatalogLocalRepository(
+            database: database,
+          ).applyCatalogDelta(
+            warehouseNo: 110,
+            items: [
+              MobileProductCatalogItem.fromJson({
+                ...product.toJson(),
+                'warehouseNo': 110,
+              }),
+            ],
+            deletedBarcodes: [],
+          );
+          await MobileCustomerCatalogLocalRepository(
+            database: database,
+          ).replaceCatalog(
+            items: [
+              MobileCustomerCatalogItem.fromJson({
+                'customerCode': 'CR-001',
+                'customerName': 'Test Cari',
+                'customerDisplayName': 'Test Cari',
+              }),
+            ],
+            deletedCustomerCodes: [],
+            metadata: MobileCustomerCatalogMetadata(
+              syncToken: 'local',
+              generatedAt: DateTime.now(),
+              lastCompletedAt: DateTime.now(),
+              itemCount: 1,
+            ),
+          );
+        }
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OfflineCompanyAcceptancesPage(
+                useLocalCatalog: scenario.localOnly,
+                offlineRepository: queue,
+                onlineRepository: remote,
+                ordersRepository: _FakeGivenCompanyOrdersRepository(),
+                accessToken: 'token',
+                offlineSyncService: OfflineSyncService(
+                  inventoryRepository: _FakeInventoryCountsRepository(),
+                  companyAcceptanceRepository: remote,
+                  offlineInventoryRepository:
+                      _FakeOfflineInventoryCountsRepository(),
+                  offlineCompanyAcceptanceRepository: queue,
+                ),
+                mobileCustomerCatalogRepository:
+                    MobileCustomerCatalogLocalRepository(database: database),
+                mobileProductCatalogRepository:
+                    MobileProductCatalogLocalRepository(database: database),
+                currentUserId: 'u1',
+                defaultWarehouseNo: '110',
+                userWarehouseName: 'TEST',
+                draftRepository: forms,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await _openOfflineCompanyAcceptanceLines(
+          tester,
+          pickLocalCustomer: scenario.localOnly,
+        );
+        Future<void> scan() async {
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Barkod / stok / urun').first,
+            '8690000000012',
+          );
+          await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+          await tester.pumpAndSettle();
+        }
+
+        Future<void> add() async {
+          final button = find.widgetWithText(FilledButton, 'Ekle').first;
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+        }
+
+        await scan();
+        await scan();
+        var entry = tester.widget<ProductDraftEntryPanel>(
+          find.byType(ProductDraftEntryPanel),
+        );
+        expect(entry.quantityController.text, '2');
+        if (!scenario.zeroRequired) {
+          entry.secondaryQuantityController!.text = '0';
+        }
+        expect(entry.secondaryQuantityController!.text, '0');
+        expect(entry.secondaryQuantityEnabled, !scenario.zeroRequired);
+        await add();
+        // A later lookup can omit the decision: the existing row's policy wins.
+        remote.products = [
+          SearchProductLookupItem.fromJson({
+            ...product.toJson(),
+            'operationDecisionCode': '',
+          }),
+        ];
+        await scan();
+        entry = tester.widget<ProductDraftEntryPanel>(
+          find.byType(ProductDraftEntryPanel),
+        );
+        if (!scenario.zeroRequired) {
+          entry.secondaryQuantityController!.text = '0';
+        }
+        expect(entry.secondaryQuantityController!.text, '0');
+        await add();
+        expect(queue.drafts, isEmpty);
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        const module = 'offline.mal-kabul-islemleri.firma-mal-kabulleri';
+        final saved = (await forms.fetchDrafts(
+          moduleKey: module,
+          userId: 'u1',
+          warehouseNo: '110',
+        )).single;
+        final rows = (saved.payload['lines'] as List)
+            .where((row) => row['stockCode'] == '001')
+            .toList();
+        expect(rows, hasLength(1));
+        expect(rows.single['dispatchQuantity'], '3');
+        expect(rows.single['acceptedQuantity'], '0');
+        final id = saved.payload['clientRequestId'];
+        await tester.tap(find.byIcon(Icons.add_task_rounded));
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(find.text('Devam Et'));
+        expect(find.text('Devam Et').hitTestable(), findsOneWidget);
+        await tester.tap(find.text('Devam Et'));
+        await tester.pumpAndSettle();
+        final save = find.widgetWithText(FilledButton, 'Cihaza Kaydet');
+        await tester.ensureVisible(save);
+        await tester.tap(save);
+        await tester.pumpAndSettle();
+        expect(queue.drafts.single.id, id);
+        expect(queue.drafts.single.lines.single.acceptedQuantity, 0);
+        expect(queue.drafts.single.lines.single.dispatchQuantity, 3);
+        expect(
+          queue.drafts.single.autoCreateReturnForPartialAcceptance,
+          isTrue,
+        );
+        expect(
+          await forms.fetchDrafts(
+            moduleKey: module,
+            userId: 'u1',
+            warehouseNo: '110',
+          ),
+          isEmpty,
+        );
+        expect(tester.takeException(), isNull);
+        if (scenario.localOnly) {
+          expect(remote.productSearchCount, 0);
+          expect(remote.customerSearchCount, 0);
+        }
+      },
+    );
+  }
   testWidgets('removes persisted document identity conflicts on load', (
     tester,
   ) async {
@@ -219,7 +469,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.text('Kaydet'), findsOneWidget);
+    expect(find.text('Sunucuya Gonder'), findsOneWidget);
     final deleteButton = tester.widget<OutlinedButton>(
       find.widgetWithText(OutlinedButton, 'Sil'),
     );
@@ -309,7 +559,7 @@ void main() {
         await tester.pumpAndSettle();
       },
       entryRowFinder: find.text('Giris satiri'),
-      saveButtonFinder: find.widgetWithText(FilledButton, 'Kaydet'),
+      saveButtonFinder: find.widgetWithText(FilledButton, 'Cihaza Kaydet'),
       lineItemFinder: find.text('Koli Test Urun'),
     );
   });
@@ -382,7 +632,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('CR-001'), findsOneWidget);
-      expect(find.widgetWithText(FilledButton, 'Kaydet'), findsOneWidget);
+      expect(
+        find.widgetWithText(FilledButton, 'Cihaza Kaydet'),
+        findsOneWidget,
+      );
       expect(find.widgetWithText(OutlinedButton, 'Belge'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
@@ -459,16 +712,15 @@ void main() {
     await tester.pumpAndSettle();
     await _openOfflineCompanyAcceptanceLines(tester);
 
-    final lookup = find.widgetWithText(
-      TextFormField,
-      'Barkod / stok / urun',
-    );
+    final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
     await tester.enterText(lookup.first, '8690000000099');
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('Bu urun pasif veya DLS durumunda ve listeye eklenemez'),
+      find.textContaining(
+        'Bu urun pasif veya DLS durumunda ve listeye eklenemez',
+      ),
       findsWidgets,
     );
     expect(find.text('Satir 1'), findsNothing);
@@ -546,10 +798,7 @@ void main() {
     await tester.pumpAndSettle();
     await _openOfflineCompanyAcceptanceLines(tester);
 
-    final lookup = find.widgetWithText(
-      TextFormField,
-      'Barkod / stok / urun',
-    );
+    final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
     await tester.enterText(lookup.first, '8690000000012');
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
@@ -565,13 +814,27 @@ void main() {
   });
 }
 
-Future<void> _openOfflineCompanyAcceptanceLines(WidgetTester tester) async {
+Future<void> _openOfflineCompanyAcceptanceLines(
+  WidgetTester tester, {
+  bool pickLocalCustomer = false,
+}) async {
   await tester.tap(find.byIcon(Icons.add_task_rounded));
   await tester.pumpAndSettle();
-  await tester.enterText(
-    find.widgetWithText(TextFormField, 'Cari Kodu*'),
-    'CR-001',
-  );
+  if (pickLocalCustomer) {
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Cari ara'),
+      'Test Cari',
+    );
+    await tester.tap(find.widgetWithText(FilledButton, 'Bul'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('CR-001 - Test Cari'));
+    await tester.pumpAndSettle();
+  } else {
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Cari Kodu*'),
+      'CR-001',
+    );
+  }
   await tester.enterText(
     find.widgetWithText(TextFormField, 'Evrak Serisi*'),
     'FMK',
@@ -667,8 +930,47 @@ class _FakeOfflineCompanyAcceptancesRepository
   }
 }
 
+class _ResultReviewRepository extends _FakeCompanyAcceptancesRepository {
+  int statusCalls = 0;
+  int createCalls = 0;
+
+  @override
+  Future<CompanyAcceptanceOfflineSyncStatus> fetchOfflineSyncStatus({
+    required String accessToken,
+    required String clientRequestId,
+  }) async {
+    statusCalls += 1;
+    return CompanyAcceptanceOfflineSyncStatus(
+      clientRequestId: clientRequestId,
+      operationCode: 'company-acceptance-create',
+      status: 'Completed',
+      createdAtUtc: DateTime.now().toUtc(),
+      completedAtUtc: DateTime.now().toUtc(),
+      errorMessage: null,
+      result: CompanyAcceptanceCreateResult.fromJson({
+        'documentSerie': 'F54',
+        'documentOrderNo': 6005,
+        'customerCode': 'CR-001',
+        'warehouseNo': 110,
+      }),
+    );
+  }
+
+  @override
+  Future<CompanyAcceptanceCreateResult> createAcceptance({
+    required String accessToken,
+    required CompanyAcceptanceCreateRequest request,
+  }) {
+    createCalls += 1;
+    throw StateError('Status review must never post');
+  }
+}
+
 class _FakeCompanyAcceptancesRepository
     implements CompanyAcceptancesRepository {
+  List<SearchProductLookupItem> products = [];
+  int productSearchCount = 0;
+  int customerSearchCount = 0;
   _FakeCompanyAcceptancesRepository({this.productSearchError});
 
   final ApiException? productSearchError;
@@ -721,6 +1023,7 @@ class _FakeCompanyAcceptancesRepository
     required String accessToken,
     required String query,
   }) async {
+    customerSearchCount += 1;
     return <CustomerLookupItem>[];
   }
 
@@ -732,10 +1035,11 @@ class _FakeCompanyAcceptancesRepository
     String? customerCode,
     bool includeDelisted = true,
   }) async {
+    productSearchCount += 1;
     if (productSearchError case final error?) {
       throw error;
     }
-    return <SearchProductLookupItem>[];
+    return products;
   }
 
   @override

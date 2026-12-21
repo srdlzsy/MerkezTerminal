@@ -160,6 +160,9 @@ class _HomeShellPageState extends State<HomeShellPage>
             onCheckForUpdate: widget.onCheckForUpdate,
             onInstallUpdate: widget.onInstallUpdate,
             onOpenOfflineQueue: () => unawaited(_openOfflineQueue()),
+            onOpenOfflineWork: _offlineWorkTargets(availableMenus).isEmpty
+                ? null
+                : () => unawaited(_openOfflineWork()),
             onRefreshCatalogs: () => unawaited(_refreshOfflineCatalogs()),
             isRefreshingCatalogs: _isCatalogRefreshing,
             catalogStatusMessage: _catalogStatusMessage,
@@ -347,6 +350,68 @@ class _HomeShellPageState extends State<HomeShellPage>
     );
   }
 
+  Set<_OfflineQueueTarget> _offlineWorkTargets(List<MenuEntry> menus) {
+    return <_OfflineQueueTarget>{
+      for (final menu in menus)
+        if (menu.actions.any((action) => action.code == 'create'))
+          if ('${menu.moduleCode}.${menu.menuCode}'.toLowerCase() ==
+                  'stok-islemleri.sayim-sonuclari' ||
+              const [
+                'offlinesayim',
+                'sayimoffline',
+                'censusentryoffline',
+              ].contains(menu.menuCode.toLowerCase()))
+            _OfflineQueueTarget.inventoryCounts
+          else if ('${menu.moduleCode}.${menu.menuCode}'.toLowerCase() ==
+              'mal-kabul-islemleri.firma-mal-kabulleri')
+            _OfflineQueueTarget.companyAcceptances,
+    };
+  }
+
+  Future<void> _openOfflineWork() async {
+    final user = widget.sessionController.currentUser;
+    if (user == null) {
+      return;
+    }
+    final targets = _offlineWorkTargets(flattenMenus(_visibleModules(user)));
+    if (targets.isEmpty) {
+      return;
+    }
+    final target = targets.length == 1
+        ? targets.single
+        : await showModalBottomSheet<_OfflineQueueTarget>(
+            context: context,
+            showDragHandle: true,
+            builder: (sheetContext) => SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final item in targets)
+                    ListTile(
+                      leading: Icon(
+                        item == _OfflineQueueTarget.inventoryCounts
+                            ? Icons.inventory_2_outlined
+                            : Icons.local_shipping_outlined,
+                      ),
+                      title: Text(
+                        item == _OfflineQueueTarget.inventoryCounts
+                            ? 'Offline Sayim'
+                            : 'Offline Firma Mal Kabul',
+                      ),
+                      subtitle: const Text('Cihaz katalogu ile calis'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(sheetContext).pop(item),
+                    ),
+                ],
+              ),
+            ),
+          );
+    if (target == null || !mounted) {
+      return;
+    }
+    await _openOfflinePage(target);
+  }
+
   Future<void> _openOfflineQueue() async {
     await _refreshOfflineQueueSummary();
     if (!mounted) {
@@ -403,6 +468,10 @@ class _HomeShellPageState extends State<HomeShellPage>
       target = selected;
     }
 
+    await _openOfflinePage(target);
+  }
+
+  Future<void> _openOfflinePage(_OfflineQueueTarget target) async {
     final user = widget.sessionController.currentUser;
     if (user == null) {
       return;
@@ -413,6 +482,7 @@ class _HomeShellPageState extends State<HomeShellPage>
       MaterialPageRoute<void>(
         builder: (_) => target == _OfflineQueueTarget.inventoryCounts
             ? OfflineInventoryCountsPage(
+                useLocalCatalog: true,
                 offlineRepository:
                     widget.moduleRegistry.offlineInventoryCountsRepository,
                 onlineRepository:
@@ -425,8 +495,11 @@ class _HomeShellPageState extends State<HomeShellPage>
                 defaultWarehouseNo: user.warehouseNo,
                 userWarehouseName: user.warehouseName,
                 standalone: true,
+                draftRepository: widget.moduleRegistry.createDraftRepository,
               )
             : OfflineCompanyAcceptancesPage(
+                useLocalCatalog: true,
+                draftRepository: widget.moduleRegistry.createDraftRepository,
                 offlineRepository:
                     widget.moduleRegistry.offlineCompanyAcceptancesRepository,
                 onlineRepository:
@@ -630,8 +703,8 @@ class _HomeShellPageState extends State<HomeShellPage>
                 const SizedBox(width: 8),
                 const Expanded(
                   child: Text(
-                    'Depo bilgisi dogrulanamadi. Bekleyen kayitlar kontrol '
-                    'edilmiyor; online kayittan once tekrar deneyin.',
+                    'Depo bilgisi dogrulanamadi. Offline sayim ve mal kabul '
+                    'cihazda devam edebilir; gonderim baglanti bekler.',
                     maxLines: 2,
                   ),
                 ),

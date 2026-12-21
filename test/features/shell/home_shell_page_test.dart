@@ -18,6 +18,7 @@ import 'package:furpa_merkez_terminal/features/stock_operations/inventory_counts
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/models/offline_inventory_count_models.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/offline_inventory_counts_repository.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/presentation/views/offline_inventory_counts_page.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_customer_catalog_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_product_catalog_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_warehouse_catalog_repository.dart';
@@ -28,6 +29,8 @@ import 'package:http/testing.dart';
 import 'package:shared_preferences_platform_interface/in_memory_shared_preferences_async.dart';
 import 'package:shared_preferences_platform_interface/shared_preferences_async_platform_interface.dart';
 
+import '../../support/memory_local_database.dart';
+
 void main() {
   setUp(() {
     SharedPreferencesAsyncPlatform.instance =
@@ -37,6 +40,87 @@ void main() {
   tearDown(() {
     SharedPreferencesAsyncPlatform.instance = null;
   });
+
+  for (final canCreate in [true, false]) {
+    testWidgets('offline shortcut respects create permission ($canCreate)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 533);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final session = _buildSession(
+        modules: _offlineModules(canCreate: canCreate),
+      );
+      final verification = Completer<WarehouseContext>();
+      final controller = AppSessionController(
+        authRepository: _FakeAuthRepository(
+          session,
+          warehouseContextCompleter: verification,
+        ),
+      );
+      await controller.signIn(usernameOrEmail: 'demo', password: '1234');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShellPage(
+            sessionController: controller,
+            moduleRegistry: _FakeShellModuleRegistry(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      final shortcut = find.byKey(
+        const ValueKey<String>('home-offline-work-action'),
+      );
+      expect(shortcut, canCreate ? findsOneWidget : findsNothing);
+      if (canCreate) {
+        expect(shortcut.hitTestable(), findsOneWidget);
+        await tester.tap(shortcut);
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(OfflineInventoryCountsPage), findsOneWidget);
+        expect(
+          tester
+              .widget<OfflineInventoryCountsPage>(
+                find.byType(OfflineInventoryCountsPage),
+              )
+              .useLocalCatalog,
+          isTrue,
+        );
+      }
+      verification.complete(_verifiedWarehouseContext());
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets(
+    'offline shortcut offers both permitted operations with empty queues',
+    (tester) async {
+      final controller = AppSessionController(
+        authRepository: _FakeAuthRepository(
+          _buildSession(modules: _offlineModules(includeCompany: true)),
+        ),
+      );
+      await controller.signIn(usernameOrEmail: 'demo', password: '1234');
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShellPage(
+            sessionController: controller,
+            moduleRegistry: _FakeShellModuleRegistry(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey<String>('home-offline-work-action')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Offline Sayim'), findsOneWidget);
+      expect(find.text('Offline Firma Mal Kabul'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('terminal back navigates menu history before leaving the shell', (
     tester,
@@ -246,6 +330,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(OfflineInventoryCountsPage), findsOneWidget);
+    expect(
+      tester
+          .widget<OfflineInventoryCountsPage>(
+            find.byType(OfflineInventoryCountsPage),
+          )
+          .draftRepository,
+      same(registry.createDraftRepository),
+    );
   });
 
   testWidgets('home catalog row starts catalog refresh action', (tester) async {
@@ -314,6 +406,9 @@ class _FakeShellModuleRegistry implements ShellModuleRegistry {
        );
 
   final _NoopOfflineSyncService _offlineSyncService = _NoopOfflineSyncService();
+  @override
+  final CreateDraftRepository createDraftRepository =
+      LocalCreateDraftRepository(database: MemoryLocalDatabase());
   final _FakeOfflineInventoryCountsRepository _offlineInventoryRepository;
   final _EmptyOfflineCompanyAcceptancesRepository _offlineCompanyRepository =
       _EmptyOfflineCompanyAcceptancesRepository();
@@ -593,7 +688,51 @@ class _FakeAuthRepository extends AuthRepository {
   }
 }
 
-AuthSession _buildSession() {
+List<PermissionModule> _offlineModules({
+  bool canCreate = true,
+  bool includeCompany = false,
+}) {
+  List<PermissionAction> actions(String prefix) => [
+    PermissionAction(
+      code: 'page',
+      name: 'Ekran',
+      permissionCode: '$prefix.page',
+    ),
+    if (canCreate)
+      PermissionAction(
+        code: 'create',
+        name: 'Yeni',
+        permissionCode: '$prefix.create',
+      ),
+  ];
+  return [
+    PermissionModule(
+      code: 'stok-islemleri',
+      name: 'StokIslemleri',
+      menus: [
+        PermissionMenu(
+          code: 'sayim-sonuclari',
+          name: 'SayimSonuclari',
+          actions: actions('stok-islemleri.sayim-sonuclari'),
+        ),
+      ],
+    ),
+    if (includeCompany)
+      PermissionModule(
+        code: 'mal-kabul-islemleri',
+        name: 'MalKabulIslemleri',
+        menus: [
+          PermissionMenu(
+            code: 'firma-mal-kabulleri',
+            name: 'FirmaMalKabulleri',
+            actions: actions('mal-kabul-islemleri.firma-mal-kabulleri'),
+          ),
+        ],
+      ),
+  ];
+}
+
+AuthSession _buildSession({List<PermissionModule>? modules}) {
   const action = PermissionAction(
     code: 'page',
     name: 'Ekran',
@@ -625,7 +764,7 @@ AuthSession _buildSession() {
     accessToken: 'token',
     refreshToken: 'refresh',
     expiresAtUtc: DateTime.utc(2026, 5, 22, 12),
-    user: const CurrentUser(
+    user: CurrentUser(
       id: 'user-1',
       username: 'demo',
       email: 'demo@example.com',
@@ -634,13 +773,13 @@ AuthSession _buildSession() {
       warehouseNo: '110',
       warehouseName: 'KESTEL 1',
       isActive: true,
-      roles: <String>['Operator'],
-      permissions: <String>[
+      roles: const <String>['Operator'],
+      permissions: const <String>[
         'test-modulu.birinci-menu.page',
         'test-modulu.ikinci-menu.page',
         'test-modulu.offline-menu.page',
       ],
-      modules: <PermissionModule>[module],
+      modules: modules ?? const <PermissionModule>[module],
     ),
   );
 }

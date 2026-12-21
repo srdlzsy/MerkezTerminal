@@ -183,7 +183,7 @@ class StockReceiptsController extends ChangeNotifier with SafeChangeNotifier {
       _isCreating = false;
       notifySafely();
 
-      await refreshAfterSuccessfulCreate(
+      refreshAfterSuccessfulCreate(
         () => loadReceipts(
           preferredDocumentSerie: result.documentSerie,
           preferredDocumentOrderNo: result.documentOrderNo,

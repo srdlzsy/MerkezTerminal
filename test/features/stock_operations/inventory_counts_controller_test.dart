@@ -51,6 +51,7 @@ void main() {
     );
 
     expect(result?.documentNo, 27);
+    await Future<void>.delayed(Duration.zero);
     expect(controller.selectedCount?.documentNo, 27);
     expect(controller.selectedCountDetail?.header.documentNo, 27);
   });

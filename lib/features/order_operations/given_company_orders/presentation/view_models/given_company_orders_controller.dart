@@ -185,7 +185,7 @@ class GivenCompanyOrdersController extends ChangeNotifier
       _isCreating = false;
       notifySafely();
 
-      await refreshAfterSuccessfulCreate(
+      refreshAfterSuccessfulCreate(
         () => loadOrders(
           preferredDocumentSerie: result.documentSerie,
           preferredDocumentOrderNo: result.documentOrderNo,

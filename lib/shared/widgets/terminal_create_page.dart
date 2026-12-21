@@ -28,22 +28,31 @@ Future<TResult?> openTerminalCreatePage<TResult>({
   required String title,
   required WidgetBuilder builder,
   TerminalCreateSubmitHandler<TResult>? onSubmit,
+  bool localSaveOnly = false,
 }) {
   return Navigator.of(context).push<TResult>(
     MaterialPageRoute<TResult>(
       fullscreenDialog: true,
       settings: RouteSettings(name: title),
-      builder: (context) =>
-          _TerminalCreatePage<TResult>(builder: builder, onSubmit: onSubmit),
+      builder: (context) => _TerminalCreatePage<TResult>(
+        builder: builder,
+        onSubmit: onSubmit,
+        localSaveOnly: localSaveOnly,
+      ),
     ),
   );
 }
 
 class _TerminalCreatePage<TResult> extends StatefulWidget {
-  const _TerminalCreatePage({required this.builder, required this.onSubmit});
+  const _TerminalCreatePage({
+    required this.builder,
+    required this.onSubmit,
+    required this.localSaveOnly,
+  });
 
   final WidgetBuilder builder;
   final TerminalCreateSubmitHandler<TResult>? onSubmit;
+  final bool localSaveOnly;
 
   @override
   State<_TerminalCreatePage<TResult>> createState() =>
@@ -101,10 +110,12 @@ class _TerminalCreatePageState<TResult>
     try {
       if (!mounted) return false;
       setState(() => _submitPhase = _TerminalCreateSubmitPhase.sending);
-      _phaseTimer = Timer(const Duration(seconds: 2), () {
-        if (!mounted || !_isSubmitting) return;
-        setState(() => _submitPhase = _TerminalCreateSubmitPhase.checking);
-      });
+      if (!widget.localSaveOnly) {
+        _phaseTimer = Timer(const Duration(seconds: 2), () {
+          if (!mounted || !_isSubmitting) return;
+          setState(() => _submitPhase = _TerminalCreateSubmitPhase.checking);
+        });
+      }
       final completed = await submit(value);
       if (!mounted) return completed;
       _phaseTimer?.cancel();
@@ -121,10 +132,12 @@ class _TerminalCreatePageState<TResult>
       debugPrintStack(stackTrace: stackTrace);
       setState(() => _isSubmitting = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
-            'Kayit tamamlanamadi. Bilgiler ekranda korunuyor. '
-            'Sonucu kontrol etmeden Kaydet dugmesine yeniden basmayin.',
+            widget.localSaveOnly
+                ? 'Cihaza kaydedilemedi. Formu kapatmadan cihaz depolamasini kontrol edip yeniden deneyin. Sunucuya gonderim yapilmadi.'
+                : 'Kayit tamamlanamadi. Bilgiler ekranda korunuyor. '
+                      'Sonucu kontrol etmeden Kaydet dugmesine yeniden basmayin.',
           ),
         ),
       );
@@ -212,10 +225,13 @@ class _TerminalCreatePageState<TResult>
                   submit: _submit,
                   child: IgnorePointer(
                     ignoring: _isSubmitting,
-                    child: SafeArea(
-                      top: true,
-                      bottom: true,
-                      child: Builder(builder: widget.builder),
+                    child: ExcludeFocus(
+                      excluding: _isSubmitting,
+                      child: SafeArea(
+                        top: true,
+                        bottom: true,
+                        child: Builder(builder: widget.builder),
+                      ),
                     ),
                   ),
                 ),
@@ -242,7 +258,9 @@ class _TerminalCreatePageState<TResult>
                           const SizedBox(width: 14),
                           Expanded(
                             child: Text(
-                              _submitPhase.message,
+                              widget.localSaveOnly
+                                  ? 'Cihaza kaydediliyor...'
+                                  : _submitPhase.message,
                               key: const ValueKey<String>(
                                 'terminal-create-submit-status',
                               ),

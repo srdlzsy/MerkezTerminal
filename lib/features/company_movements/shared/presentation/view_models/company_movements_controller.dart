@@ -226,7 +226,7 @@ class CompanyMovementsController extends ChangeNotifier
       _isCreating = false;
       notifySafely();
 
-      await refreshAfterSuccessfulCreate(
+      refreshAfterSuccessfulCreate(
         () => loadMovements(
           preferredDocumentSerie: result.documentSerie,
           preferredDocumentOrderNo: result.documentOrderNo,

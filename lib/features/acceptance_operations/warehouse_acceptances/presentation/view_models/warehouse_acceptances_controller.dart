@@ -193,7 +193,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
       _isSubmitting = false;
       notifySafely();
 
-      await refreshAfterSuccessfulCreate(
+      refreshAfterSuccessfulCreate(
         () => loadAcceptances(preserveLastAcceptanceResult: true),
       );
 

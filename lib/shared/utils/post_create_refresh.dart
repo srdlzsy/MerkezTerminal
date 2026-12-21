@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 
-Future<void> refreshAfterSuccessfulCreate(
-  Future<void> Function() refresh,
-) async {
+void refreshAfterSuccessfulCreate(Future<void> Function() refresh) {
+  unawaited(_refresh(refresh));
+}
+
+Future<void> _refresh(Future<void> Function() refresh) async {
   try {
     await refresh();
   } on Object catch (error, stackTrace) {

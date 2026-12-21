@@ -17,6 +17,28 @@ abstract class AtomicLocalDatabase implements LocalDatabase {
   );
 }
 
+final _localTableOperations = Expando<Map<String, Future<void>>>();
+
+// Keep multi-step repository changes ordered across instances sharing a store.
+Future<T> runLocalTableOperation<T>(
+  LocalDatabase database,
+  String key,
+  Future<T> Function() action,
+) {
+  final operations = _localTableOperations[database] ??= {};
+  final previous = operations[key] ?? Future<void>.value();
+  final result = previous.then((_) => action());
+  final settled = result.then<void>(
+    (_) {},
+    onError: (Object _, StackTrace _) {},
+  );
+  operations[key] = settled;
+  settled.then((_) {
+    if (identical(operations[key], settled)) operations.remove(key);
+  });
+  return result;
+}
+
 class LocalIndexedRow {
   const LocalIndexedRow({
     required this.rowKey,

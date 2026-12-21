@@ -180,7 +180,7 @@ class InventoryCountsController extends ChangeNotifier with SafeChangeNotifier {
       _isCreating = false;
       notifySafely();
 
-      await refreshAfterSuccessfulCreate(
+      refreshAfterSuccessfulCreate(
         () => loadCounts(
           preferredDocumentNo: result.documentNo,
           preferredDocumentDate: result.documentDate,

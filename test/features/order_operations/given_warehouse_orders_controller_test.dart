@@ -55,6 +55,7 @@ void main() {
     );
 
     expect(result?.documentNoLabel, 'F110.0');
+    await Future<void>.delayed(Duration.zero);
     expect(controller.selectedOrder?.documentNoLabel, 'F110.0');
     expect(controller.selectedOrderDetail?.header.documentNoLabel, 'F110.0');
   });

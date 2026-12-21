@@ -210,7 +210,7 @@ class _InventoryCountsPageState extends State<InventoryCountsPage> {
             );
           }
           final result = submission.onlineResult;
-          await refreshAfterSuccessfulCreate(
+          refreshAfterSuccessfulCreate(
             () => _controller.loadCounts(
               preferredDocumentNo: result?.documentNo,
               preferredDocumentDate: result?.documentDate,
@@ -310,7 +310,9 @@ class _InventoryCountsPageState extends State<InventoryCountsPage> {
       MaterialPageRoute<void>(
         builder: (context) {
           return OfflineInventoryCountsPage(
+            useLocalCatalog: true,
             offlineRepository: widget.offlineRepository,
+            draftRepository: widget.draftRepository,
             onlineRepository: widget.repository,
             accessToken: widget.accessToken,
             offlineSyncService: widget.offlineSyncService,

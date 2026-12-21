@@ -227,7 +227,7 @@ class WarehouseReturnsController extends ChangeNotifier
       _isCreating = false;
       notifySafely();
 
-      await refreshAfterSuccessfulCreate(
+      refreshAfterSuccessfulCreate(
         () => loadReturns(
           preferredDocumentSerie: result.documentSerie,
           preferredDocumentOrderNo: result.documentOrderNo,

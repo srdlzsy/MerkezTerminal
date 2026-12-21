@@ -4867,11 +4867,13 @@ class TerminalCreateInputDock extends StatefulWidget {
     super.key,
     required this.children,
     required this.compactChild,
+    this.status,
     this.padding = const EdgeInsets.fromLTRB(10, 4, 10, 4),
   });
 
   final List<Widget> children;
   final Widget compactChild;
+  final Widget? status;
   final EdgeInsetsGeometry padding;
 
   @override
@@ -4916,6 +4918,7 @@ class _TerminalCreateInputDockState extends State<TerminalCreateInputDock> {
             ),
             child: widget.compactChild,
           ),
+          if (widget.status != null) widget.status!,
         ],
       ),
     );

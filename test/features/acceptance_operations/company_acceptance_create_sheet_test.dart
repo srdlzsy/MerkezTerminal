@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
@@ -13,12 +15,112 @@ import 'package:furpa_merkez_terminal/shared/drafts/create_draft.dart';
 import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_customer_catalog_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_product_catalog_repository.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
 
 import '../../support/barcode_resolution_test_data.dart';
 import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  testWidgets(
+    'hardware Back waits for receiving submit and locked form offers list exit',
+    (tester) async {
+      final result = Completer<CompanyAcceptanceSubmitDecision>();
+      final database = MemoryLocalDatabase();
+      final forms = LocalCreateDraftRepository(database: database);
+      final draft =
+          CreateDraft.empty(
+            moduleKey: 'receiving',
+            userId: 'u1',
+            warehouseNo: '110',
+            title: 'Receiving',
+          ).copyWith(
+            payload: {
+              'customerCode': 'CR001',
+              'customerText': 'Test Cari',
+              'documentSerie': 'FMK',
+              'documentOrderNo': '1001',
+              'activeStep': 'lines',
+              'lines': [
+                {
+                  'stockCode': '001',
+                  'lookup': 'Test Urun',
+                  'dispatchQuantity': '1',
+                  'acceptedQuantity': '1',
+                },
+              ],
+            },
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () =>
+                    openTerminalCreatePage<CompanyAcceptanceCreateRequest>(
+                      context: context,
+                      title: 'Receiving',
+                      builder: (_) => CompanyAcceptanceCreateSheet(
+                        repository: _FakeCompanyAcceptancesRepository(),
+                        ordersRepository: _FakeGivenCompanyOrdersRepository(),
+                        accessToken: 'token',
+                        defaultWarehouseNo: '110',
+                        mobileCustomerCatalogRepository:
+                            MobileCustomerCatalogLocalRepository(
+                              database: database,
+                            ),
+                        mobileProductCatalogRepository:
+                            MobileProductCatalogLocalRepository(
+                              database: database,
+                            ),
+                        draft: draft,
+                        draftRepository: forms,
+                        onSubmitRequest: (_) => result.future,
+                      ),
+                    ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(
+        tester
+            .widgetList<EditableText>(find.byType(EditableText))
+            .any((field) => field.focusNode.hasFocus),
+        isFalse,
+      );
+      await tester.binding.handlePopRoute();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(CompanyAcceptanceCreateSheet), findsOneWidget);
+      result.complete(
+        const CompanyAcceptanceSubmitDecision(
+          closeForm: false,
+          allowRetry: false,
+          message: 'Sonuc kontrol ediliyor. Offline ekrandan takip edin.',
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Listeye Don').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Listeye Don'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CompanyAcceptanceCreateSheet), findsNothing);
+      expect(
+        (await forms.fetchDrafts(
+          moduleKey: 'receiving',
+          userId: 'u1',
+          warehouseNo: '110',
+        )).single.payload['lines'],
+        isNotEmpty,
+      );
+    },
+  );
   testWidgets('prefills customer carried from cari lookup', (tester) async {
     const customer = CustomerLookupItem(
       customerCode: 'CR001',
@@ -254,10 +356,7 @@ void main() {
     await _pumpCompanyAcceptance(tester, repository);
     await _goToLineStepIfNeeded(tester);
 
-    final lookup = find.widgetWithText(
-      TextFormField,
-      'Barkod / stok / urun',
-    );
+    final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
     await tester.enterText(lookup.first, 'Test Urun');
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
@@ -321,10 +420,7 @@ void main() {
     await _pumpCompanyAcceptance(tester, repository);
     await _goToLineStepIfNeeded(tester);
 
-    final lookup = find.widgetWithText(
-      TextFormField,
-      'Barkod / stok / urun',
-    );
+    final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
     await tester.enterText(lookup.first, '18690000000012');
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
@@ -422,10 +518,7 @@ void main() {
       await _pumpCompanyAcceptance(tester, repository);
       await _goToLineStepIfNeeded(tester);
 
-      final lookup = find.widgetWithText(
-        TextFormField,
-        'Barkod / stok / urun',
-      );
+      final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
       await tester.enterText(lookup.first, '8690000000012');
       await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
       await tester.pumpAndSettle();
@@ -450,10 +543,7 @@ void main() {
     await _pumpCompanyAcceptance(tester, repository);
     await _goToLineStepIfNeeded(tester);
 
-    final lookup = find.widgetWithText(
-      TextFormField,
-      'Barkod / stok / urun',
-    );
+    final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
     await tester.enterText(lookup.first, '2700174041103');
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
@@ -626,9 +716,7 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find
-          .widgetWithText(TextFormField, 'Barkod / stok / urun')
-          .evaluate(),
+      find.widgetWithText(TextFormField, 'Barkod / stok / urun').evaluate(),
       isEmpty,
     );
   });

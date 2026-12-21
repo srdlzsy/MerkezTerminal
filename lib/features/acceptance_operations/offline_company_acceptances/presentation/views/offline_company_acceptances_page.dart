@@ -10,15 +10,21 @@ import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_com
 import 'package:furpa_merkez_terminal/features/order_operations/given_company_orders/data/given_company_orders_repository.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/given_company_orders/data/models/given_company_order_models.dart';
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_picker.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_session.dart';
 import 'package:furpa_merkez_terminal/shared/form_memory/remembered_form_values.dart';
 import 'package:furpa_merkez_terminal/shared/formatters/app_formatters.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_customer_catalog_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_product_catalog_repository.dart';
+import 'package:furpa_merkez_terminal/shared/offline/offline_lookup_session.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_record_status.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_sync_service.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_controller.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 import 'package:furpa_merkez_terminal/shared/utils/client_request_id.dart';
+import 'package:furpa_merkez_terminal/shared/utils/completed_create_cleanup.dart';
 import 'package:furpa_merkez_terminal/shared/utils/create_form_validation.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
@@ -41,6 +47,8 @@ class OfflineCompanyAcceptancesPage extends StatefulWidget {
     required this.defaultWarehouseNo,
     required this.userWarehouseName,
     this.standalone = false,
+    this.useLocalCatalog = false,
+    this.draftRepository,
   });
 
   final OfflineCompanyAcceptancesRepository offlineRepository;
@@ -54,6 +62,8 @@ class OfflineCompanyAcceptancesPage extends StatefulWidget {
   final String defaultWarehouseNo;
   final String userWarehouseName;
   final bool standalone;
+  final bool useLocalCatalog;
+  final CreateDraftRepository? draftRepository;
 
   @override
   State<OfflineCompanyAcceptancesPage> createState() =>
@@ -132,11 +142,36 @@ class _OfflineCompanyAcceptancesPageState
       ).showSnackBar(SnackBar(content: Text(message)));
       return;
     }
+    CreateDraft? formDraft;
+    final draftRepository = widget.draftRepository;
+    if (draftRepository != null) {
+      const moduleKey = 'offline.mal-kabul-islemleri.firma-mal-kabulleri';
+      final launch = await showCreateDraftPicker(
+        context: context,
+        repository: draftRepository,
+        moduleKey: moduleKey,
+        userId: widget.currentUserId,
+        warehouseNo: widget.defaultWarehouseNo,
+        createTitle: 'Offline Firma Mal Kabul',
+      );
+      if (launch == null || !mounted) return;
+      formDraft =
+          launch.draft ??
+          CreateDraft.empty(
+            moduleKey: moduleKey,
+            userId: widget.currentUserId,
+            warehouseNo: widget.defaultWarehouseNo,
+            title: 'Offline Firma Mal Kabul',
+          );
+    }
+    if (!mounted) return;
     final draft = await openTerminalCreatePage<OfflineCompanyAcceptanceDraft>(
       context: context,
       title: 'Yeni Offline Mal Kabul',
+      localSaveOnly: true,
       builder: (context) {
         return _OfflineCompanyAcceptanceCreateSheet(
+          useLocalCatalog: widget.useLocalCatalog,
           repository: widget.onlineRepository,
           ordersRepository: widget.ordersRepository,
           accessToken: widget.accessToken,
@@ -145,10 +180,18 @@ class _OfflineCompanyAcceptancesPageState
           mobileCustomerCatalogRepository:
               widget.mobileCustomerCatalogRepository,
           mobileProductCatalogRepository: widget.mobileProductCatalogRepository,
+          draft: formDraft,
+          draftRepository: draftRepository,
         );
       },
       onSubmit: (draft) async {
         await widget.offlineRepository.saveDraft(draft);
+        if (formDraft != null) {
+          await deleteCompletedDraftBestEffort(
+            draftRepository: draftRepository!,
+            draftId: formDraft.id,
+          );
+        }
         unawaited(
           RememberedFormValuesRepository().rememberAll(
             warehouseNo: widget.defaultWarehouseNo,
@@ -159,6 +202,15 @@ class _OfflineCompanyAcceptancesPageState
           ),
         );
         await _loadDrafts();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Mal kabul cihaza kaydedildi. Sunucuya henuz gonderilmedi.',
+              ),
+            ),
+          );
+        }
         return true;
       },
     );
@@ -183,6 +235,27 @@ class _OfflineCompanyAcceptancesPageState
   Future<void> _deleteDraft(String id) async {
     await widget.offlineRepository.deleteDraft(id);
     await _loadDrafts();
+  }
+
+  Future<void> _copyResultReview(OfflineCompanyAcceptanceDraft draft) async {
+    await Clipboard.setData(
+      ClipboardData(
+        text: <String>[
+          'Belge: ${draft.documentLabel}',
+          'Depo: ${draft.warehouseNo}',
+          'Cari: ${draft.customerCode}',
+          'clientRequestId: ${draft.effectiveClientRequestId}',
+          'Hata: ${draft.errorCode ?? ''}',
+          if ((draft.correlationId ?? '').isNotEmpty)
+            'Destek kodu: ${draft.correlationId}',
+          draft.lastError ?? '',
+        ].join('\n'),
+      ),
+    );
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Inceleme bilgisi kopyalandi.')),
+    );
   }
 
   Future<void> _syncDraft(
@@ -260,11 +333,13 @@ class _OfflineCompanyAcceptancesPageState
     final isDefinitiveFailure =
         draft.hasBeenSubmitted && draft.retryable == false;
     final isChecking = draft.status == OfflineRecordStatus.syncing;
-    final statusLabel = isDefinitiveFailure
+    final statusLabel = !draft.hasBeenSubmitted
+        ? 'Cihazda Kayitli'
+        : isDefinitiveFailure
         ? 'Kaydedilemedi'
         : isChecking
         ? 'Mikro kontrol ediliyor'
-        : offlineRecordStatusLabel(draft.status);
+        : 'Sonuc Bekleniyor';
     final statusColor = isDefinitiveFailure
         ? Theme.of(context).colorScheme.error
         : isChecking
@@ -343,7 +418,7 @@ class _OfflineCompanyAcceptancesPageState
             TerminalListHeaderCard(
               title: 'Offline Firma Mal Kabul',
               subtitle:
-                  'Kaydedilemeyen mal kabul cihazda taslak olarak korunur.',
+                  'Cihaz katalogu ile internetsiz giris. Sunucu kontrolleri gonderimde yapilir.',
               infoChips: <Widget>[
                 TerminalInfoChip(
                   label: 'Varsayilan depo',
@@ -371,7 +446,7 @@ class _OfflineCompanyAcceptancesPageState
             ),
             const SizedBox(height: 16),
             SectionCard(
-              title: 'Taslaklar',
+              title: 'Cihazdaki Evraklar',
               subtitle: _isLoading
                   ? 'Yukleniyor...'
                   : '${_drafts.length} taslak bulundu.',
@@ -391,12 +466,15 @@ class _OfflineCompanyAcceptancesPageState
                     )
                   else if (_drafts.isEmpty)
                     const TerminalEmptyState(
-                      message: 'Bekleyen offline firma mal kabul taslagi yok.',
+                      message:
+                          'Gonderim bekleyen mal kabul yok. Yeni ile internetsiz kayit baslatabilirsiniz.',
                     )
                   else
                     ..._drafts.map((draft) {
                       final isDefinitiveFailure =
                           draft.hasBeenSubmitted && draft.retryable == false;
+                      final needsResultReview =
+                          draft.errorCode == 'LOCAL_CREATE_RESULT_MISMATCH';
                       final isSyncing = _syncingIds.contains(draft.id);
                       final title = draft.documentLabel.isEmpty
                           ? draft.customerCode
@@ -528,7 +606,25 @@ class _OfflineCompanyAcceptancesPageState
                                 spacing: 10,
                                 runSpacing: 10,
                                 children: <Widget>[
-                                  if (isDefinitiveFailure)
+                                  if (needsResultReview) ...<Widget>[
+                                    OutlinedButton.icon(
+                                      onPressed: isSyncing
+                                          ? null
+                                          : () => _syncDraft(
+                                              draft,
+                                              statusCheckOnly: true,
+                                            ),
+                                      icon: const Icon(Icons.refresh_rounded),
+                                      label: const Text('Sonucu Kontrol Et'),
+                                    ),
+                                    OutlinedButton.icon(
+                                      onPressed: () => _copyResultReview(draft),
+                                      icon: const Icon(Icons.copy_rounded),
+                                      label: const Text(
+                                        'Inceleme Bilgisini Kopyala',
+                                      ),
+                                    ),
+                                  ] else if (isDefinitiveFailure)
                                     OutlinedButton.icon(
                                       onPressed: isSyncing
                                           ? null
@@ -557,7 +653,7 @@ class _OfflineCompanyAcceptancesPageState
                                       label: Text(
                                         isSyncing
                                             ? 'Kontrol ediliyor...'
-                                            : 'Kaydet',
+                                            : 'Sunucuya Gonder',
                                       ),
                                     ),
                                     OutlinedButton.icon(
@@ -606,6 +702,9 @@ class _OfflineCompanyAcceptanceCreateSheet extends StatefulWidget {
     required this.defaultWarehouseNo,
     required this.mobileCustomerCatalogRepository,
     required this.mobileProductCatalogRepository,
+    this.draft,
+    this.useLocalCatalog = false,
+    this.draftRepository,
   });
 
   final CompanyAcceptancesRepository repository;
@@ -615,6 +714,9 @@ class _OfflineCompanyAcceptanceCreateSheet extends StatefulWidget {
   final String defaultWarehouseNo;
   final MobileCustomerCatalogLocalRepository mobileCustomerCatalogRepository;
   final MobileProductCatalogLocalRepository mobileProductCatalogRepository;
+  final CreateDraft? draft;
+  final bool useLocalCatalog;
+  final CreateDraftRepository? draftRepository;
 
   @override
   State<_OfflineCompanyAcceptanceCreateSheet> createState() =>
@@ -632,6 +734,8 @@ class _OfflineCompanyAcceptanceCreateSheetState
   final List<_OfflineCompanyAcceptanceLineDraft> _lines =
       <_OfflineCompanyAcceptanceLineDraft>[];
   late final String _draftId;
+  late final CreateDraftSession _draftSession;
+  late final OfflineLookupSession _lookupSession;
   late final TextEditingController _customerSearchController;
   late final TextEditingController _customerCodeController;
   late final TextEditingController _documentSerieController;
@@ -643,6 +747,10 @@ class _OfflineCompanyAcceptanceCreateSheetState
   DateTime _documentDate = DateTime.now();
   bool _allowOrderOverReceiving = false;
   bool _autoCreateReturnForPartialAcceptance = true;
+  bool get _hasZeroAcceptanceOnlyLine =>
+      _lines.any((line) => line.requiresZeroAcceptance);
+  bool get _shouldAutoCreateReturn =>
+      _autoCreateReturnForPartialAcceptance || _hasZeroAcceptanceOnlyLine;
   CustomerLookupItem? _selectedCustomer;
   String? _validationMessage;
   String? _lastAddedProductKey;
@@ -653,7 +761,10 @@ class _OfflineCompanyAcceptanceCreateSheetState
   @override
   void initState() {
     super.initState();
-    _draftId = generateClientRequestId();
+    final payload = widget.draft?.payload ?? <String, dynamic>{};
+    _lookupSession = OfflineLookupSession(localOnly: widget.useLocalCatalog);
+    _draftId =
+        payload['clientRequestId']?.toString() ?? generateClientRequestId();
     _customerSearchController = TextEditingController();
     _customerCodeController = TextEditingController();
     _documentSerieController = TextEditingController();
@@ -661,11 +772,99 @@ class _OfflineCompanyAcceptanceCreateSheetState
     _delivererController = TextEditingController();
     _receiverController = TextEditingController();
     _descriptionController = TextEditingController();
-    _lines.add(_OfflineCompanyAcceptanceLineDraft());
+    for (final field in _headerFields.entries) {
+      if (payload.containsKey(field.key)) {
+        field.value.text = payload[field.key].toString();
+      }
+    }
+    _movementDate =
+        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ??
+        _movementDate;
+    _documentDate =
+        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
+        _documentDate;
+    _allowOrderOverReceiving = payload['allowOrderOverReceiving'] == true;
+    _autoCreateReturnForPartialAcceptance =
+        payload['autoCreateReturnForPartialAcceptance'] != false;
+    if (payload['step'] == 'lines') {
+      _step = _OfflineCompanyAcceptanceCreateStep.lines;
+    }
+    final customer = payload['selectedCustomer'];
+    if (customer is Map) {
+      _selectedCustomer = CustomerLookupItem.fromJson(
+        Map<String, dynamic>.from(customer),
+      );
+    }
+    _draftSession = CreateDraftSession(
+      draft: widget.draft,
+      repository: widget.draftRepository,
+      hasContent: () =>
+          _headerFields.values.any((field) => field.text.trim().isNotEmpty) ||
+          _lines.any((line) => !_isBlankLine(line)),
+      buildTitle: () =>
+          'Offline Mal Kabul ${_documentSerieController.text}.${_documentOrderNoController.text}',
+      buildPayload: () => <String, dynamic>{
+        for (final field in _headerFields.entries) field.key: field.value.text,
+        'clientRequestId': _draftId,
+        'movementDate': _movementDate.toIso8601String(),
+        'documentDate': _documentDate.toIso8601String(),
+        'allowOrderOverReceiving': _allowOrderOverReceiving,
+        'autoCreateReturnForPartialAcceptance':
+            _autoCreateReturnForPartialAcceptance,
+        'step': _step.name,
+        'selectedCustomer': _selectedCustomer == null
+            ? null
+            : <String, dynamic>{
+                'customerCode': _selectedCustomer!.customerCode,
+                'customerDisplayName': _selectedCustomer!.customerDisplayName,
+              },
+        'lines': _lines.map((line) => line.toJson()).toList(growable: false),
+      },
+    );
+    _draftSession.listenTo(_headerFields.values);
+    for (final row in payload['lines'] as List? ?? const []) {
+      if (row is Map) _lines.add(_createLine(Map<String, dynamic>.from(row)));
+    }
+    if (_lines.isEmpty) _lines.add(_createLine());
+  }
+
+  Map<String, TextEditingController> get _headerFields => {
+    'customerSearch': _customerSearchController,
+    'customerCode': _customerCodeController,
+    'documentSerie': _documentSerieController,
+    'documentOrderNo': _documentOrderNoController,
+    'deliverer': _delivererController,
+    'receiver': _receiverController,
+    'description': _descriptionController,
+  };
+
+  _OfflineCompanyAcceptanceLineDraft _createLine([
+    Map<String, dynamic>? payload,
+  ]) {
+    final line = _OfflineCompanyAcceptanceLineDraft();
+    if (payload != null) {
+      for (final field in line.fields.entries) {
+        if (payload.containsKey(field.key)) {
+          field.value.text = payload[field.key].toString();
+        }
+      }
+      final product = payload['selectedProduct'];
+      if (product is Map) {
+        line.selectedProduct = SearchProductLookupItem.fromJson(
+          Map<String, dynamic>.from(product),
+        );
+      }
+      line.orderGuid = payload['orderGuid']?.toString();
+      line.forceZeroAcceptance = payload['forceZeroAcceptance'] == true;
+      if (line.requiresZeroAcceptance) line.enforceZeroAcceptance();
+    }
+    _draftSession.listenTo(line.fields.values);
+    return line;
   }
 
   @override
   void dispose() {
+    _draftSession.dispose();
     _accordionController.dispose();
     _customerSearchController.dispose();
     _customerCodeController.dispose();
@@ -700,6 +899,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
         _documentDate = pickedDate;
       }
     });
+    _draftSession.scheduleSave();
   }
 
   Future<void> _searchCustomer() async {
@@ -714,16 +914,23 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
     List<CustomerLookupItem> customers;
     try {
-      customers = await widget.repository.searchCustomers(
-        accessToken: widget.accessToken,
-        query: query,
+      customers = await _lookupSession.search(
+        remote: () => widget.repository.searchCustomers(
+          accessToken: widget.accessToken,
+          query: query,
+        ),
+        local: () async {
+          final catalogItems = await widget.mobileCustomerCatalogRepository
+              .searchCustomers(query: query);
+          return catalogItems
+              .map((item) => item.toCustomerLookupItem())
+              .toList(growable: false);
+        },
       );
-    } on ApiException {
-      final catalogItems = await widget.mobileCustomerCatalogRepository
-          .searchCustomers(query: query);
-      customers = catalogItems
-          .map((item) => item.toCustomerLookupItem())
-          .toList(growable: false);
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _validationMessage = userFacingErrorMessage(error));
+      return;
     }
 
     if (!mounted) {
@@ -737,9 +944,13 @@ class _OfflineCompanyAcceptanceCreateSheetState
       showDragHandle: true,
       builder: (context) {
         if (customers.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.all(24),
-            child: TerminalEmptyState(message: 'Cari bulunamadi.'),
+          return Padding(
+            padding: const EdgeInsets.all(24),
+            child: TerminalEmptyState(
+              message: _lookupSession.isLocalOnly
+                  ? 'Cari cihaz katalogunda bulunamadi. Cari kodunu biliyorsaniz elle girebilirsiniz; katalogu internet varken yenileyin.'
+                  : 'Cari bulunamadi. Arama bilgisini kontrol edin.',
+            ),
           );
         }
 
@@ -849,12 +1060,11 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
     if (products.isEmpty) {
       setState(() {
-        _validationMessage = 'Bu aramaya uygun urun bulunamadi.';
+        _validationMessage = _lookupSession.isLocalOnly
+            ? offlineProductNotFoundMessage
+            : 'Bu aramaya uygun urun bulunamadi.';
       });
-      _showFeedback(
-        'Bu aramaya uygun urun bulunamadi.',
-        tone: TerminalFeedbackTone.warning,
-      );
+      _showFeedback(_validationMessage!, tone: TerminalFeedbackTone.warning);
       _refocusLine(line.lookupFocusNode);
       return;
     }
@@ -909,6 +1119,15 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
     setState(() {
       entryLine.applyProduct(pickedProduct);
+      if (_lines.any(
+        (candidate) =>
+            !identical(candidate, entryLine) &&
+            candidate.requiresZeroAcceptance &&
+            candidate.stockCodeController.text.trim() ==
+                pickedProduct.stockCode.trim(),
+      )) {
+        entryLine.enforceZeroAcceptance();
+      }
       entryLine.lookupController.clear();
       _validationMessage = null;
     });
@@ -921,25 +1140,26 @@ class _OfflineCompanyAcceptanceCreateSheetState
     bool includeDelisted = true,
   }) async {
     final customerCode = _customerCodeController.text.trim();
-    try {
-      return await widget.repository.searchProducts(
+    return _lookupSession.search(
+      remote: () => widget.repository.searchProducts(
         accessToken: widget.accessToken,
         warehouseNo: widget.defaultWarehouseNo,
         query: query,
         customerCode: customerCode.isEmpty ? null : customerCode,
         includeDelisted: includeDelisted,
-      );
-    } on ApiException {
-      final catalogItems = await widget.mobileProductCatalogRepository
-          .searchProducts(warehouseNo: widget.defaultWarehouseNo, query: query);
-      if (catalogItems.isNotEmpty) {
+      ),
+      local: () async {
+        final catalogItems = await widget.mobileProductCatalogRepository
+            .searchProducts(
+              warehouseNo: widget.defaultWarehouseNo,
+              query: query,
+            );
         return catalogItems
             .map((item) => item.toSearchProductLookupItem())
             .where((item) => includeDelisted || !item.needsStatusAttention)
             .toList(growable: false);
-      }
-      rethrow;
-    }
+      },
+    );
   }
 
   Future<void> _scanProductWithCamera(
@@ -993,9 +1213,13 @@ class _OfflineCompanyAcceptanceCreateSheetState
       line.dispatchQuantityController.text = _formatQuantity(
         line.dispatchQuantity + increment,
       );
-      line.acceptedQuantityController.text = _formatQuantity(
-        line.acceptedQuantity + increment,
-      );
+      if (line.requiresZeroAcceptance || product.requiresZeroAcceptance) {
+        line.enforceZeroAcceptance();
+      } else {
+        line.acceptedQuantityController.text = _formatQuantity(
+          line.acceptedQuantity + increment,
+        );
+      }
       line.lookupController.clear();
       _validationMessage = null;
     });
@@ -1223,10 +1447,16 @@ class _OfflineCompanyAcceptanceCreateSheetState
       _readDouble(existingLine.dispatchQuantityController.text, fallback: 0) +
           _quantityInputOrOne(line.dispatchQuantityController.text),
     );
-    existingLine.acceptedQuantityController.text = _formatQuantity(
-      _readDouble(existingLine.acceptedQuantityController.text, fallback: 0) +
-          _quantityInputOrOne(line.acceptedQuantityController.text),
-    );
+    if (existingLine.requiresZeroAcceptance ||
+        line.requiresZeroAcceptance ||
+        product.requiresZeroAcceptance) {
+      existingLine.enforceZeroAcceptance();
+    } else {
+      existingLine.acceptedQuantityController.text = _formatQuantity(
+        existingLine.acceptedQuantity +
+            _readDouble(line.acceptedQuantityController.text, fallback: 0),
+      );
+    }
 
     if (_readDouble(existingLine.unitPriceController.text, fallback: 0) <= 0) {
       line.applyProduct(product);
@@ -1273,7 +1503,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
     line.dispose();
 
     if (lineIndex == 0) {
-      _lines[lineIndex] = _OfflineCompanyAcceptanceLineDraft();
+      _lines[lineIndex] = _createLine();
       return;
     }
 
@@ -1282,8 +1512,9 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
   void _ensureFreshEntryLine() {
     if (_lines.isEmpty || !_isBlankLine(_lines.first)) {
-      _lines.insert(0, _OfflineCompanyAcceptanceLineDraft());
+      _lines.insert(0, _createLine());
     }
+    _draftSession.scheduleSave();
   }
 
   void _focusFreshEntryLine() {
@@ -1326,6 +1557,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
       _step = _OfflineCompanyAcceptanceCreateStep.lines;
       _validationMessage = null;
     });
+    _draftSession.scheduleSave();
     _focusFreshEntryLine();
   }
 
@@ -1334,6 +1566,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
       _step = _OfflineCompanyAcceptanceCreateStep.document;
       _validationMessage = null;
     });
+    _draftSession.scheduleSave();
   }
 
   bool _validateDocumentStep() {
@@ -1362,6 +1595,13 @@ class _OfflineCompanyAcceptanceCreateSheetState
   }
 
   Future<void> _addLinesFromOpenOrders() async {
+    if (_lookupSession.isLocalOnly) {
+      setState(
+        () => _validationMessage =
+            'Siparis baglamak icin sunucu baglantisi gerekir. Urunleri siparissiz girip cihaza kaydedebilirsiniz.',
+      );
+      return;
+    }
     final customerCode = _customerCodeController.text.trim();
 
     if (customerCode.isEmpty) {
@@ -1465,7 +1705,9 @@ class _OfflineCompanyAcceptanceCreateSheetState
           continue;
         }
 
-        _lines.add(_OfflineCompanyAcceptanceLineDraft.fromOrderItem(item));
+        final line = _OfflineCompanyAcceptanceLineDraft.fromOrderItem(item);
+        _draftSession.listenTo(line.fields.values);
+        _lines.add(line);
       }
       _ensureFreshEntryLine();
       _validationMessage = null;
@@ -1620,8 +1862,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
       receiver: _receiverController.text.trim(),
       description: _descriptionController.text.trim(),
       allowOrderOverReceiving: _allowOrderOverReceiving,
-      autoCreateReturnForPartialAcceptance:
-          _autoCreateReturnForPartialAcceptance,
+      autoCreateReturnForPartialAcceptance: _shouldAutoCreateReturn,
       createdAt: DateTime.now(),
       status: OfflineRecordStatus.pending,
       lastSyncAttemptAt: null,
@@ -1648,7 +1889,12 @@ class _OfflineCompanyAcceptanceCreateSheetState
           )
           .toList(growable: false),
     );
-    await TerminalCreateSubmitScope.submit(context, draft);
+    final completed = await TerminalCreateSubmitScope.submit(
+      context,
+      draft,
+      prepare: _draftSession.complete,
+    );
+    if (!completed) _draftSession.resumeAfterFailedSubmit();
   }
 
   @override
@@ -1767,12 +2013,16 @@ class _OfflineCompanyAcceptanceCreateSheetState
         TerminalCreateInputDock(
           padding: const EdgeInsets.only(bottom: 4),
           compactChild: _buildEntryLineCard(),
+          status: _validationMessage == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: TerminalMessageBlock.error(
+                    message: _validationMessage!,
+                  ),
+                ),
           children: <Widget>[
             _buildLineStepSummary(),
-            if (_validationMessage != null) ...<Widget>[
-              const SizedBox(height: 4),
-              TerminalMessageBlock.error(message: _validationMessage!),
-            ],
             const SizedBox(height: 4),
           ],
         ),
@@ -1831,7 +2081,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
     final submitButton = FilledButton.icon(
       onPressed: _submit,
       icon: const Icon(Icons.save_alt_rounded),
-      label: const Text('Kaydet'),
+      label: const Text('Cihaza Kaydet'),
     );
 
     return TerminalFormActionRow(cancel: documentButton, submit: submitButton);
@@ -2013,6 +2263,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
         onQuantityChanged: (_) => setState(() {}),
         secondaryQuantityController: line.acceptedQuantityController,
         secondaryQuantityLabel: 'Fiili Miktar*',
+        secondaryQuantityEnabled: !line.requiresZeroAcceptance,
         secondaryMaximumQuantity: line.dispatchQuantity,
         onSecondaryQuantityChanged: (_) => setState(() {}),
         secondaryQuantityValidator: (_) {
@@ -2053,7 +2304,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
         footerBanner: line.returnQuantity > 0
             ? TerminalMessageBlock.info(
                 message:
-                    'Iade farki ${AppFormatters.quantity(line.returnQuantity)}. ${_autoCreateReturnForPartialAcceptance ? 'Firma iadesi olusur, e-irsaliye manuel gonderilir.' : 'Otomatik iade kapali; fark manuel iade bekler.'}',
+                    'Iade farki ${AppFormatters.quantity(line.returnQuantity)}. ${_shouldAutoCreateReturn ? 'Firma iadesi olusur, e-irsaliye manuel gonderilir.' : 'Otomatik iade kapali; fark manuel iade bekler.'}',
               )
             : null,
       );
@@ -2208,10 +2459,12 @@ class _OfflineCompanyAcceptanceCreateSheetState
             setState(() {
               _allowOrderOverReceiving = value ?? false;
             });
+            _draftSession.scheduleSave();
           },
         ),
         CheckboxListTile(
-          value: _autoCreateReturnForPartialAcceptance,
+          value: _shouldAutoCreateReturn,
+          enabled: !_hasZeroAcceptanceOnlyLine,
           title: const Text('Eksik kabul farki icin firma iadesi olustur'),
           subtitle: const Text(
             'E-irsaliye otomatik gonderilmez; iade evragindan manuel gonderilir.',
@@ -2221,6 +2474,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
             setState(() {
               _autoCreateReturnForPartialAcceptance = value ?? true;
             });
+            _draftSession.scheduleSave();
           },
         ),
       ],
@@ -2325,6 +2579,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
   Widget _buildAcceptedQuantityField(_OfflineCompanyAcceptanceLineDraft line) {
     return TerminalQuantityStepper(
+      enabled: !line.requiresZeroAcceptance,
       controller: line.acceptedQuantityController,
       label: 'Fiili Miktar*',
       dense: true,
@@ -2420,6 +2675,37 @@ class _OfflineCompanyAcceptanceLineDraft {
 
   SearchProductLookupItem? selectedProduct;
   String? orderGuid;
+  bool forceZeroAcceptance = false;
+  bool get requiresZeroAcceptance =>
+      forceZeroAcceptance || (selectedProduct?.requiresZeroAcceptance ?? false);
+
+  void enforceZeroAcceptance() {
+    forceZeroAcceptance = true;
+    acceptedQuantityController.text = '0';
+  }
+
+  Map<String, TextEditingController> get fields => {
+    'lookup': lookupController,
+    'stockCode': stockCodeController,
+    'stockName': stockNameController,
+    'barcode': barcodeController,
+    'dispatchQuantity': dispatchQuantityController,
+    'acceptedQuantity': acceptedQuantityController,
+    'unitPrice': unitPriceController,
+    'unitPointer': unitPointerController,
+    'description': descriptionController,
+    'partyCode': partyCodeController,
+    'lotNo': lotNoController,
+    'projectCode': projectCodeController,
+    'lastConsumingDate': lastConsumingDateController,
+  };
+
+  Map<String, dynamic> toJson() => {
+    for (final field in fields.entries) field.key: field.value.text,
+    'orderGuid': orderGuid,
+    'selectedProduct': selectedProduct?.toJson(),
+    'forceZeroAcceptance': forceZeroAcceptance,
+  };
 
   double get dispatchQuantity =>
       _readDouble(dispatchQuantityController.text, fallback: 0);
@@ -2455,7 +2741,9 @@ class _OfflineCompanyAcceptanceLineDraft {
         ),
       );
     }
-    if (acceptedQuantityController.text.trim().isEmpty) {
+    if (requiresZeroAcceptance) {
+      enforceZeroAcceptance();
+    } else if (acceptedQuantityController.text.trim().isEmpty) {
       acceptedQuantityController.text = _formatQuantity(
         productEntryController.unitMultiplierQuantity(
           product.matchedUnitMultiplier,
@@ -2483,6 +2771,7 @@ class _OfflineCompanyAcceptanceLineDraft {
     lastConsumingDateController.clear();
     selectedProduct = null;
     orderGuid = null;
+    forceZeroAcceptance = false;
   }
 
   void dispose() {

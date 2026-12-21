@@ -34,7 +34,7 @@ class CreateDraftSession with WidgetsBindingObserver {
   }
 
   void scheduleSave() {
-    if (_disposed || draft == null || repository == null) {
+    if (_disposed || _submitted || draft == null || repository == null) {
       return;
     }
 
@@ -43,7 +43,7 @@ class CreateDraftSession with WidgetsBindingObserver {
     // Large PDA forms can contain thousands of product rows. Coalesce rapid
     // scanner/text changes so the full draft is not serialized on every key.
     _timer = Timer(const Duration(milliseconds: 300), () {
-      unawaited(flush());
+      unawaited(_flushInBackground());
     });
   }
 
@@ -95,6 +95,15 @@ class CreateDraftSession with WidgetsBindingObserver {
     _submitted = true;
   }
 
+  Future<void> _flushInBackground() async {
+    try {
+      await flush();
+    } catch (error, stackTrace) {
+      debugPrint('Draft autosave failed; changes remain dirty: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
+  }
+
   void markSubmittedWithoutFlush() {
     _timer?.cancel();
     _timer = null;
@@ -115,7 +124,7 @@ class CreateDraftSession with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
     if (!_submitted) {
-      unawaited(flush());
+      unawaited(_flushInBackground());
     }
     _disposed = true;
   }
@@ -127,7 +136,9 @@ class CreateDraftSession with WidgetsBindingObserver {
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
       _timer?.cancel();
-      unawaited(flush());
+      if (!_submitted) {
+        unawaited(_flushInBackground());
+      }
     }
   }
 }

@@ -10,6 +10,34 @@ import 'package:furpa_merkez_terminal/features/shipping_operations/outgoing_ware
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
 
 void main() {
+  test('confirmed save returns before a slow list refresh completes', () async {
+    final repository = _SlowRefreshShipmentsRepository();
+    final controller = OutgoingWarehouseShipmentsController(
+      repository: repository,
+      accessToken: 'token',
+      defaultWarehouseNo: '110',
+    );
+    final result = await controller
+        .createShipment(
+          WarehouseShipmentCreateRequest(
+            targetWarehouseNo: 50,
+            transitWarehouseNo: 60,
+            movementDate: DateTime(2026, 12, 21),
+            documentDate: DateTime(2026, 12, 21),
+            documentNo: '',
+            description: '',
+            lines: const [],
+          ),
+        )
+        .timeout(const Duration(seconds: 2));
+    expect(result, isNotNull);
+    expect(controller.isCreating, isFalse);
+    expect(repository.refresh.isCompleted, isFalse);
+    repository.refresh.complete(const []);
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.createError, isNull);
+    controller.dispose();
+  });
   test(
     'loadShipments keeps detail closed until a record is selected',
     () async {
@@ -66,6 +94,7 @@ void main() {
     );
 
     expect(result?.documentNoLabel, 'F110.0');
+    await Future<void>.delayed(Duration.zero);
     expect(controller.selectedShipment?.documentNoLabel, 'F110.0');
     expect(controller.selectedShipmentDetail?.header.documentNoLabel, 'F110.0');
   });
@@ -207,6 +236,17 @@ void main() {
       );
     },
   );
+}
+
+class _SlowRefreshShipmentsRepository
+    extends _FakeOutgoingWarehouseShipmentsRepository {
+  final refresh = Completer<List<WarehouseShipmentListItem>>();
+
+  @override
+  Future<List<WarehouseShipmentListItem>> fetchShipments({
+    required String accessToken,
+    required WarehouseShipmentListFilter filter,
+  }) => refresh.future;
 }
 
 class _FakeOutgoingWarehouseShipmentsRepository

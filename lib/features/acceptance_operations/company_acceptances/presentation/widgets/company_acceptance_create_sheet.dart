@@ -1458,6 +1458,7 @@ class _CompanyAcceptanceCreateSheetState
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return;
     final form = _formKey.currentState;
 
     if (form == null || !validateCreateForm(_formKey)) {
@@ -1677,6 +1678,8 @@ class _CompanyAcceptanceCreateSheetState
       _lookupError = null;
     });
     try {
+      await _draftSession.complete();
+      if (!mounted) return;
       final decision = await onSubmitRequest(request);
       if (!mounted) {
         return;
@@ -1689,6 +1692,7 @@ class _CompanyAcceptanceCreateSheetState
         return;
       }
 
+      _draftSession.resumeAfterFailedSubmit();
       setState(() {
         _isSubmitting = false;
         if (decision.renewClientRequestId) {
@@ -1702,6 +1706,7 @@ class _CompanyAcceptanceCreateSheetState
         _draftSession.scheduleSave();
       }
     } catch (error) {
+      _draftSession.resumeAfterFailedSubmit();
       if (!mounted) {
         return;
       }
@@ -1952,75 +1957,103 @@ class _CompanyAcceptanceCreateSheetState
     final isDocumentStep = _step == _CompanyAcceptanceCreateStep.document;
     final keyboardVisible = MediaQuery.viewInsetsOf(context).bottom > 0;
 
-    return Stack(
-      children: <Widget>[
-        AbsorbPointer(
-          absorbing: _isSubmitting || _submissionLocked,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
-            child: Form(
-              key: _formKey,
-              autovalidateMode: createFormAutovalidateMode,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  TerminalSheetHeader(
-                    title: 'Yeni Firma Mal Kabul',
-                    badges: <Widget>[
-                      TerminalLineCountBadge(
-                        count: _filledLineIndexes().length,
+    return PopScope(
+      canPop: !_isSubmitting,
+      child: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              children: <Widget>[
+                AbsorbPointer(
+                  absorbing: _isSubmitting || _submissionLocked,
+                  child: ExcludeFocus(
+                    excluding: _isSubmitting || _submissionLocked,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+                      child: Form(
+                        key: _formKey,
+                        autovalidateMode: createFormAutovalidateMode,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: <Widget>[
+                            TerminalSheetHeader(
+                              title: 'Yeni Firma Mal Kabul',
+                              badges: <Widget>[
+                                TerminalLineCountBadge(
+                                  count: _filledLineIndexes().length,
+                                ),
+                              ],
+                              padding: EdgeInsets.zero,
+                            ),
+                            if (!keyboardVisible) ...<Widget>[
+                              const SizedBox(height: 4),
+                              _buildStepSelector(),
+                              const SizedBox(height: 5),
+                            ] else
+                              const SizedBox(height: 2),
+                            Expanded(
+                              key: const ValueKey<String>(
+                                'company-acceptance-step-body',
+                              ),
+                              child: isDocumentStep
+                                  ? _buildDocumentStep()
+                                  : _buildLinesStep(),
+                            ),
+                          ],
+                        ),
                       ),
-                    ],
-                    padding: EdgeInsets.zero,
+                    ),
                   ),
-                  if (!keyboardVisible) ...<Widget>[
-                    const SizedBox(height: 4),
-                    _buildStepSelector(),
-                    const SizedBox(height: 5),
-                  ] else
-                    const SizedBox(height: 2),
-                  Expanded(
-                    key: const ValueKey<String>('company-acceptance-step-body'),
-                    child: isDocumentStep
-                        ? _buildDocumentStep()
-                        : _buildLinesStep(),
+                ),
+                if (_isSubmitting)
+                  const Positioned.fill(
+                    child: ColoredBox(
+                      color: Color(0x99FFFFFF),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            CircularProgressIndicator(),
+                            SizedBox(height: 12),
+                            Text('Kaydediliyor, sonuc kontrol ediliyor...'),
+                          ],
+                        ),
+                      ),
+                    ),
                   ),
-                ],
-              ),
+              ],
             ),
           ),
-        ),
-        if (_isSubmitting)
-          const Positioned.fill(
-            child: ColoredBox(
-              color: Color(0x99FFFFFF),
-              child: Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: <Widget>[
-                    CircularProgressIndicator(),
-                    SizedBox(height: 12),
-                    Text('Kaydediliyor, sonuc kontrol ediliyor...'),
+          if (_submissionLocked && !_isSubmitting)
+            SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.arrow_back_rounded),
+                        label: const Text('Listeye Don'),
+                      ),
+                    ),
+                    if (_retryWithSnapshot) ...[
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: FilledButton.icon(
+                          onPressed: _submit,
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: const Text('Tekrar Dene'),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
             ),
-          ),
-        if (_retryWithSnapshot)
-          Positioned(
-            left: 12,
-            right: 12,
-            bottom: 12,
-            child: SafeArea(
-              top: false,
-              child: FilledButton.icon(
-                onPressed: _submit,
-                icon: const Icon(Icons.refresh_rounded),
-                label: const Text('Tekrar Dene'),
-              ),
-            ),
-          ),
-      ],
+        ],
+      ),
     );
   }
 
@@ -2104,12 +2137,14 @@ class _CompanyAcceptanceCreateSheetState
         TerminalCreateInputDock(
           padding: const EdgeInsets.only(bottom: 4),
           compactChild: _buildEntryLineCard(),
+          status: _lookupError == null
+              ? null
+              : Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: TerminalMessageBlock.error(message: _lookupError!),
+                ),
           children: <Widget>[
             _buildLineStepSummary(),
-            if (_lookupError != null) ...<Widget>[
-              const SizedBox(height: 4),
-              TerminalMessageBlock.error(message: _lookupError!),
-            ],
             const SizedBox(height: 4),
           ],
         ),

@@ -633,7 +633,9 @@ class ShellModuleRegistry {
         keywords: const <String>['offline sayim'],
         allowWhenWarehouseContextUnavailable: true,
         builder: (context) => OfflineInventoryCountsPage(
+          useLocalCatalog: true,
           key: context.pageKey,
+          draftRepository: createDraftRepository,
           offlineRepository: offlineInventoryCountsRepository,
           onlineRepository: inventoryCountsRepository,
           accessToken: context.accessToken,

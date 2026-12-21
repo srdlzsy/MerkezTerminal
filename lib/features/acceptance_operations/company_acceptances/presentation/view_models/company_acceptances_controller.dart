@@ -174,7 +174,7 @@ class CompanyAcceptancesController extends ChangeNotifier
       _isCreating = false;
       notifySafely();
 
-      await refreshAfterSuccessfulCreate(
+      refreshAfterSuccessfulCreate(
         () => loadAcceptances(
           preferredDocumentSerie: result.documentSerie,
           preferredDocumentOrderNo: result.documentOrderNo,

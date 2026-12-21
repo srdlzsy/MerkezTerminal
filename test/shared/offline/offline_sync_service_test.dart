@@ -13,6 +13,76 @@ import 'package:furpa_merkez_terminal/shared/offline/offline_record_status.dart'
 import 'package:furpa_merkez_terminal/shared/offline/offline_sync_service.dart';
 
 void main() {
+  test(
+    'mismatched create result retains submitted snapshot without retry permission',
+    () async {
+      final remote = _FakeCompanyAcceptancesRepository()
+        ..createResult = _buildCompanyAcceptanceResult(documentOrderNo: 999);
+      final local = _FakeOfflineCompanyAcceptancesRepository();
+      final service = OfflineSyncService(
+        inventoryRepository: _FakeInventoryCountsRepository(),
+        companyAcceptanceRepository: remote,
+        offlineInventoryRepository: _FakeOfflineInventoryCountsRepository(),
+        offlineCompanyAcceptanceRepository: local,
+      );
+      final result = await service.submitCompanyAcceptance(
+        accessToken: 'token',
+        userId: 'user-1',
+        warehouseNo: '110',
+        request: _buildCompanyAcceptanceRequest(
+          clientRequestId: 'wrong-result',
+        ),
+      );
+      expect(result.status, OfflineSubmissionStatus.needsReview);
+      final saved = local.savedDrafts.single;
+      expect(saved.effectiveClientRequestId, 'wrong-result');
+      expect(saved.retryable, isFalse);
+      expect(saved.errorCode, 'LOCAL_CREATE_RESULT_MISMATCH');
+      expect(saved.lines, hasLength(1));
+      expect(remote.createCallCount, 1);
+    },
+  );
+
+  for (final result in <CompanyAcceptanceCreateResult?>[
+    null,
+    _buildCompanyAcceptanceResult(documentOrderNo: 999),
+  ]) {
+    test(
+      'completed status without matching document keeps recovery snapshot ($result)',
+      () async {
+        final remote = _FakeCompanyAcceptancesRepository()
+          ..offlineSyncStatus = CompanyAcceptanceOfflineSyncStatus(
+            clientRequestId: 'completed-mismatch',
+            operationCode: 'company-acceptance-create',
+            status: 'Completed',
+            createdAtUtc: DateTime.now().toUtc(),
+            completedAtUtc: DateTime.now().toUtc(),
+            errorMessage: null,
+            result: result,
+          );
+        final local = _FakeOfflineCompanyAcceptancesRepository();
+        final service = OfflineSyncService(
+          inventoryRepository: _FakeInventoryCountsRepository(),
+          companyAcceptanceRepository: remote,
+          offlineInventoryRepository: _FakeOfflineInventoryCountsRepository(),
+          offlineCompanyAcceptanceRepository: local,
+        );
+        final draft = _buildCompanyAcceptanceDraft(
+          clientRequestId: 'completed-mismatch',
+          hasBeenSubmitted: true,
+        );
+        await local.saveDraft(draft);
+        final outcome = await service.syncCompanyAcceptanceDraft(
+          accessToken: 'token',
+          draft: draft,
+          statusCheckOnly: true,
+        );
+        expect(outcome.status, OfflineDraftSyncResultStatus.failed);
+        expect(local.savedDrafts.single.retryable, isFalse);
+        expect(remote.createCallCount, 0);
+      },
+    );
+  }
   late _FakeInventoryCountsRepository inventoryRepository;
   late _FakeOfflineInventoryCountsRepository offlineInventoryRepository;
   late _FakeCompanyAcceptancesRepository companyAcceptanceRepository;
@@ -576,7 +646,7 @@ void main() {
             completedAtUtc: DateTime.utc(2026, 10, 19, 8, 1),
             errorMessage: null,
             recommendedAction: 'Completed',
-            result: _buildCompanyAcceptanceResult(documentOrderNo: 84),
+            result: _buildCompanyAcceptanceResult(documentOrderNo: 1001),
           ),
         ]);
 
@@ -590,7 +660,7 @@ void main() {
       );
 
       expect(result.status, OfflineSubmissionStatus.recovered);
-      expect(result.onlineResult?.documentOrderNo, 84);
+      expect(result.onlineResult?.documentOrderNo, 1001);
       expect(companyAcceptanceRepository.fetchOfflineSyncStatusCallCount, 2);
       expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
     },
@@ -890,7 +960,7 @@ void main() {
           createdAtUtc: DateTime.utc(2026, 4, 23, 8),
           completedAtUtc: DateTime.utc(2026, 4, 23, 8, 1),
           errorMessage: null,
-          result: _buildCompanyAcceptanceResult(documentOrderNo: 42),
+          result: _buildCompanyAcceptanceResult(documentOrderNo: 1001),
         );
 
       final result = await service.submitCompanyAcceptance(
@@ -903,7 +973,7 @@ void main() {
       );
 
       expect(result.status, OfflineSubmissionStatus.recovered);
-      expect(result.onlineResult?.documentOrderNo, 42);
+      expect(result.onlineResult?.documentOrderNo, 1001);
       expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
     },
   );
@@ -1626,6 +1696,7 @@ class _FakeOfflineInventoryCountsRepository
 class _FakeCompanyAcceptancesRepository
     implements CompanyAcceptancesRepository {
   ApiException? createError;
+  CompanyAcceptanceCreateResult? createResult;
   ApiException? offlineSyncError;
   CompanyAcceptanceOfflineSyncStatus? offlineSyncStatus;
   final List<CompanyAcceptanceOfflineSyncStatus> offlineSyncStatuses =
@@ -1648,7 +1719,8 @@ class _FakeCompanyAcceptancesRepository
       throw error;
     }
 
-    return _buildCompanyAcceptanceResult(documentOrderNo: 41);
+    return createResult ??
+        _buildCompanyAcceptanceResult(documentOrderNo: request.documentOrderNo);
   }
 
   @override

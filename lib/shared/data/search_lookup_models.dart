@@ -141,6 +141,57 @@ class SearchProductLookupItem {
   double get companyAcceptanceUnitPrice =>
       purchasePrice > 0 ? purchasePrice : 0;
 
+  Map<String, dynamic> toJson() => <String, dynamic>{
+    'warehouseNo': warehouseNo,
+    'barcode': barcode,
+    'stockCode': stockCode,
+    'stockName': stockName,
+    'price': price,
+    'priceTypeCode': priceTypeCode,
+    'purchasePrice': purchasePrice,
+    'purchaseGrossPrice': purchaseGrossPrice,
+    'purchasePriceSource': purchasePriceSource,
+    'purchaseSupplierCode': purchaseSupplierCode,
+    'modelCode': modelCode,
+    'procurementType': procurementType,
+    'sourceWarehouses': sourceWarehouses
+        .map(
+          (item) => <String, dynamic>{
+            'warehouseNo': item.warehouseNo,
+            'warehouseName': item.warehouseName,
+          },
+        )
+        .toList(growable: false),
+    'hasPurchaseRequirement': hasPurchaseRequirement,
+    'unitName': unitName,
+    'unitMultiplier': unitMultiplier,
+    'matchedUnitMultiplier': matchedUnitMultiplier,
+    'secondaryUnitName': secondaryUnitName,
+    'secondaryUnitMultiplier': secondaryUnitMultiplier,
+    'salesBlockCode': salesBlockCode,
+    'orderBlockCode': orderBlockCode,
+    'goodsAcceptanceBlockCode': goodsAcceptanceBlockCode,
+    'isSalesBlocked': isSalesBlocked,
+    'isOrderBlocked': isOrderBlocked,
+    'isGoodsAcceptanceBlocked': isGoodsAcceptanceBlocked,
+    'productManagerCode': productManagerCode,
+    'warehouseName': warehouseName,
+    'currentStockQuantity': currentStockQuantity,
+    'hasStock': hasStock,
+    'requestedBarcode': requestedBarcode,
+    'lookupBarcode': lookupBarcode,
+    'isVariableWeightBarcode': isVariableWeightBarcode,
+    'embeddedQuantity': embeddedQuantity,
+    'embeddedQuantityUnit': embeddedQuantityUnit,
+    'isBarcodeCheckDigitValid': isBarcodeCheckDigitValid,
+    'isPassive': isPassive,
+    'isDelisted': isDelisted,
+    'delistReason': delistReason,
+    'isUsableInOperation': isUsableInOperation,
+    'operationDecisionCode': operationDecisionCode,
+    'operationDecision': operationDecision,
+  };
+
   factory SearchProductLookupItem.fromJson(JsonMap json) {
     return SearchProductLookupItem(
       warehouseNo: _readInt(json['warehouseNo']),

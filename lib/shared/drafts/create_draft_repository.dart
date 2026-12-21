@@ -50,26 +50,16 @@ class LocalCreateDraftRepository implements CreateDraftRepository {
 
   @override
   Future<void> saveDraft(CreateDraft draft) async {
-    final drafts = await _readAllDrafts();
-    final updatedDrafts = _pruneDrafts(<CreateDraft>[
-      draft,
-      ...drafts.where((item) => item.id != draft.id),
-    ]);
-    await _database.writeTable(
-      _storageKey,
-      updatedDrafts.map((item) => item.toJson()).toList(growable: false),
+    await _mutateDrafts(
+      (drafts) =>
+          _pruneDrafts([draft, ...drafts.where((item) => item.id != draft.id)]),
     );
   }
 
   @override
   Future<void> deleteDraft(String id) async {
-    final drafts = await _readAllDrafts();
-    await _database.writeTable(
-      _storageKey,
-      drafts
-          .where((item) => item.id != id)
-          .map((item) => item.toJson())
-          .toList(growable: false),
+    await _mutateDrafts(
+      (drafts) => drafts.where((item) => item.id != id).toList(),
     );
   }
 
@@ -79,29 +69,23 @@ class LocalCreateDraftRepository implements CreateDraftRepository {
     required String userId,
     required String warehouseNo,
   }) async {
-    final drafts = await _readAllDrafts();
-    await _database.writeTable(
-      _storageKey,
-      drafts
+    await _mutateDrafts(
+      (drafts) => drafts
           .where(
             (draft) =>
                 draft.moduleKey != moduleKey ||
                 draft.userId != userId ||
                 draft.warehouseNo != warehouseNo,
           )
-          .map((item) => item.toJson())
           .toList(growable: false),
     );
   }
 
   Future<List<CreateDraft>> _readAndPruneDrafts() async {
     final drafts = await _readAllDrafts();
-    final prunedDrafts = _pruneDrafts(drafts);
+    var prunedDrafts = _pruneDrafts(drafts);
     if (prunedDrafts.length != drafts.length) {
-      await _database.writeTable(
-        _storageKey,
-        prunedDrafts.map((item) => item.toJson()).toList(growable: false),
-      );
+      await _mutateDrafts((current) => prunedDrafts = _pruneDrafts(current));
     }
     return prunedDrafts;
   }
@@ -136,4 +120,22 @@ class LocalCreateDraftRepository implements CreateDraftRepository {
         .where((item) => item.id.isNotEmpty)
         .toList(growable: false);
   }
+
+  Future<void> _mutateDrafts(
+    List<CreateDraft> Function(List<CreateDraft>) mutate,
+  ) => runLocalTableOperation(_database, _storageKey, () async {
+    List<Map<String, dynamic>> change(List<Map<String, dynamic>> rows) =>
+        mutate(
+          rows.map(CreateDraft.fromJson).toList(),
+        ).map((draft) => draft.toJson()).toList(growable: false);
+    final database = _database;
+    if (database is AtomicLocalDatabase) {
+      await database.mutateTable(_storageKey, change);
+    } else {
+      await database.writeTable(
+        _storageKey,
+        change(await database.readTable(_storageKey)),
+      );
+    }
+  });
 }

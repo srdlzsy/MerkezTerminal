@@ -7,6 +7,30 @@ import 'package:furpa_merkez_terminal/shared/offline/offline_record_status.dart'
 import '../../support/memory_local_database.dart';
 
 void main() {
+  test(
+    'concurrent saves and completion do not lose or resurrect documents',
+    () async {
+      final database = MemoryLocalDatabase();
+      final repository = LocalOfflineInventoryCountsRepository(
+        database: database,
+      );
+      final other = LocalOfflineInventoryCountsRepository(database: database);
+      final a = _inventoryDraft('a');
+      final b = _inventoryDraft('b');
+      await Future.wait([repository.saveDraft(a), other.saveDraft(b)]);
+      expect(
+        await repository.fetchDrafts(userId: 'user-1', warehouseNo: '110'),
+        hasLength(2),
+      );
+      await Future.wait([
+        repository.completeDraft(a.id),
+        other.saveDraft(a),
+        other.saveDraft(b),
+      ]);
+      expect(await repository.findDraft(a.id), isNull);
+      expect(await repository.findDraft(b.id), isNotNull);
+    },
+  );
   test('completed inventory draft cannot be saved or restored again', () async {
     final repository = LocalOfflineInventoryCountsRepository(
       database: MemoryLocalDatabase(),

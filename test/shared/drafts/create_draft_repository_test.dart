@@ -6,6 +6,68 @@ import '../../support/memory_local_database.dart';
 
 void main() {
   test(
+    'concurrent repositories preserve independent saves and scoped deletes',
+    () async {
+      final database = MemoryLocalDatabase();
+      final firstRepository = LocalCreateDraftRepository(database: database);
+      final secondRepository = LocalCreateDraftRepository(database: database);
+      CreateDraft draft(String module) => CreateDraft.empty(
+        moduleKey: module,
+        userId: '7',
+        warehouseNo: '50',
+        title: module,
+      );
+      final first = draft('count');
+      final second = draft('acceptance');
+      await Future.wait([
+        firstRepository.saveDraft(first),
+        secondRepository.saveDraft(second),
+      ]);
+      expect(
+        await firstRepository.fetchDrafts(
+          moduleKey: 'count',
+          userId: '7',
+          warehouseNo: '50',
+        ),
+        hasLength(1),
+      );
+      expect(
+        await secondRepository.fetchDrafts(
+          moduleKey: 'acceptance',
+          userId: '7',
+          warehouseNo: '50',
+        ),
+        hasLength(1),
+      );
+      await Future.wait([
+        firstRepository.deleteDrafts(
+          moduleKey: 'count',
+          userId: '7',
+          warehouseNo: '50',
+        ),
+        secondRepository.saveDraft(
+          second.copyWith(payload: {'quantity': '0,32'}),
+        ),
+      ]);
+      expect(
+        await firstRepository.fetchDrafts(
+          moduleKey: 'count',
+          userId: '7',
+          warehouseNo: '50',
+        ),
+        isEmpty,
+      );
+      expect(
+        (await secondRepository.fetchDrafts(
+          moduleKey: 'acceptance',
+          userId: '7',
+          warehouseNo: '50',
+        )).single.payload['quantity'],
+        '0,32',
+      );
+    },
+  );
+  test(
     'stores and filters create drafts by module, user and warehouse',
     () async {
       final repository = LocalCreateDraftRepository(

@@ -4,6 +4,35 @@ import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 void main() {
+  testWidgets(
+    'critical dock status remains visible on small PDA with keyboard',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: MediaQuery(
+              data: MediaQueryData(
+                size: Size(320, 533),
+                viewInsets: EdgeInsets.only(bottom: 220),
+              ),
+              child: TerminalCreateInputDock(
+                compactChild: Text('Barcode input'),
+                status: Text('Result uncertain: do not resend'),
+                children: [Text('Collapsible document header')],
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Collapsible document header'), findsNothing);
+      expect(find.text('Barcode input').hitTestable(), findsOneWidget);
+      expect(
+        find.text('Result uncertain: do not resend').hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
   testWidgets('compact info grid keeps two columns on a narrow PDA card', (
     tester,
   ) async {

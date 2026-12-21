@@ -27,6 +27,7 @@ class HomeDashboard extends StatelessWidget {
     this.onCheckForUpdate,
     this.onInstallUpdate,
     this.onOpenOfflineQueue,
+    this.onOpenOfflineWork,
     this.onRefreshCatalogs,
     this.isRefreshingCatalogs = false,
     this.catalogStatusMessage,
@@ -52,6 +53,7 @@ class HomeDashboard extends StatelessWidget {
   final VoidCallback? onCheckForUpdate;
   final VoidCallback? onInstallUpdate;
   final VoidCallback? onOpenOfflineQueue;
+  final VoidCallback? onOpenOfflineWork;
   final VoidCallback? onRefreshCatalogs;
   final bool isRefreshingCatalogs;
   final String? catalogStatusMessage;
@@ -68,6 +70,18 @@ class HomeDashboard extends StatelessWidget {
         12 + MediaQuery.paddingOf(context).bottom,
       ),
       children: <Widget>[
+        if (onOpenOfflineWork != null) ...<Widget>[
+          OutlinedButton.icon(
+            key: const ValueKey<String>('home-offline-work-action'),
+            onPressed: onOpenOfflineWork,
+            icon: const Icon(Icons.offline_pin_outlined),
+            label: const Text('Internetsiz Islem'),
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size.fromHeight(44),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
         _UserSummary(
           user: user,
           offlineQueueCount: offlineQueueCount,

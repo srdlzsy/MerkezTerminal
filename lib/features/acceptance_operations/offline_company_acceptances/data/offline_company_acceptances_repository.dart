@@ -53,7 +53,10 @@ class LocalOfflineCompanyAcceptancesRepository
   }
 
   @override
-  Future<void> saveDraft(OfflineCompanyAcceptanceDraft draft) async {
+  Future<void> saveDraft(OfflineCompanyAcceptanceDraft draft) =>
+      runLocalTableOperation(_database, _storageKey, () => _saveDraft(draft));
+
+  Future<void> _saveDraft(OfflineCompanyAcceptanceDraft draft) async {
     if ((await _readCompletedIds()).contains(draft.id)) {
       return;
     }
@@ -84,7 +87,10 @@ class LocalOfflineCompanyAcceptancesRepository
   }
 
   @override
-  Future<void> completeDraft(String id) async {
+  Future<void> completeDraft(String id) =>
+      runLocalTableOperation(_database, _storageKey, () => _completeDraft(id));
+
+  Future<void> _completeDraft(String id) async {
     final normalizedId = id.trim();
     if (normalizedId.isEmpty) {
       return;
@@ -107,11 +113,14 @@ class LocalOfflineCompanyAcceptancesRepository
         },
       ];
     });
-    await deleteDraft(normalizedId);
+    await _deleteDraft(normalizedId);
   }
 
   @override
-  Future<void> deleteDraft(String id) async {
+  Future<void> deleteDraft(String id) =>
+      runLocalTableOperation(_database, _storageKey, () => _deleteDraft(id));
+
+  Future<void> _deleteDraft(String id) async {
     final drafts = await _readAllDrafts();
     final updated = drafts
         .where((item) => item.id != id)

@@ -5,6 +5,49 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
 
 void main() {
+  testWidgets(
+    'local save does not imply a server write while storage is busy',
+    (tester) async {
+      final saved = Completer<bool>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: TextButton(
+                onPressed: () {
+                  unawaited(
+                    openTerminalCreatePage<String>(
+                      context: context,
+                      title: 'Offline Sayim',
+                      localSaveOnly: true,
+                      builder: (context) => FilledButton(
+                        onPressed: () =>
+                            TerminalCreateSubmitScope.submit(context, 'yerel'),
+                        child: const Text('Cihaza Kaydet'),
+                      ),
+                      onSubmit: (_) => saved.future,
+                    ),
+                  );
+                },
+                child: const Text('Yeni'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Yeni'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Cihaza Kaydet'));
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Cihaza kaydediliyor...'), findsOneWidget);
+      expect(find.textContaining('Mikro sonucu'), findsNothing);
+      expect(find.text('Sunucuya gonderiliyor...'), findsNothing);
+      saved.complete(true);
+      await tester.pumpAndSettle();
+      expect(find.text('Yeni'), findsOneWidget);
+    },
+  );
+
   testWidgets('keeps create form open until inline submit succeeds', (
     tester,
   ) async {

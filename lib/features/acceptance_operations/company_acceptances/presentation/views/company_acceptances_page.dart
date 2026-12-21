@@ -353,7 +353,7 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
             return;
           }
           await _deleteFormDraftBestEffort(draft);
-          await refreshAfterSuccessfulCreate(
+          refreshAfterSuccessfulCreate(
             () => _controller.loadAcceptances(
               preferredDocumentSerie: result?.documentSerie,
               preferredDocumentOrderNo: result?.documentOrderNo,
@@ -567,7 +567,7 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
             );
           }
           await _deleteFormDraftBestEffort(draft);
-          await refreshAfterSuccessfulCreate(
+          refreshAfterSuccessfulCreate(
             () => _controller.loadAcceptances(
               preferredDocumentSerie: result?.documentSerie,
               preferredDocumentOrderNo: result?.documentOrderNo,
@@ -613,16 +613,18 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
             closeForm: false,
             allowRetry: false,
             message:
-                'Kayit sonucu henuz kesinlesmedi. Form ve taslak korundu; '
-                'sonuc kesinlesmeden ikinci evrak gonderilmeyecek.',
+                'Sonuc bekleniyor; bilgiler cihazda korundu. Listeye Don ile '
+                'diger islemlere devam edebilir, Offline Firma Mal Kabul '
+                'kaydindan sonucu izleyebilirsiniz.',
           );
         case OfflineSubmissionStatus.needsReview:
           return const CompanyAcceptanceSubmitDecision(
             closeForm: false,
             allowRetry: false,
             message:
-                'Kayit otomatik olarak dogrulanamadi. Bilgiler cihazda '
-                'korundu; ayni evragi yeniden gondermeyin.',
+                'Kayit dogrulanamadi; bilgiler cihazda korundu. Listeye Don '
+                'ile cikip Offline Firma Mal Kabul kaydini kontrol edin. '
+                'Ayni evragi yeniden gondermeyin.',
           );
         case OfflineSubmissionStatus.cancelled:
           return const CompanyAcceptanceSubmitDecision(
@@ -742,7 +744,9 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
       MaterialPageRoute<void>(
         builder: (context) {
           return OfflineCompanyAcceptancesPage(
+            useLocalCatalog: true,
             offlineRepository: widget.offlineRepository,
+            draftRepository: widget.draftRepository,
             onlineRepository: widget.repository,
             ordersRepository: widget.ordersRepository,
             accessToken: widget.accessToken,

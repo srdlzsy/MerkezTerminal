@@ -54,6 +54,7 @@ void main() {
 
     expect(result?.documentNoLabel, 'F110.3694');
     expect(controller.lastAcceptanceResult?.totalReceivedQuantity, 10);
+    await Future<void>.delayed(Duration.zero);
     expect(controller.acceptances, hasLength(1));
     expect(controller.selectedAcceptance, isNull);
     expect(controller.selectedAcceptanceDetail, isNull);

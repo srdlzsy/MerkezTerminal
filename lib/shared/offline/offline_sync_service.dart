@@ -225,6 +225,11 @@ class OfflineSyncService {
         accessToken: accessToken,
         request: request,
       );
+      if (!await _verifyCompanyAcceptanceResult(snapshot, result)) {
+        return const CompanyAcceptanceSubmissionResult(
+          status: OfflineSubmissionStatus.needsReview,
+        );
+      }
       await _completeCompanyAcceptanceDraft(snapshot.id);
       return CompanyAcceptanceSubmissionResult(
         status: OfflineSubmissionStatus.synced,
@@ -265,6 +270,14 @@ class OfflineSyncService {
           initial: recovery,
         );
         if (recovery.status == _CreateRecoveryStatus.completed) {
+          if (!await _verifyCompanyAcceptanceResult(
+            snapshot,
+            recovery.result,
+          )) {
+            return const CompanyAcceptanceSubmissionResult(
+              status: OfflineSubmissionStatus.needsReview,
+            );
+          }
           await _completeCompanyAcceptanceDraft(snapshot.id);
           return CompanyAcceptanceSubmissionResult(
             status: OfflineSubmissionStatus.recovered,
@@ -686,6 +699,12 @@ class OfflineSyncService {
         recheckExisting: recheckExisting,
       );
       if (recovery.status == _CreateRecoveryStatus.completed) {
+        if (!await _verifyCompanyAcceptanceResult(draft, recovery.result)) {
+          return const OfflineDraftSyncResult(
+            status: OfflineDraftSyncResultStatus.failed,
+            message: _invalidCompanyAcceptanceResultMessage,
+          );
+        }
         await _completeCompanyAcceptanceDraft(draft.id);
         return const OfflineDraftSyncResult(
           status: OfflineDraftSyncResultStatus.synced,
@@ -779,10 +798,16 @@ class OfflineSyncService {
     await _offlineCompanyAcceptanceRepository.saveDraft(syncingDraft);
 
     try {
-      await _companyAcceptanceRepository.createAcceptance(
+      final result = await _companyAcceptanceRepository.createAcceptance(
         accessToken: accessToken,
         request: draftToSubmit.toCreateRequest(),
       );
+      if (!await _verifyCompanyAcceptanceResult(syncingDraft, result)) {
+        return const OfflineDraftSyncResult(
+          status: OfflineDraftSyncResultStatus.failed,
+          message: _invalidCompanyAcceptanceResultMessage,
+        );
+      }
       await _completeCompanyAcceptanceDraft(syncingDraft.id);
       return const OfflineDraftSyncResult(
         status: OfflineDraftSyncResultStatus.synced,
@@ -809,6 +834,15 @@ class OfflineSyncService {
         recheckExisting: false,
       );
       if (recovery.status == _CreateRecoveryStatus.completed) {
+        if (!await _verifyCompanyAcceptanceResult(
+          syncingDraft,
+          recovery.result,
+        )) {
+          return const OfflineDraftSyncResult(
+            status: OfflineDraftSyncResultStatus.failed,
+            message: _invalidCompanyAcceptanceResultMessage,
+          );
+        }
         await _completeCompanyAcceptanceDraft(syncingDraft.id);
         return const OfflineDraftSyncResult(
           status: OfflineDraftSyncResultStatus.synced,
@@ -1128,6 +1162,33 @@ class OfflineSyncService {
     if (lastStackTrace != null) {
       debugPrintStack(stackTrace: lastStackTrace);
     }
+  }
+
+  static const _invalidCompanyAcceptanceResultMessage =
+      'Sunucunun dondugu belge bu kayitla dogrulanamadi. Bilgiler cihazda korundu. '
+      'Evragi yeniden gondermeyin. Offline Firma Mal Kabul ekraninda Sonucu Kontrol Et kullanin; '
+      'sorun surerse inceleme bilgisini yetkiliye iletin.';
+
+  Future<bool> _verifyCompanyAcceptanceResult(
+    OfflineCompanyAcceptanceDraft draft,
+    CompanyAcceptanceCreateResult? result,
+  ) async {
+    if (result != null &&
+        result.matchesRequestIdentity(draft.toCreateRequest())) {
+      return true;
+    }
+    await _offlineCompanyAcceptanceRepository.saveDraft(
+      draft.copyWith(
+        status: OfflineRecordStatus.failed,
+        hasBeenSubmitted: true,
+        retryable: false,
+        errorCode: 'LOCAL_CREATE_RESULT_MISMATCH',
+        recommendedAction: 'NeedsReview',
+        lastError: _invalidCompanyAcceptanceResultMessage,
+        lastCheckedAt: DateTime.now(),
+      ),
+    );
+    return false;
   }
 
   Future<void> _completeCompanyAcceptanceDraft(String id) async {

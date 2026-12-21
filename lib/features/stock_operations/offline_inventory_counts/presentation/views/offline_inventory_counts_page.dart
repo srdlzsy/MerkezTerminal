@@ -6,13 +6,19 @@ import 'package:furpa_merkez_terminal/features/stock_operations/inventory_counts
 import 'package:furpa_merkez_terminal/features/stock_operations/inventory_counts/data/models/inventory_count_models.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/models/offline_inventory_count_models.dart';
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/offline_inventory_counts_repository.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_picker.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_session.dart';
 import 'package:furpa_merkez_terminal/shared/formatters/app_formatters.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_product_catalog_repository.dart';
+import 'package:furpa_merkez_terminal/shared/offline/offline_lookup_session.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_record_status.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_sync_service.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_controller.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 import 'package:furpa_merkez_terminal/shared/utils/client_request_id.dart';
+import 'package:furpa_merkez_terminal/shared/utils/completed_create_cleanup.dart';
 import 'package:furpa_merkez_terminal/shared/utils/create_form_validation.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
@@ -33,6 +39,8 @@ class OfflineInventoryCountsPage extends StatefulWidget {
     required this.defaultWarehouseNo,
     required this.userWarehouseName,
     this.standalone = false,
+    this.useLocalCatalog = false,
+    this.draftRepository,
   });
 
   final OfflineInventoryCountsRepository offlineRepository;
@@ -44,6 +52,8 @@ class OfflineInventoryCountsPage extends StatefulWidget {
   final String defaultWarehouseNo;
   final String userWarehouseName;
   final bool standalone;
+  final bool useLocalCatalog;
+  final CreateDraftRepository? draftRepository;
 
   @override
   State<OfflineInventoryCountsPage> createState() =>
@@ -106,21 +116,63 @@ class _OfflineInventoryCountsPageState
       ).showSnackBar(SnackBar(content: Text(message)));
       return;
     }
+    CreateDraft? formDraft;
+    final draftRepository = widget.draftRepository;
+    if (draftRepository != null) {
+      const moduleKey = 'offline.stok-islemleri.sayim-sonuclari';
+      final launch = await showCreateDraftPicker(
+        context: context,
+        repository: draftRepository,
+        moduleKey: moduleKey,
+        userId: widget.currentUserId,
+        warehouseNo: widget.defaultWarehouseNo,
+        createTitle: 'Offline Sayim',
+      );
+      if (launch == null || !mounted) return;
+      formDraft =
+          launch.draft ??
+          CreateDraft.empty(
+            moduleKey: moduleKey,
+            userId: widget.currentUserId,
+            warehouseNo: widget.defaultWarehouseNo,
+            title: 'Offline Sayim',
+          );
+    }
+    if (!mounted) return;
     final draft = await openTerminalCreatePage<OfflineInventoryCountDraft>(
       context: context,
       title: 'Yeni Offline Sayim',
+      localSaveOnly: true,
       builder: (context) {
         return OfflineInventoryCountCreateSheet(
+          useLocalCatalog: widget.useLocalCatalog,
           onlineRepository: widget.onlineRepository,
           accessToken: widget.accessToken,
           currentUserId: widget.currentUserId,
           defaultWarehouseNo: widget.defaultWarehouseNo,
           mobileProductCatalogRepository: widget.mobileProductCatalogRepository,
+          draft: formDraft,
+          draftRepository: draftRepository,
         );
       },
       onSubmit: (draft) async {
         await widget.offlineRepository.saveDraft(draft);
+        if (formDraft != null) {
+          await deleteCompletedDraftBestEffort(
+            draftRepository: draftRepository!,
+            draftId: formDraft.id,
+          );
+        }
         await _loadDrafts();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Sayim cihaza kaydedildi. Sunucuya henuz gonderilmedi.',
+              ),
+            ),
+          );
+        }
         return true;
       },
     );
@@ -219,7 +271,8 @@ class _OfflineInventoryCountsPageState
           children: <Widget>[
             TerminalListHeaderCard(
               title: 'Offline Sayim',
-              subtitle: 'Kaydedilemeyen sayim cihazda taslak olarak korunur.',
+              subtitle:
+                  'Internetsiz giris yapabilirsiniz. Cihaza kayit ile sunucuya gonderim ayridir.',
               infoChips: <Widget>[
                 TerminalInfoChip(
                   label: 'Varsayilan depo',
@@ -247,7 +300,7 @@ class _OfflineInventoryCountsPageState
             ),
             const SizedBox(height: 16),
             SectionCard(
-              title: 'Taslaklar',
+              title: 'Cihazdaki Evraklar',
               subtitle: _isLoading
                   ? 'Yukleniyor...'
                   : '${_drafts.length} taslak bulundu.',
@@ -267,7 +320,8 @@ class _OfflineInventoryCountsPageState
                     )
                   else if (_drafts.isEmpty)
                     const TerminalEmptyState(
-                      message: 'Bekleyen offline sayim taslagi bulunamadi.',
+                      message:
+                          'Gonderim bekleyen sayim yok. Yeni ile internetsiz kayit baslatabilirsiniz.',
                     )
                   else
                     ..._drafts.map((draft) {
@@ -288,9 +342,11 @@ class _OfflineInventoryCountsPageState
                                     : draft.name,
                                 badges: <Widget>[
                                   TerminalBadge(
-                                    label: offlineRecordStatusLabel(
-                                      draft.status,
-                                    ),
+                                    label: !draft.hasBeenSubmitted
+                                        ? 'Cihazda Kayitli'
+                                        : offlineRecordStatusLabel(
+                                            draft.status,
+                                          ),
                                   ),
                                   TerminalBadge(
                                     label: '${draft.lines.length} satir',
@@ -382,8 +438,8 @@ class _OfflineInventoryCountsPageState
                                             ),
                                       label: Text(
                                         isSyncing
-                                            ? 'Kaydediliyor...'
-                                            : 'Kaydet',
+                                            ? 'Gonderiliyor...'
+                                            : 'Sunucuya Gonder',
                                       ),
                                     ),
                                   if (!draft.hasBeenSubmitted ||
@@ -436,6 +492,9 @@ class OfflineInventoryCountCreateSheet extends StatefulWidget {
     required this.currentUserId,
     required this.defaultWarehouseNo,
     required this.mobileProductCatalogRepository,
+    this.draft,
+    this.useLocalCatalog = false,
+    this.draftRepository,
   });
 
   final InventoryCountsRepository onlineRepository;
@@ -443,6 +502,9 @@ class OfflineInventoryCountCreateSheet extends StatefulWidget {
   final String currentUserId;
   final String defaultWarehouseNo;
   final MobileProductCatalogLocalRepository mobileProductCatalogRepository;
+  final CreateDraft? draft;
+  final bool useLocalCatalog;
+  final CreateDraftRepository? draftRepository;
 
   @override
   State<OfflineInventoryCountCreateSheet> createState() =>
@@ -456,6 +518,8 @@ class _OfflineInventoryCountCreateSheetState
   final TextEditingController _nameController = TextEditingController();
   final List<_OfflineLineDraft> _lines = <_OfflineLineDraft>[];
   late final String _draftId;
+  late final CreateDraftSession _draftSession;
+  late final OfflineLookupSession _lookupSession;
   DateTime _documentDate = DateTime.now();
   String? _errorMessage;
   String? _lastAddedProductKey;
@@ -467,12 +531,54 @@ class _OfflineInventoryCountCreateSheetState
   @override
   void initState() {
     super.initState();
-    _draftId = generateClientRequestId();
-    _lines.add(_OfflineLineDraft());
+    final payload = widget.draft?.payload ?? <String, dynamic>{};
+    _lookupSession = OfflineLookupSession(localOnly: widget.useLocalCatalog);
+    _draftId =
+        payload['clientRequestId']?.toString() ?? generateClientRequestId();
+    _nameController.text = payload['name']?.toString() ?? '';
+    _documentDate =
+        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
+        _documentDate;
+    _draftSession = CreateDraftSession(
+      draft: widget.draft,
+      repository: widget.draftRepository,
+      hasContent: () =>
+          _nameController.text.trim().isNotEmpty ||
+          _lines.any((line) => !_isBlankLine(line)),
+      buildTitle: () => _nameController.text.trim().isEmpty
+          ? 'Offline Sayim'
+          : _nameController.text.trim(),
+      buildPayload: () => <String, dynamic>{
+        'clientRequestId': _draftId,
+        'name': _nameController.text,
+        'documentDate': _documentDate.toIso8601String(),
+        'lines': _lines.map((line) => line.toJson()).toList(growable: false),
+      },
+    );
+    _draftSession.listenTo([_nameController]);
+    for (final row in payload['lines'] as List? ?? const []) {
+      if (row is Map) _lines.add(_createLine(Map<String, dynamic>.from(row)));
+    }
+    if (_lines.isEmpty) _lines.add(_createLine());
+  }
+
+  _OfflineLineDraft _createLine([Map<String, dynamic>? payload]) {
+    final line = _OfflineLineDraft();
+    if (payload != null) {
+      for (final field in line.fields.entries) {
+        if (payload.containsKey(field.key)) {
+          field.value.text = payload[field.key].toString();
+        }
+      }
+      line.unitName = payload['unitName']?.toString() ?? 'ADET';
+    }
+    _draftSession.listenTo(line.fields.values);
+    return line;
   }
 
   @override
   void dispose() {
+    _draftSession.dispose();
     _accordionController.dispose();
     _nameController.dispose();
     for (final line in _lines) {
@@ -496,6 +602,7 @@ class _OfflineInventoryCountCreateSheetState
     setState(() {
       _documentDate = pickedDate;
     });
+    _draftSession.scheduleSave();
   }
 
   Future<void> _searchProduct(_OfflineLineDraft line) async {
@@ -518,7 +625,8 @@ class _OfflineInventoryCountCreateSheetState
     if (query.length < 2) {
       unawaited(TerminalFeedback.warning());
       setState(() {
-        _errorMessage = 'Online urun aramak icin en az 2 karakter girilmeli.';
+        _errorMessage =
+            'Urun aramak icin en az 2 karakter girin veya barkod okutun.';
       });
       _refocusLine(line.lookupFocusNode);
       return;
@@ -547,12 +655,11 @@ class _OfflineInventoryCountCreateSheetState
     if (products.isEmpty) {
       unawaited(TerminalFeedback.warning());
       setState(() {
-        _errorMessage = 'Bu aramaya uygun urun bulunamadi.';
+        _errorMessage = _lookupSession.isLocalOnly
+            ? offlineProductNotFoundMessage
+            : 'Bu aramaya uygun urun bulunamadi.';
       });
-      _showFeedback(
-        'Bu aramaya uygun urun bulunamadi.',
-        tone: TerminalFeedbackTone.warning,
-      );
+      _showFeedback(_errorMessage!, tone: TerminalFeedbackTone.warning);
       _refocusLine(line.lookupFocusNode);
       return;
     }
@@ -627,24 +734,25 @@ class _OfflineInventoryCountCreateSheetState
     String query, {
     bool includeDelisted = true,
   }) async {
-    try {
-      return await widget.onlineRepository.searchProducts(
+    return _lookupSession.search(
+      remote: () => widget.onlineRepository.searchProducts(
         accessToken: widget.accessToken,
         warehouseNo: widget.defaultWarehouseNo,
         query: query,
         includeDelisted: includeDelisted,
-      );
-    } on ApiException {
-      final catalogItems = await widget.mobileProductCatalogRepository
-          .searchProducts(warehouseNo: widget.defaultWarehouseNo, query: query);
-      if (catalogItems.isNotEmpty) {
+      ),
+      local: () async {
+        final catalogItems = await widget.mobileProductCatalogRepository
+            .searchProducts(
+              warehouseNo: widget.defaultWarehouseNo,
+              query: query,
+            );
         return catalogItems
             .map((item) => item.toInventoryCountProductLookupItem())
             .where((item) => includeDelisted || !item.needsStatusAttention)
             .toList(growable: false);
-      }
-      rethrow;
-    }
+      },
+    );
   }
 
   Future<void> _scanProductWithCamera(_OfflineLineDraft line) async {
@@ -737,7 +845,7 @@ class _OfflineInventoryCountCreateSheetState
     line.dispose();
 
     if (lineIndex == 0) {
-      _lines[lineIndex] = _OfflineLineDraft();
+      _lines[lineIndex] = _createLine();
       return;
     }
 
@@ -746,8 +854,9 @@ class _OfflineInventoryCountCreateSheetState
 
   void _ensureFreshEntryLine() {
     if (_lines.isEmpty || !_isBlankLine(_lines.first)) {
-      _lines.insert(0, _OfflineLineDraft());
+      _lines.insert(0, _createLine());
     }
+    _draftSession.scheduleSave();
   }
 
   void _focusFreshEntryLine() {
@@ -1065,7 +1174,12 @@ class _OfflineInventoryCountCreateSheetState
           )
           .toList(growable: false),
     );
-    final completed = await TerminalCreateSubmitScope.submit(context, draft);
+    final completed = await TerminalCreateSubmitScope.submit(
+      context,
+      draft,
+      prepare: _draftSession.complete,
+    );
+    if (!completed) _draftSession.resumeAfterFailedSubmit();
     if (completed) {
       unawaited(TerminalFeedback.success());
     }
@@ -1193,7 +1307,7 @@ class _OfflineInventoryCountCreateSheetState
                     submit: FilledButton.icon(
                       onPressed: _submit,
                       icon: const Icon(Icons.save_alt_rounded),
-                      label: const Text('Kaydet'),
+                      label: const Text('Cihaza Kaydet'),
                     ),
                   ),
                 ),
@@ -1347,7 +1461,9 @@ class _OfflineInventoryCountCreateSheetState
                 enabled: !_isProductLookupBusy,
                 textInputAction: TextInputAction.search,
                 onSubmitted: (_) => _searchProduct(line),
-                decoration: const InputDecoration(labelText: 'Online urun ara'),
+                decoration: const InputDecoration(
+                  labelText: 'Barkod / stok / urun',
+                ),
               ),
             ),
             action: FilledButton.icon(
@@ -1400,6 +1516,22 @@ class _OfflineLineDraft {
   final TextEditingController matchedUnitMultiplierController;
   final FocusNode lookupFocusNode = FocusNode();
   String unitName = 'ADET';
+
+  Map<String, TextEditingController> get fields => {
+    'lookup': lookupController,
+    'stockCode': stockCodeController,
+    'stockName': stockNameController,
+    'barcode': barcodeController,
+    'quantity': quantityController,
+    'unitPointer': unitPointerController,
+    'unitMultiplier': unitMultiplierController,
+    'matchedUnitMultiplier': matchedUnitMultiplierController,
+  };
+
+  Map<String, dynamic> toJson() => {
+    for (final field in fields.entries) field.key: field.value.text,
+    'unitName': unitName,
+  };
 
   double get quantity => _readDouble(quantityController.text, fallback: 0);
   int get unitPointer => _readInt(unitPointerController.text, fallback: 1);

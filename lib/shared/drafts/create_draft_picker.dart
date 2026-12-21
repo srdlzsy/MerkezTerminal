@@ -47,52 +47,53 @@ Future<CreateDraftLaunch?> showCreateDraftPicker({
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 560),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  TerminalSheetHeader(
-                    title: drafts.length == 1
-                        ? 'Yarim Kalan Form Bulundu'
-                        : 'Yarim Kalan Formlar',
-                    subtitle: 'Sunucuya gonderilmemis yerel taslaklar.',
-                    padding: EdgeInsets.zero,
-                  ),
-                  const SizedBox(height: 8),
-                  const TerminalMessageBlock.info(
-                    message:
-                        'Mevcut forma devam edebilir veya onu silmeden yeni '
-                        'bir form baslatabilirsiniz.',
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    '${drafts.length}/$draftLimit yarim form',
-                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      fontWeight: FontWeight.w800,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    TerminalSheetHeader(
+                      title: drafts.length == 1
+                          ? 'Yarim Kalan Form Bulundu'
+                          : 'Yarim Kalan Formlar',
+                      subtitle: 'Sunucuya gonderilmemis yerel taslaklar.',
+                      padding: EdgeInsets.zero,
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: drafts.length < draftLimit
-                        ? () => Navigator.of(
-                            sheetContext,
-                          ).pop(const CreateDraftLaunch.newDraft())
-                        : null,
-                    icon: const Icon(Icons.note_add_rounded),
-                    label: const Text('Yeni Form Olustur'),
-                  ),
-                  if (drafts.length >= draftLimit) ...<Widget>[
                     const SizedBox(height: 8),
                     const TerminalMessageBlock.info(
                       message:
-                          '5/5 sinirina ulasildi. Yeni form icin bir yarim '
-                          'formu tamamlayin veya silin.',
+                          'Mevcut forma devam edebilir veya onu silmeden yeni '
+                          'bir form baslatabilirsiniz.',
                     ),
-                  ],
-                  const SizedBox(height: 12),
-                  Flexible(
-                    child: ListView.separated(
+                    const SizedBox(height: 10),
+                    Text(
+                      '${drafts.length}/$draftLimit yarim form',
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      onPressed: drafts.length < draftLimit
+                          ? () => Navigator.of(
+                              sheetContext,
+                            ).pop(const CreateDraftLaunch.newDraft())
+                          : null,
+                      icon: const Icon(Icons.note_add_rounded),
+                      label: const Text('Yeni Form Olustur'),
+                    ),
+                    if (drafts.length >= draftLimit) ...<Widget>[
+                      const SizedBox(height: 8),
+                      const TerminalMessageBlock.info(
+                        message:
+                            '5/5 sinirina ulasildi. Yeni form icin bir yarim '
+                            'formu tamamlayin veya silin.',
+                      ),
+                    ],
+                    const SizedBox(height: 12),
+                    ListView.separated(
                       shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
                       itemCount: drafts.length,
                       separatorBuilder: (_, _) => const SizedBox(height: 8),
                       itemBuilder: (context, index) {
@@ -201,32 +202,32 @@ Future<CreateDraftLaunch?> showCreateDraftPicker({
                         );
                       },
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton.icon(
-                    onPressed: () async {
-                      final shouldDelete = await _confirmDeleteAll(
-                        context,
-                        drafts.length,
-                      );
-                      if (!shouldDelete) {
-                        return;
-                      }
-                      await repository.deleteDrafts(
-                        moduleKey: moduleKey,
-                        userId: userId,
-                        warehouseNo: warehouseNo,
-                      );
-                      if (sheetContext.mounted) {
-                        Navigator.of(
-                          sheetContext,
-                        ).pop(const CreateDraftLaunch.newDraft());
-                      }
-                    },
-                    icon: const Icon(Icons.delete_sweep_outlined),
-                    label: const Text('Tumunu Sil ve Yeni Basla'),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    TextButton.icon(
+                      onPressed: () async {
+                        final shouldDelete = await _confirmDeleteAll(
+                          context,
+                          drafts.length,
+                        );
+                        if (!shouldDelete) {
+                          return;
+                        }
+                        await repository.deleteDrafts(
+                          moduleKey: moduleKey,
+                          userId: userId,
+                          warehouseNo: warehouseNo,
+                        );
+                        if (sheetContext.mounted) {
+                          Navigator.of(
+                            sheetContext,
+                          ).pop(const CreateDraftLaunch.newDraft());
+                        }
+                      },
+                      icon: const Icon(Icons.delete_sweep_outlined),
+                      label: const Text('Tumunu Sil ve Yeni Basla'),
+                    ),
+                  ],
+                ),
               ),
             ),
           );
