@@ -619,16 +619,34 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
     contentPadding: EdgeInsets.zero,
     leading: CircleAvatar(child: Text('${item.daysRemaining}')),
     title: Text(item.stockName, maxLines: 2, overflow: TextOverflow.ellipsis),
-    subtitle: Wrap(
-      spacing: 6,
-      runSpacing: 2,
+    subtitle: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: <Widget>[
-        Text(item.stockCode),
-        Text(_displayDate(item.expiryDate)),
-        Text(
-          '${_quantity(item.quantity)} ${item.unitName}',
-          style: const TextStyle(fontWeight: FontWeight.w800),
+        Wrap(
+          spacing: 6,
+          runSpacing: 2,
+          children: <Widget>[
+            Text(item.stockCode),
+            Text(_displayDate(item.expiryDate)),
+            Text(
+              '${_quantity(item.quantity)} ${item.unitName}',
+              style: const TextStyle(fontWeight: FontWeight.w800),
+            ),
+          ],
         ),
+        if (item.movementEstimate
+            case final ExpiryShelfMovementEstimate estimate)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Tooltip(
+              message:
+                  'Urun toplami icin yaklasik hesap; SKT partisine dagitilmaz.',
+              child: Text(
+                _movementEstimateText(estimate, item.unitName),
+                style: const TextStyle(fontSize: 12, color: Color(0xff0f766e)),
+              ),
+            ),
+          ),
       ],
     ),
     trailing: widget.canCreate || widget.canUpdate
@@ -662,6 +680,29 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
           )
         : null,
   );
+
+  static String _movementEstimateText(
+    ExpiryShelfMovementEstimate estimate,
+    String unit,
+  ) {
+    if (estimate.status == 'DifferentCheckTimes') {
+      return 'Farkli zamanlarda sayildi; toplam tahmin icin yeniden kontrol edin.';
+    }
+    if (estimate.status == 'Unavailable' ||
+        estimate.enteredQuantity == null ||
+        estimate.exitedQuantity == null ||
+        estimate.estimatedRemaining == null) {
+      return 'Mikro hareketleri su an hesaplanamadi.';
+    }
+    final summary =
+        'Urun toplami: Gozlenen ${_quantity(estimate.observedQuantity)}'
+        ' + Giris ${_quantity(estimate.enteredQuantity!)}'
+        ' - Cikis ${_quantity(estimate.exitedQuantity!)}'
+        ' = Tahmini kalan ${_quantity(estimate.estimatedRemaining!)} $unit';
+    return estimate.status == 'RecheckRequired'
+        ? '$summary. Yeniden kontrol edin.'
+        : summary;
+  }
 
   static String _unitName(BarcodeResolutionResult product) {
     final value = product.primaryUnitName.trim().isNotEmpty

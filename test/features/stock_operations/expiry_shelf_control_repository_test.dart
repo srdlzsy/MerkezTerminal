@@ -66,6 +66,28 @@ void main() {
                   'daysRemaining': 29,
                   'status': 'Tracked',
                 },
+                <String, Object?>{
+                  'checkId': 'check-1',
+                  'batchId': 'batch-2',
+                  'stockCode': '000219',
+                  'stockName': 'PALET',
+                  'unitName': 'ADET',
+                  'expiryDate': '2027-01-20',
+                  'quantity': 5,
+                  'daysRemaining': 34,
+                  'status': 'Safe',
+                },
+              ],
+              'movementEstimates': <Map<String, Object?>>[
+                <String, Object?>{
+                  'warehouseNo': 116,
+                  'stockCode': '000219',
+                  'observedQuantity': 25,
+                  'enteredQuantity': 4,
+                  'exitedQuantity': 7,
+                  'estimatedRemaining': 22,
+                  'status': 'Ready',
+                },
               ],
             }),
             200,
@@ -82,8 +104,12 @@ void main() {
 
     expect(requestedUri?.path, '/api/stok-islemleri/skt-raf-kontrolu');
     expect(requestedUri?.queryParameters['warehouseNo'], '116');
-    expect(items.single.stockCode, '000219');
-    expect(items.single.quantity, 20);
+    expect(requestedUri?.queryParameters['includeMovementEstimates'], 'true');
+    expect(items.length, 2);
+    expect(items.first.stockCode, '000219');
+    expect(items.first.quantity, 20);
+    expect(items.first.movementEstimate?.estimatedRemaining, 22);
+    expect(items.last.movementEstimate, isNull);
   });
 
   test(

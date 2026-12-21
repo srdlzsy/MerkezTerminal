@@ -318,6 +318,42 @@ void main() {
     },
   );
 
+  testWidgets('shows product estimate separately from the SKT row quantity', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 533);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final repository = _FakeExpiryShelfControlRepository()
+      ..items = <ExpiryShelfListItem>[
+        ExpiryShelfListItem(
+          checkId: 'check-1',
+          batchId: 'batch-1',
+          stockCode: '001',
+          stockName: 'Yogurt',
+          unitName: 'ADET',
+          expiryDate: DateTime(2027, 1, 1),
+          quantity: 10,
+          daysRemaining: 1,
+          status: 'Tracked',
+          movementEstimate: const ExpiryShelfMovementEstimate(
+            observedQuantity: 25,
+            enteredQuantity: 4,
+            exitedQuantity: 7,
+            estimatedRemaining: 22,
+            status: 'Ready',
+          ),
+        ),
+        _item('batch-2', 5),
+      ];
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Tahmini kalan 22 ADET'), findsOneWidget);
+    expect(find.text('10 ADET'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('list errors are visible instead of claiming no records', (
     tester,
   ) async {
