@@ -45,7 +45,8 @@ Izlenecek adimlar:
 flutter build appbundle --release --dart-define=API_BASE_URL=http://10.0.0.100:7508
 ```
 
-`key.properties` yoksa build debug signing ile devam eder; bu paket test icin kullanilabilir ama Play Store yayini icin uygun degildir.
+`key.properties` yoksa release derlemesi durdurulur. Gecici debug imzali paketler
+canli dagitim icin kullanilmaz; guncelleme mevcut kurulumla ayni release imzasini tasimalidir.
 
 ## Offline Form ve Kayit Guvenligi
 

@@ -698,6 +698,7 @@ class _CompactProductSourceBadge extends StatelessWidget {
 class _ProductLookupFieldState extends State<ProductLookupField> {
   FocusNode? _ownedFocusNode;
   bool _softKeyboardEnabledByTap = false;
+  int _inputRevision = 0;
 
   FocusNode get _effectiveFocusNode =>
       widget.focusNode ?? (_ownedFocusNode ??= FocusNode());
@@ -743,6 +744,9 @@ class _ProductLookupFieldState extends State<ProductLookupField> {
     }
     return TerminalSubmitOnTab(
       enabled: widget.enabled,
+      submissionKey: () => widget.controller.text.isEmpty
+          ? ''
+          : '$_inputRevision:${widget.controller.text}',
       onSubmit: widget.onSubmit,
       child: TextFormField(
         controller: widget.controller,
@@ -751,6 +755,7 @@ class _ProductLookupFieldState extends State<ProductLookupField> {
         enabled: widget.enabled,
         keyboardType: _effectiveKeyboardType,
         textInputAction: TextInputAction.search,
+        onChanged: (_) => _inputRevision += 1,
         onFieldSubmitted: (_) => widget.onSubmit(),
         onTap: _handleTap,
         decoration: InputDecoration(

@@ -14,7 +14,7 @@ icindeki temel build numarasindan farkli olabilir.
 Ornek:
 
 ```yaml
-version: 1.1.117+2117
+version: 1.1.118+2118
 ```
 
 Kontrol:
@@ -67,8 +67,8 @@ adi kullanmalidir. Sunucu klasorunu kendi ortamina gore degistir.
 
 ```powershell
 $ServerPath = "\\10.0.0.100\Terminal"
-$VersionName = "1.1.117"
-$BuildNumber = "2117"
+$VersionName = "1.1.118"
+$BuildNumber = "2118"
 $ReleaseId = "$VersionName-$BuildNumber"
 
 Copy-Item "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "$ServerPath\furpa-terminal-$ReleaseId-arm64-v8a.apk" -Force
@@ -85,34 +85,34 @@ gercek `versionCode` degerleri tasidigi icin manifestte tek bir global
 `buildNumber` yayinlama. Guncelleme karari `version` uzerinden verilir; indirilen
 APK'nin gercek yapi numarasi kurulumdan once cihazdaki APK ile karsilastirilir.
 
-Ornek yeni manifest (`version: 1.1.117+2117` icin):
+Ornek yeni manifest (`version: 1.1.118+2118` icin):
 
 ```json
 {
-  "version": "1.1.117",
-  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.117-2117-universal.apk",
+  "version": "1.1.118",
+  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-universal.apk",
   "android": {
-    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.117-2117-universal.apk",
+    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-universal.apk",
     "apks": {
-      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.117-2117-arm64-v8a.apk",
-      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.117-2117-armeabi-v7a.apk",
-      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.117-2117-x86_64.apk"
+      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-arm64-v8a.apk",
+      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-armeabi-v7a.apk",
+      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-x86_64.apk"
     }
   }
 }
 ```
 
-`version: 1.1.117+2117` ile uretilen APK'larda beklenen gercek kodlar:
+`version: 1.1.118+2118` ile uretilen APK'larda beklenen gercek kodlar:
 
 ```text
-universal:   2117
-armeabi-v7a: 3117
-arm64-v8a:   4117
-x86_64:      6117
+universal:   2118
+armeabi-v7a: 3118
+arm64-v8a:   4118
+x86_64:      6118
 ```
 
-Bu nedenle arm64 terminalde `4117` gorulmesi normaldir. Manifestte global
-`buildNumber: 2117` verilirse arm64 cihazdaki kurulu surum ile yanlis
+Bu nedenle arm64 terminalde `4118` gorulmesi normaldir. Manifestte global
+`buildNumber: 2118` verilirse arm64 cihazdaki kurulu surum ile yanlis
 karsilastirma yapilip guncelleme bulunamayabilir.
 
 Eski uygulamalar sadece `apk` alanini okur. Yeni uygulamalar cihaz ABI'sine uygun APK'yi `android.apks` icinden secer.
@@ -125,8 +125,8 @@ sunulursa kurulum ekrani acilmaz ve kullaniciya Turkce hata gosterilir.
 
 ```powershell
 Invoke-WebRequest "http://10.0.0.100:802/Terminal/version.json" | Select-Object -ExpandProperty Content
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.117-2117-arm64-v8a.apk" -Method Head
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.117-2117-armeabi-v7a.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-arm64-v8a.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-armeabi-v7a.apk" -Method Head
 ```
 
 Kontrol listesi:
@@ -291,6 +291,27 @@ Tavsiye edilen sira:
    cihazlara devam et.
 
 Farkli kurulu surumler ayni anda bulunabilir. Ornegin `1.1.108`, `1.1.109`,
-`1.1.110`, `1.1.111`, `1.1.112`, `1.1.113`, `1.1.114`, `1.1.115` ve `1.1.116` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
-dogrudan `1.1.117` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
+`1.1.110`, `1.1.111`, `1.1.112`, `1.1.113`, `1.1.114`, `1.1.115`, `1.1.116` ve `1.1.117` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
+uygun ABI paketiyle dogrudan `1.1.118` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
+
+ABI paketi kurulu cihaza daha dusuk Android versionCode tasiyan universal APK'yi
+elle kurmayin. Ornegin arm64 `1.1.117 (4117)` uzerine yeni universal `2118`
+kurulamaz; arm64 `1.1.118 (4118)` kullanilmalidir. Uygulama ici guncellemede
+manifestin ABI adresleri bu nedenle eksiksiz olmalidir.
+
+## 13. 1.1.118 Yayin Kontrolu
+
+- Paket: `1.1.118+2118`. Universal ve uc ABI APK'si ayni kaynak ve release imzasiyla uretilir.
+- Surumlu dagitim dosyalari: `build/releases/1.1.118-2118/`. Bu klasordeki
+  `version.json` yalniz yayin taslagidir; APK'lar sunucuya kopyalanmadan yayinlanmaz.
+- Once cihazdaki taslaklar korunarak 117 uzerine guncelleme pilotta denenir.
+- Her cihaz modelinde 13 haneli barkod, miktar duzeltme, kart ac/kapat,
+  Kaydet sirasinda Geri, basari ve hata sonrasi liste/detay kontrol edilir.
+- Internet kapaliyken ana sayfadan Offline Sayim ve Firma Mal Kabul acilir;
+  katalogdan urun bulunur, cihaza kaydedilir ve uygulama yeniden acilarak taslak dogrulanir.
+- SKT icin API'nin guncel aksiyon sozlesmesi ve terminalin `update` yetkisi kontrol edilir.
+- SKT'deki ortak Giris satirinda barkod/stok arama, Urun ve kamera ile Oku;
+  dar ekran, buyuk yazi ve klavye acikken pilot cihazda denenir.
+- Otomatik test ve derleme, fiziksel okuyucu/IME ile canli API is kurallarinin
+  pilot cihazda dogrulanmasinin yerine gecmez. Pilot temizse manifest en son yayinlanir.
 

@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +21,60 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(channel, null);
   });
+
+  for (final installed in [
+    (abi: 'arm64-v8a', build: 4117),
+    (abi: 'armeabi-v7a', build: 3117),
+    (abi: 'x86_64', build: 6117),
+    (abi: 'arm64-v8a', build: 2117),
+  ]) {
+    test(
+      '117 build ${installed.build} on ${installed.abi} selects the matching 118 APK',
+      () async {
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, (call) async {
+              if (call.method == 'getAppVersionInfo') {
+                return {
+                  'versionName': '1.1.117',
+                  'versionCode': installed.build,
+                };
+              }
+              if (call.method == 'getSupportedAbis') return [installed.abi];
+              return null;
+            });
+        final service = AppUpdateService(
+          channel: channel,
+          manifestUri: Uri.parse('http://updates.test/version.json'),
+          httpClient: MockClient(
+            (_) async => http.Response(
+              jsonEncode({
+                'version': '1.1.118',
+                'apk':
+                    'http://updates.test/furpa-terminal-1.1.118-2118-universal.apk',
+                'android': {
+                  'apks': {
+                    for (final abi in ['arm64-v8a', 'armeabi-v7a', 'x86_64'])
+                      abi:
+                          'http://updates.test/furpa-terminal-1.1.118-2118-$abi.apk',
+                  },
+                },
+              }),
+              200,
+            ),
+          ),
+        );
+        final update = await service.checkForUpdate();
+        expect(update?.currentVersion, '1.1.117');
+        expect(update?.currentBuildNumber, installed.build);
+        expect(update?.version, '1.1.118');
+        expect(update?.apkAbi, installed.abi);
+        expect(
+          update?.apkUri.toString(),
+          'http://updates.test/furpa-terminal-1.1.118-2118-${installed.abi}.apk',
+        );
+      },
+    );
+  }
 
   test(
     'checkForUpdate returns remote APK when manifest version is newer',

@@ -5,6 +5,99 @@ import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 void main() {
+  for (final key in [
+    LogicalKeyboardKey.enter,
+    LogicalKeyboardKey.numpadEnter,
+    LogicalKeyboardKey.tab,
+  ]) {
+    testWidgets(
+      'rapid repeat scan with $key counts again after the field was cleared',
+      (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        final submitted = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ProductLookupField(
+                controller: controller,
+                autofocus: true,
+                onSubmit: () {
+                  submitted.add(controller.text);
+                  controller.clear();
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.enterText(find.byType(TextFormField), '8690000000012');
+        await tester.sendKeyEvent(key);
+        await tester.enterText(find.byType(TextFormField), '8690000000012');
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyEvent(key);
+        expect(submitted, ['8690000000012', '8690000000012']);
+      },
+    );
+
+    testWidgets(
+      'rapid changed barcode is accepted while duplicate $key is suppressed',
+      (tester) async {
+        final controller = TextEditingController();
+        addTearDown(controller.dispose);
+        final submitted = <String>[];
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ProductLookupField(
+                controller: controller,
+                autofocus: true,
+                onSubmit: () => submitted.add(controller.text),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.enterText(find.byType(TextFormField), '8690000000012');
+        await tester.sendKeyEvent(key);
+        await tester.enterText(find.byType(TextFormField), '8690000000029');
+        await tester.sendKeyEvent(key);
+        await tester.sendKeyEvent(key);
+        expect(submitted, ['8690000000012', '8690000000029']);
+      },
+    );
+  }
+
+  testWidgets(
+    'duplicate scanner suffix after clearing does not submit an empty query',
+    (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      final submitted = <String>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProductLookupField(
+              controller: controller,
+              autofocus: true,
+              onSubmit: () {
+                submitted.add(controller.text);
+                controller.clear();
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.enterText(find.byType(TextFormField), '8690000000012');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.enterText(find.byType(TextFormField), '8690000000029');
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(submitted, ['8690000000012', '8690000000029']);
+    },
+  );
+
   testWidgets('disposed scanner field does not leave a stale focus target', (
     tester,
   ) async {

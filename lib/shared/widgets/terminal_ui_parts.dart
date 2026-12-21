@@ -1325,11 +1325,13 @@ class TerminalSubmitOnTab extends StatefulWidget {
     required this.onSubmit,
     required this.child,
     this.enabled = true,
+    this.submissionKey,
   });
 
   final VoidCallback onSubmit;
   final Widget child;
   final bool enabled;
+  final String Function()? submissionKey;
 
   @override
   State<TerminalSubmitOnTab> createState() => _TerminalSubmitOnTabState();
@@ -1337,6 +1339,7 @@ class TerminalSubmitOnTab extends StatefulWidget {
 
 class _TerminalSubmitOnTabState extends State<TerminalSubmitOnTab> {
   DateTime? _lastSubmitAt;
+  String? _lastSubmissionKey;
 
   @override
   Widget build(BuildContext context) {
@@ -1366,12 +1369,18 @@ class _TerminalSubmitOnTabState extends State<TerminalSubmitOnTab> {
   void _submitOnce() {
     final now = DateTime.now();
     final lastSubmitAt = _lastSubmitAt;
+    final submissionKey = widget.submissionKey?.call();
+    // Ignore suffix bounce after a clear, but never discard a different barcode.
     if (lastSubmitAt != null &&
-        now.difference(lastSubmitAt) < const Duration(milliseconds: 120)) {
+        now.difference(lastSubmitAt) < const Duration(milliseconds: 120) &&
+        (submissionKey == null ||
+            submissionKey.isEmpty ||
+            submissionKey == _lastSubmissionKey)) {
       return;
     }
 
     _lastSubmitAt = now;
+    _lastSubmissionKey = submissionKey;
     widget.onSubmit();
   }
 }

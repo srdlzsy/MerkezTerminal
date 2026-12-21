@@ -24,6 +24,46 @@ import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  testWidgets('background draft storage failure does not escape into the UI', (
+    tester,
+  ) async {
+    final drafts = _UnavailableDraftRepository();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CompanyMovementCreateSheet(
+            repository: _FakeCompanyMovementsRepository(),
+            accessToken: 'token',
+            defaultWarehouseNo: '50',
+            mobileCustomerCatalogRepository: _emptyCustomerCatalogRepository(),
+            title: 'Yeni Firma Iadesi',
+            helperText: '',
+            submitLabel: 'Kaydet',
+            draft: CreateDraft.empty(
+              moduleKey: 'company-return',
+              userId: 'u1',
+              warehouseNo: '50',
+              title: 'Yeni Firma Iadesi',
+            ),
+            draftRepository: drafts,
+          ),
+        ),
+      ),
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Cari'),
+      'Taslak Cari',
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(drafts.saveCalls, greaterThan(0));
+    expect(tester.takeException(), isNull);
+    expect(find.widgetWithText(TextFormField, 'Cari'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('prefills customer carried from cari lookup', (tester) async {
     const customer = CustomerLookupItem(
       customerCode: 'CR001',
@@ -664,6 +704,17 @@ Future<void> _addCompanyMovementLine(WidgetTester tester) async {
   await tester.ensureVisible(addButton);
   await tester.tap(addButton);
   await tester.pumpAndSettle();
+}
+
+class _UnavailableDraftRepository extends LocalCreateDraftRepository {
+  _UnavailableDraftRepository() : super(database: MemoryLocalDatabase());
+  int saveCalls = 0;
+
+  @override
+  Future<void> saveDraft(CreateDraft draft) async {
+    saveCalls += 1;
+    throw StateError('Device storage is full');
+  }
 }
 
 MobileCustomerCatalogLocalRepository _emptyCustomerCatalogRepository() {

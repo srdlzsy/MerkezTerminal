@@ -22,6 +22,8 @@ const List<PdaCreateScreenScenario> defaultPdaCreateScreenScenarios =
       PdaCreateScreenScenario(name: '320x640', size: Size(320, 640)),
       PdaCreateScreenScenario(name: '360x640', size: Size(360, 640)),
       PdaCreateScreenScenario(name: '320x568', size: Size(320, 568)),
+      PdaCreateScreenScenario(name: '320x533', size: Size(320, 533)),
+      PdaCreateScreenScenario(name: '320x480', size: Size(320, 480)),
       PdaCreateScreenScenario(name: '280x568', size: Size(280, 568)),
       PdaCreateScreenScenario(name: '240x568', size: Size(240, 568)),
       PdaCreateScreenScenario(
@@ -34,6 +36,12 @@ const List<PdaCreateScreenScenario> defaultPdaCreateScreenScenarios =
         name: '320x568 keyboard',
         size: Size(320, 568),
         keyboardInset: 180,
+        hideKeyboardBeforeSave: true,
+      ),
+      PdaCreateScreenScenario(
+        name: '320x480 keyboard',
+        size: Size(320, 480),
+        keyboardInset: 160,
         hideKeyboardBeforeSave: true,
       ),
       PdaCreateScreenScenario(

@@ -121,7 +121,7 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
     WidgetsBinding.instance.removeObserver(this);
     _draftSaveTimer?.cancel();
     if (!_submitted) {
-      unawaited(_saveDraft());
+      unawaited(_saveDraftInBackground());
     }
     _customerController.dispose();
     _documentNoController.dispose();
@@ -141,7 +141,7 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
         state == AppLifecycleState.detached ||
         state == AppLifecycleState.hidden) {
       _draftSaveTimer?.cancel();
-      unawaited(_saveDraft());
+      unawaited(_saveDraftInBackground());
     }
   }
 
@@ -188,6 +188,7 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
 
   void _scheduleDraftSave() {
     if (_restoringDraft ||
+        _submitted ||
         widget.draft == null ||
         widget.draftRepository == null) {
       return;
@@ -195,8 +196,18 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
 
     _draftSaveTimer?.cancel();
     _draftSaveTimer = Timer(const Duration(milliseconds: 800), () {
-      unawaited(_saveDraft());
+      unawaited(_saveDraftInBackground());
     });
+  }
+
+  Future<void> _saveDraftInBackground() async {
+    if (_submitted) return;
+    try {
+      await _saveDraft();
+    } catch (error, stackTrace) {
+      debugPrint('Company movement draft autosave failed: $error');
+      debugPrintStack(stackTrace: stackTrace);
+    }
   }
 
   Future<void> _saveDraft() {

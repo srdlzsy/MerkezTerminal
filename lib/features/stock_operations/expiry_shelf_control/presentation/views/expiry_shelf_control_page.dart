@@ -6,7 +6,9 @@ import 'package:furpa_merkez_terminal/features/stock_operations/expiry_shelf_con
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 import 'package:furpa_merkez_terminal/shared/utils/client_request_id.dart';
+import 'package:furpa_merkez_terminal/shared/utils/quantity_unit_rules.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 class ExpiryShelfControlPage extends StatefulWidget {
   const ExpiryShelfControlPage({
@@ -40,6 +42,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   bool _resolving = false;
   bool _saving = false;
   bool _loading = false;
+  bool _reloadLatestQueued = false;
   String? _message;
   String? _listError;
   String _clientRequestId = generateClientRequestId();
@@ -68,7 +71,10 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   }
 
   Future<void> _loadLatest() async {
-    if (_loading) return;
+    if (_loading) {
+      _reloadLatestQueued = true;
+      return;
+    }
     setState(() {
       _loading = true;
       _listError = null;
@@ -83,7 +89,13 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
     } catch (error) {
       if (mounted) setState(() => _listError = _errorText(error));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() => _loading = false);
+        if (_reloadLatestQueued) {
+          _reloadLatestQueued = false;
+          unawaited(_loadLatest());
+        }
+      }
     }
   }
 
@@ -184,15 +196,16 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
       setState(() => _message = 'Once urun barkodunu okutun.');
       return;
     }
-    final requiresInteger = _unitName(product) == 'ADET';
+    final requiresInteger = isPieceQuantityUnit(_unitName(product));
     final payload = <Map<String, dynamic>>[];
     for (final batch in _batches) {
       final quantity = double.tryParse(
         batch.quantityController.text.replaceAll(',', '.'),
       );
-      if (quantity == null || quantity <= 0) {
+      if (quantity == null || !quantity.isFinite || quantity < 0.001) {
         setState(
-          () => _message = 'Her SKT satirinda sifirdan buyuk miktar girin.',
+          () => _message =
+              'Her SKT satirinda en az 0,001 olan gecerli bir miktar girin.',
         );
         return;
       }
@@ -229,7 +242,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
         const SnackBar(content: Text('SKT raf kontrolu kaydedildi.')),
       );
       _reset();
-      await _loadLatest();
+      unawaited(_loadLatest());
     } catch (error) {
       if (mounted) setState(() => _message = _errorText(error));
     } finally {
@@ -244,7 +257,9 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
       _barcodeController.clear();
       _message = null;
     });
-    _barcodeFocus.requestFocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && !_saving) _barcodeFocus.requestFocus();
+    });
   }
 
   void _clearProductDraft() {
@@ -351,9 +366,14 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
           ),
         ),
       );
-      await _loadLatest();
+      unawaited(_loadLatest());
     } catch (error) {
       if (mounted) setState(() => _message = _errorText(error));
+      if (mounted &&
+          error is ApiException &&
+          error.errorCode == 'EXPIRY_SHELF_BATCH_CHANGED') {
+        unawaited(_loadLatest());
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -362,13 +382,23 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   @override
   Widget build(BuildContext context) {
     final product = _product;
+    return PopScope<void>(canPop: !_saving, child: _buildPage(product));
+  }
+
+  Widget _buildPage(BarcodeResolutionResult? product) {
     return Scaffold(
       appBar: AppBar(
         title: const Text('SKT Raf Kontrolu'),
+        bottom: _saving
+            ? const PreferredSize(
+                preferredSize: Size.fromHeight(3),
+                child: LinearProgressIndicator(minHeight: 3),
+              )
+            : null,
         actions: <Widget>[
           IconButton(
             tooltip: 'Yenile',
-            onPressed: _loading ? null : _loadLatest,
+            onPressed: _loading || _saving ? null : _loadLatest,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -378,39 +408,38 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
           controller: _scrollController,
           padding: const EdgeInsets.all(12),
           children: <Widget>[
-            ProductLookupField(
-              controller: _barcodeController,
-              focusNode: _barcodeFocus,
-              autofocus: widget.canCreate,
-              enabled: widget.canCreate && !_resolving && !_saving,
-              labelText: 'Barkod / stok kodu',
-              onSubmit: _resolve,
-              suffixIcon: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (_resolving)
-                    const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: SizedBox.square(
-                        dimension: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      ),
-                    ),
-                  IconButton(
-                    tooltip: 'Kamera',
-                    onPressed: !widget.canCreate || _resolving || _saving
-                        ? null
-                        : _scanCamera,
-                    icon: const Icon(Icons.qr_code_scanner),
-                  ),
-                  IconButton(
-                    tooltip: 'Urunu bul',
-                    onPressed: !widget.canCreate || _resolving || _saving
-                        ? null
-                        : _resolve,
-                    icon: const Icon(Icons.search),
-                  ),
-                ],
+            TerminalPdaLineCard(
+              title: 'Giris satiri',
+              isEntryLine: true,
+              leading: const Icon(Icons.qr_code_scanner_rounded),
+              child: TerminalResponsiveLookupRow(
+                field: ProductLookupField(
+                  controller: _barcodeController,
+                  focusNode: _barcodeFocus,
+                  autofocus: widget.canCreate,
+                  enabled: widget.canCreate && !_resolving && !_saving,
+                  labelText: 'Barkod / stok kodu',
+                  onSubmit: _resolve,
+                ),
+                action: FilledButton.icon(
+                  onPressed: !widget.canCreate || _resolving || _saving
+                      ? null
+                      : _resolve,
+                  icon: _resolving
+                      ? const SizedBox.square(
+                          dimension: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.search_rounded),
+                  label: const Text('Urun'),
+                ),
+                trailingAction: IconButton.filledTonal(
+                  onPressed: !widget.canCreate || _resolving || _saving
+                      ? null
+                      : _scanCamera,
+                  tooltip: 'Kamera ile oku',
+                  icon: const Icon(Icons.photo_camera_back_rounded),
+                ),
               ),
             ),
             if (_message != null)
@@ -516,6 +545,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
             const Divider(),
             TextField(
               controller: _listSearchController,
+              enabled: !_saving,
               decoration: InputDecoration(
                 labelText: 'Kayit ara (stok / urun / barkod)',
                 suffixIcon: IconButton(
@@ -588,17 +618,21 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
     dense: true,
     contentPadding: EdgeInsets.zero,
     leading: CircleAvatar(child: Text('${item.daysRemaining}')),
-    title: Text(item.stockName, maxLines: 1, overflow: TextOverflow.ellipsis),
-    subtitle: Text('${item.stockCode} - ${_displayDate(item.expiryDate)}'),
-    trailing: Row(
-      mainAxisSize: MainAxisSize.min,
+    title: Text(item.stockName, maxLines: 2, overflow: TextOverflow.ellipsis),
+    subtitle: Wrap(
+      spacing: 6,
+      runSpacing: 2,
       children: <Widget>[
+        Text(item.stockCode),
+        Text(_displayDate(item.expiryDate)),
         Text(
           '${_quantity(item.quantity)} ${item.unitName}',
           style: const TextStyle(fontWeight: FontWeight.w800),
         ),
-        if (widget.canCreate || widget.canUpdate)
-          PopupMenuButton<String>(
+      ],
+    ),
+    trailing: widget.canCreate || widget.canUpdate
+        ? PopupMenuButton<String>(
             tooltip: 'SKT islemleri',
             enabled: !_saving && !_resolving,
             onSelected: (type) {
@@ -625,9 +659,8 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
                 ),
               ],
             ],
-          ),
-      ],
-    ),
+          )
+        : null,
   );
 
   static String _unitName(BarcodeResolutionResult product) {
