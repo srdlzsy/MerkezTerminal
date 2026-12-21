@@ -15,12 +15,14 @@ class ExpiryShelfControlPage extends StatefulWidget {
     required this.accessToken,
     required this.warehouseNo,
     required this.canCreate,
+    this.canUpdate = false,
   });
 
   final ExpiryShelfControlRepository repository;
   final String accessToken;
   final String warehouseNo;
   final bool canCreate;
+  final bool canUpdate;
 
   @override
   State<ExpiryShelfControlPage> createState() => _ExpiryShelfControlPageState();
@@ -29,7 +31,9 @@ class ExpiryShelfControlPage extends StatefulWidget {
 class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   final TextEditingController _barcodeController = TextEditingController();
   final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _listSearchController = TextEditingController();
   final FocusNode _barcodeFocus = FocusNode();
+  final ScrollController _scrollController = ScrollController();
   final List<_BatchDraft> _batches = <_BatchDraft>[];
   BarcodeResolutionResult? _product;
   List<ExpiryShelfListItem> _latest = <ExpiryShelfListItem>[];
@@ -37,6 +41,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   bool _saving = false;
   bool _loading = false;
   String? _message;
+  String? _listError;
   String _clientRequestId = generateClientRequestId();
 
   @override
@@ -53,7 +58,9 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   void dispose() {
     _barcodeController.dispose();
     _noteController.dispose();
+    _listSearchController.dispose();
     _barcodeFocus.dispose();
+    _scrollController.dispose();
     for (final batch in _batches) {
       batch.dispose();
     }
@@ -61,21 +68,27 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   }
 
   Future<void> _loadLatest() async {
-    setState(() => _loading = true);
+    if (_loading) return;
+    setState(() {
+      _loading = true;
+      _listError = null;
+    });
     try {
       final items = await widget.repository.fetchLatest(
         accessToken: widget.accessToken,
         warehouseNo: widget.warehouseNo,
+        search: _listSearchController.text,
       );
       if (mounted) setState(() => _latest = items);
-    } catch (_) {
-      // Kayit ekrani liste hatasi yuzunden kapanmamalidir.
+    } catch (error) {
+      if (mounted) setState(() => _listError = _errorText(error));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
   }
 
   Future<void> _resolve([String? value]) async {
+    if (_saving || !widget.canCreate) return;
     final barcode = (value ?? _barcodeController.text).trim();
     if (barcode.isEmpty || _resolving) return;
     final previousProduct = _product;
@@ -148,7 +161,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   }
 
   void _removeBatch(int index) {
-    if (_batches.length == 1) return;
+    if (_saving || _batches.length == 1) return;
     setState(() {
       _batches.removeAt(index).dispose();
     });
@@ -165,6 +178,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   }
 
   Future<void> _save() async {
+    if (!widget.canCreate) return;
     final product = _product;
     if (product == null || _saving) {
       setState(() => _message = 'Once urun barkodunu okutun.');
@@ -224,10 +238,12 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
   }
 
   void _reset() {
-    _clearProductDraft();
-    _product = null;
-    _barcodeController.clear();
-    _message = null;
+    setState(() {
+      _clearProductDraft();
+      _product = null;
+      _barcodeController.clear();
+      _message = null;
+    });
     _barcodeFocus.requestFocus();
   }
 
@@ -241,6 +257,106 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
       _BatchDraft(expiryDate: DateTime.now().add(const Duration(days: 7))),
     );
     _noteController.clear();
+  }
+
+  Future<void> _recheck(ExpiryShelfListItem item) async {
+    _clearProductDraft();
+    setState(() {
+      _product = null;
+      _barcodeController.text = item.stockCode;
+    });
+    await _resolve(item.stockCode);
+    if (!mounted || _product?.stockCode != item.stockCode) return;
+    setState(() {
+      _batches.first.expiryDate = item.expiryDate;
+      _batches.first.quantityController.text = _quantity(item.quantity);
+      _message = null;
+    });
+    if (_scrollController.hasClients) {
+      await _scrollController.animateTo(
+        0,
+        duration: const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+    }
+  }
+
+  Future<void> _closeObservation(ExpiryShelfListItem item, String type) async {
+    if (_saving || !widget.canUpdate) return;
+    final title = type == 'TrackingClosed'
+        ? 'Takibi kapat'
+        : 'Kaydi sil (iptal)';
+    var reason = '';
+    final note = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) => AlertDialog(
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Text(
+                  '${item.stockName}\n${_displayDate(item.expiryDate)} - ${_quantity(item.quantity)} ${item.unitName}',
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  autofocus: true,
+                  maxLength: 500,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Neden (en az 5 karakter)',
+                  ),
+                  onChanged: (value) => updateDialog(() => reason = value),
+                ),
+              ],
+            ),
+          ),
+          actions: <Widget>[
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Vazgec'),
+            ),
+            FilledButton(
+              onPressed: reason.trim().length < 5
+                  ? null
+                  : () => Navigator.pop(dialogContext, reason.trim()),
+              child: const Text('Onayla'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (note == null || !mounted) return;
+    setState(() {
+      _saving = true;
+      _message = null;
+    });
+    try {
+      await widget.repository.addAction(
+        accessToken: widget.accessToken,
+        checkId: item.checkId,
+        batchId: item.batchId,
+        type: type,
+        note: note,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            type == 'TrackingClosed'
+                ? 'SKT takibi kapatildi.'
+                : 'SKT kaydi iptal edildi.',
+          ),
+        ),
+      );
+      await _loadLatest();
+    } catch (error) {
+      if (mounted) setState(() => _message = _errorText(error));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -259,13 +375,14 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
       ),
       body: SafeArea(
         child: ListView(
+          controller: _scrollController,
           padding: const EdgeInsets.all(12),
           children: <Widget>[
             ProductLookupField(
               controller: _barcodeController,
               focusNode: _barcodeFocus,
-              autofocus: true,
-              enabled: !_resolving && !_saving,
+              autofocus: widget.canCreate,
+              enabled: widget.canCreate && !_resolving && !_saving,
               labelText: 'Barkod / stok kodu',
               onSubmit: _resolve,
               suffixIcon: Row(
@@ -281,12 +398,16 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
                     ),
                   IconButton(
                     tooltip: 'Kamera',
-                    onPressed: _resolving || _saving ? null : _scanCamera,
+                    onPressed: !widget.canCreate || _resolving || _saving
+                        ? null
+                        : _scanCamera,
                     icon: const Icon(Icons.qr_code_scanner),
                   ),
                   IconButton(
                     tooltip: 'Urunu bul',
-                    onPressed: _resolving || _saving ? null : _resolve,
+                    onPressed: !widget.canCreate || _resolving || _saving
+                        ? null
+                        : _resolve,
                     icon: const Icon(Icons.search),
                   ),
                 ],
@@ -337,7 +458,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
                       ),
                       IconButton(
                         tooltip: 'Degistir',
-                        onPressed: _reset,
+                        onPressed: _saving ? null : _reset,
                         icon: const Icon(Icons.close),
                       ),
                     ],
@@ -352,13 +473,14 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
               Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: _addBatch,
+                  onPressed: _saving ? null : _addBatch,
                   icon: const Icon(Icons.add),
                   label: const Text('Baska SKT ekle'),
                 ),
               ),
               TextField(
                 controller: _noteController,
+                enabled: !_saving,
                 maxLength: 500,
                 maxLines: 2,
                 decoration: const InputDecoration(
@@ -380,7 +502,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
               children: <Widget>[
                 const Expanded(
                   child: Text(
-                    'Son raf kontrolleri',
+                    'Aktif SKT kayitlari',
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
                   ),
                 ),
@@ -392,12 +514,32 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
               ],
             ),
             const Divider(),
-            if (_latest.isEmpty && !_loading)
+            TextField(
+              controller: _listSearchController,
+              decoration: InputDecoration(
+                labelText: 'Kayit ara (stok / urun / barkod)',
+                suffixIcon: IconButton(
+                  tooltip: 'Ara',
+                  onPressed: _loading ? null : _loadLatest,
+                  icon: const Icon(Icons.search),
+                ),
+              ),
+              onSubmitted: (_) => _loadLatest(),
+            ),
+            if (_listError != null)
+              Padding(
+                padding: const EdgeInsets.all(8),
+                child: Text(
+                  _listError!,
+                  style: const TextStyle(color: Color(0xff9b251c)),
+                ),
+              ),
+            if (_latest.isEmpty && !_loading && _listError == null)
               const Padding(
                 padding: EdgeInsets.all(18),
                 child: Center(child: Text('Henuz raf kontrolu yok.')),
               ),
-            ..._latest.take(30).map(_latestTile),
+            ..._latest.map(_latestTile),
           ],
         ),
       ),
@@ -411,7 +553,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
       children: <Widget>[
         Expanded(
           child: InkWell(
-            onTap: () => _pickDate(batch),
+            onTap: _saving ? null : () => _pickDate(batch),
             child: InputDecorator(
               decoration: const InputDecoration(
                 labelText: 'Son kullanma tarihi',
@@ -425,6 +567,7 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
         Expanded(
           child: TextField(
             controller: batch.quantityController,
+            enabled: !_saving,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Miktar ($unit)',
@@ -447,9 +590,43 @@ class _ExpiryShelfControlPageState extends State<ExpiryShelfControlPage> {
     leading: CircleAvatar(child: Text('${item.daysRemaining}')),
     title: Text(item.stockName, maxLines: 1, overflow: TextOverflow.ellipsis),
     subtitle: Text('${item.stockCode} - ${_displayDate(item.expiryDate)}'),
-    trailing: Text(
-      '${_quantity(item.quantity)} ${item.unitName}',
-      style: const TextStyle(fontWeight: FontWeight.w800),
+    trailing: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          '${_quantity(item.quantity)} ${item.unitName}',
+          style: const TextStyle(fontWeight: FontWeight.w800),
+        ),
+        if (widget.canCreate || widget.canUpdate)
+          PopupMenuButton<String>(
+            tooltip: 'SKT islemleri',
+            enabled: !_saving && !_resolving,
+            onSelected: (type) {
+              if (type == 'Recheck') {
+                unawaited(_recheck(item));
+              } else {
+                unawaited(_closeObservation(item, type));
+              }
+            },
+            itemBuilder: (_) => <PopupMenuEntry<String>>[
+              if (widget.canCreate)
+                const PopupMenuItem(
+                  value: 'Recheck',
+                  child: Text('Yeniden kontrol et'),
+                ),
+              if (widget.canUpdate) ...const <PopupMenuEntry<String>>[
+                PopupMenuItem(
+                  value: 'TrackingClosed',
+                  child: Text('Takibi kapat'),
+                ),
+                PopupMenuItem(
+                  value: 'RecordCancelled',
+                  child: Text('Kaydi sil (iptal)'),
+                ),
+              ],
+            ],
+          ),
+      ],
     ),
   );
 

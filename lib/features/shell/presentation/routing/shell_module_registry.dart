@@ -606,6 +606,9 @@ class ShellModuleRegistry {
           accessToken: context.accessToken,
           warehouseNo: context.user.warehouseNo,
           canCreate: context.canCreate,
+          canUpdate: context.hasPermission(
+            'stok-islemleri.skt-raf-kontrolu.update',
+          ),
         ),
       ),
       ShellModuleRoute(

@@ -39307,3 +39307,171 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `title` | string | Hayir | nullable |
 | `type` | string | Hayir | nullable |
 <!-- END AUTO-GENERATED API RESPONSE CONTRACT -->
+
+<!-- BEGIN SKT CONTRACT UPDATE -->
+## SKT Raf Kontrolu - Guncel Sozlesme (21.12.2026)
+
+Bu ek yalniz SKT sozlesmesini gunceller; diger modullerin onceki referansini degistirmez.
+Farkli tarihler korunur; ayni tarih icin son gozlem gecerlidir. TrackingClosed (7) ve RecordCancelled (8), batchId ve en az 5 karakter note ile, quantity olmadan gonderilir.
+
+| Method | Route | Yetki | Parametreler (kaynak: ad / tip) | Tanimli response |
+|---|---|---|---|---|
+| GET | `/api/stok-islemleri/skt-raf-kontrolu` | JWT + stok-islemleri.skt-raf-kontrolu.list | query: WarehouseNo / integer (int32)<br>query: Status / string<br>query: Search / string<br>query: ExpiryFrom / string (date)<br>query: ExpiryTo / string (date)<br>query: Take / integer (int32) | 200: ExpiryShelfListResponse |
+| POST | `/api/stok-islemleri/skt-raf-kontrolu` | JWT + stok-islemleri.skt-raf-kontrolu.create | body: request / ExpiryShelfCreateHttpRequest (zorunlu) | 200: ExpiryShelfCheckDto |
+| GET | `/api/stok-islemleri/skt-raf-kontrolu/capabilities` | JWT + stok-islemleri.skt-raf-kontrolu.list |  | 200: ExpiryShelfCapabilitiesDto |
+| GET | `/api/stok-islemleri/skt-raf-kontrolu/gecmis` | JWT + stok-islemleri.skt-raf-kontrolu.detail | query: WarehouseNo / integer (int32)<br>query: StockCode / string (zorunlu)<br>query: Take / integer (int32) | 200: IReadOnlyCollection&lt;ExpiryShelfCheckDto&gt; |
+| GET | `/api/stok-islemleri/skt-raf-kontrolu/oneriler` | JWT + stok-islemleri.skt-raf-kontrolu.list | query: WarehouseNo / integer (int32)<br>query: Search / string<br>query: OnlyExpiryFlagged / boolean<br>query: Take / integer (int32) | 200: IReadOnlyCollection&lt;ExpiryShelfSuggestionDto&gt; |
+| GET | `/api/stok-islemleri/skt-raf-kontrolu/{id}` | JWT + stok-islemleri.skt-raf-kontrolu.detail | path: id / string (uuid) (zorunlu) | 200: ExpiryShelfCheckDto |
+| POST | `/api/stok-islemleri/skt-raf-kontrolu/{id}/aksiyonlar` | JWT + stok-islemleri.skt-raf-kontrolu.update | path: id / string (uuid) (zorunlu)<br>body: request / ExpiryShelfActionHttpRequest (zorunlu) | 200: ExpiryShelfCheckDto |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfActionDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `batchId` | string (uuid) | Hayir | nullable |
+| `id` | string (uuid) | Hayir |  |
+| `note` | string | Hayir | nullable |
+| `performedAtUtc` | string (date-time) | Hayir |  |
+| `performedByName` | string | Hayir | nullable |
+| `quantity` | number (double) | Hayir | nullable |
+| `type` | string | Hayir | nullable |
+
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `daysRemaining` | integer (int32) | Hayir |  |
+| `expiryDate` | string (date) | Hayir |  |
+| `id` | string (uuid) | Hayir |  |
+| `quantity` | number (double) | Hayir |  |
+| `status` | string | Hayir | nullable |
+
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfCapabilitiesDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `actionTypes` | string[] | Hayir | nullable |
+| `approachingDays` | integer (int32) | Hayir |  |
+| `criticalDays` | integer (int32) | Hayir |  |
+| `enabled` | boolean | Hayir |  |
+| `recheckAfterDays` | integer (int32) | Hayir |  |
+| `trackedDays` | integer (int32) | Hayir |  |
+
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfCheckDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `actions` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfActionDto[] | Hayir | nullable |
+| `barcode` | string | Hayir | nullable |
+| `batches` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchDto[] | Hayir | nullable |
+| `checkedAtUtc` | string (date-time) | Hayir |  |
+| `checkedByName` | string | Hayir | nullable |
+| `checkedByUserId` | string (uuid) | Hayir |  |
+| `clientRequestId` | string | Hayir | nullable |
+| `id` | string (uuid) | Hayir |  |
+| `note` | string | Hayir | nullable |
+| `requiresIntegerQuantity` | boolean | Hayir |  |
+| `stockCode` | string | Hayir | nullable |
+| `stockName` | string | Hayir | nullable |
+| `unitName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfListItemDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `barcode` | string | Hayir | nullable |
+| `batchId` | string (uuid) | Hayir |  |
+| `checkId` | string (uuid) | Hayir |  |
+| `checkedAtUtc` | string (date-time) | Hayir |  |
+| `checkedByName` | string | Hayir | nullable |
+| `daysRemaining` | integer (int32) | Hayir |  |
+| `expiryDate` | string (date) | Hayir |  |
+| `latestAction` | string | Hayir | nullable |
+| `latestActionAtUtc` | string (date-time) | Hayir | nullable |
+| `note` | string | Hayir | nullable |
+| `quantity` | number (double) | Hayir |  |
+| `requiresIntegerQuantity` | boolean | Hayir |  |
+| `status` | string | Hayir | nullable |
+| `stockCode` | string | Hayir | nullable |
+| `stockName` | string | Hayir | nullable |
+| `unitName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfListResponse
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `items` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfListItemDto[] | Hayir | nullable |
+| `summary` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfSummaryDto | Hayir |  |
+| `totalCount` | integer (int32) | Hayir |  |
+
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfSuggestionDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `barcode` | string | Hayir | nullable |
+| `isExpiryFlagged` | boolean | Hayir |  |
+| `lastCheckedAtUtc` | string (date-time) | Hayir | nullable |
+| `requiresIntegerQuantity` | boolean | Hayir |  |
+| `shelfLifeDays` | integer (int32) | Hayir | nullable |
+| `stockCode` | string | Hayir | nullable |
+| `stockName` | string | Hayir | nullable |
+| `unitName` | string | Hayir | nullable |
+
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfSummaryDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `approaching` | integer (int32) | Hayir |  |
+| `critical` | integer (int32) | Hayir |  |
+| `expired` | integer (int32) | Hayir |  |
+| `recheckDue` | integer (int32) | Hayir |  |
+| `safe` | integer (int32) | Hayir |  |
+| `tracked` | integer (int32) | Hayir |  |
+
+
+### FurpaMerkezApi.Domain.Entities.ExpiryShelfActionType
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+
+Enum degerleri JSON sozlesmesinde bulunur.
+
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfActionHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `batchId` | string (uuid) | Hayir | nullable |
+| `note` | string | Hayir | minLength=0; maxLength=500; nullable |
+| `quantity` | number (double) | Hayir | min=0.001; max=999999999999999.999; nullable |
+| `type` | FurpaMerkezApi.Domain.Entities.ExpiryShelfActionType | Hayir |  |
+
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `expiryDate` | string (date) | Hayir |  |
+| `quantity` | number (double) | Hayir | min=0.001; max=999999999999999.999 |
+
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfCreateHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `barcode` | string | Hayir | minLength=0; maxLength=50; nullable |
+| `batches` | FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchHttpRequest[] | Evet |  |
+| `clientRequestId` | string | Evet | minLength=0; maxLength=100 |
+| `note` | string | Hayir | minLength=0; maxLength=500; nullable |
+| `stockCode` | string | Evet | minLength=0; maxLength=50 |
+| `warehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
+<!-- END SKT CONTRACT UPDATE -->

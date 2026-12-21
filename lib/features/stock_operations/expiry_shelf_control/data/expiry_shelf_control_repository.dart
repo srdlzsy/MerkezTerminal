@@ -13,6 +13,7 @@ class ExpiryShelfListItem {
     required this.quantity,
     required this.daysRemaining,
     required this.status,
+    this.requiresIntegerQuantity = false,
   });
 
   final String checkId;
@@ -24,6 +25,7 @@ class ExpiryShelfListItem {
   final double quantity;
   final int daysRemaining;
   final String status;
+  final bool requiresIntegerQuantity;
 
   factory ExpiryShelfListItem.fromJson(JsonMap json) => ExpiryShelfListItem(
     checkId: json['checkId']?.toString() ?? '',
@@ -37,6 +39,8 @@ class ExpiryShelfListItem {
     quantity: (json['quantity'] as num?)?.toDouble() ?? 0,
     daysRemaining: (json['daysRemaining'] as num?)?.toInt() ?? 0,
     status: json['status']?.toString() ?? '',
+    requiresIntegerQuantity:
+        json['requiresIntegerQuantity'] as bool? ?? json['unitName'] == 'ADET',
   );
 }
 
@@ -50,6 +54,15 @@ abstract class ExpiryShelfControlRepository {
   Future<List<ExpiryShelfListItem>> fetchLatest({
     required String accessToken,
     required String warehouseNo,
+    String? search,
+  });
+
+  Future<void> addAction({
+    required String accessToken,
+    required String checkId,
+    required String batchId,
+    required String type,
+    required String note,
   });
 
   Future<void> createCheck({
@@ -87,6 +100,7 @@ class ApiExpiryShelfControlRepository implements ExpiryShelfControlRepository {
   Future<List<ExpiryShelfListItem>> fetchLatest({
     required String accessToken,
     required String warehouseNo,
+    String? search,
   }) async {
     final response = await _apiClient.getJsonMap(
       '/api/stok-islemleri/skt-raf-kontrolu',
@@ -94,6 +108,7 @@ class ApiExpiryShelfControlRepository implements ExpiryShelfControlRepository {
       queryParameters: <String, String>{
         'warehouseNo': warehouseNo,
         'take': '100',
+        if (search != null && search.trim().isNotEmpty) 'search': search.trim(),
       },
     );
     final rawItems = response['items'];
@@ -103,6 +118,21 @@ class ApiExpiryShelfControlRepository implements ExpiryShelfControlRepository {
               .map(ExpiryShelfListItem.fromJson)
               .toList()
         : <ExpiryShelfListItem>[];
+  }
+
+  @override
+  Future<void> addAction({
+    required String accessToken,
+    required String checkId,
+    required String batchId,
+    required String type,
+    required String note,
+  }) async {
+    await _apiClient.postJsonMap(
+      '/api/stok-islemleri/skt-raf-kontrolu/${Uri.encodeComponent(checkId)}/aksiyonlar',
+      accessToken: accessToken,
+      body: <String, dynamic>{'batchId': batchId, 'type': type, 'note': note},
+    );
   }
 
   @override

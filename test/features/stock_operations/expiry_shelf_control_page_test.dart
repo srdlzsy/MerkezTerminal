@@ -8,6 +8,47 @@ import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart
 import '../../support/barcode_resolution_test_data.dart';
 
 void main() {
+  testWidgets(
+    'separate dates remain visible and cancelling one preserves the other',
+    (tester) async {
+      final repository = _FakeExpiryShelfControlRepository();
+      repository.items = <ExpiryShelfListItem>[
+        _item('batch-1', 1),
+        _item('batch-2', 5),
+      ];
+      await tester.pumpWidget(_app(repository, canUpdate: true));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byTooltip('SKT islemleri').first);
+      await tester.tap(find.byTooltip('SKT islemleri').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kaydi sil (iptal)'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Onayla'))
+            .onPressed,
+        isNull,
+      );
+      await tester.enterText(find.byType(TextField).last, 'Hatali kayit');
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Onayla'));
+      await tester.pumpAndSettle();
+      expect(repository.cancelledBatchId, 'batch-1');
+      expect(repository.items.single.batchId, 'batch-2');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('list errors are visible instead of claiming no records', (
+    tester,
+  ) async {
+    final repository = _FakeExpiryShelfControlRepository()..failList = true;
+    await tester.pumpWidget(_app(repository));
+    await tester.pumpAndSettle();
+    expect(find.text('Liste alinamadi'), findsOneWidget);
+    expect(find.text('Henuz raf kontrolu yok.'), findsNothing);
+  });
+
   testWidgets('renders on a 320x533 PDA and submits scanner Tab', (
     tester,
   ) async {
@@ -70,18 +111,38 @@ void main() {
   });
 }
 
-Widget _app(ExpiryShelfControlRepository repository) => MaterialApp(
+ExpiryShelfListItem _item(String id, int day) => ExpiryShelfListItem(
+  checkId: 'check-$id',
+  batchId: id,
+  stockCode: '001',
+  stockName: 'Yogurt',
+  unitName: 'ADET',
+  expiryDate: DateTime(2027, 1, day),
+  quantity: 6,
+  daysRemaining: day,
+  status: 'Tracked',
+  requiresIntegerQuantity: true,
+);
+
+Widget _app(
+  ExpiryShelfControlRepository repository, {
+  bool canUpdate = false,
+}) => MaterialApp(
   home: ExpiryShelfControlPage(
     repository: repository,
     accessToken: 'token',
     warehouseNo: '116',
     canCreate: true,
+    canUpdate: canUpdate,
   ),
 );
 
 class _FakeExpiryShelfControlRepository
     implements ExpiryShelfControlRepository {
   final List<String> resolvedBarcodes = <String>[];
+  List<ExpiryShelfListItem> items = <ExpiryShelfListItem>[];
+  bool failList = false;
+  String? cancelledBatchId;
 
   @override
   Future<BarcodeResolutionResult> resolveBarcode({
@@ -111,7 +172,23 @@ class _FakeExpiryShelfControlRepository
   Future<List<ExpiryShelfListItem>> fetchLatest({
     required String accessToken,
     required String warehouseNo,
-  }) async => <ExpiryShelfListItem>[];
+    String? search,
+  }) async {
+    if (failList) throw const FormatException('Liste alinamadi');
+    return items;
+  }
+
+  @override
+  Future<void> addAction({
+    required String accessToken,
+    required String checkId,
+    required String batchId,
+    required String type,
+    required String note,
+  }) async {
+    cancelledBatchId = batchId;
+    items = items.where((item) => item.batchId != batchId).toList();
+  }
 
   @override
   Future<void> createCheck({
