@@ -2,6 +2,15 @@
 
 ## Uyumsoft PDF Hizmet Hatalari
 
+PDF icin alternatif gorunum, mevcut PDF sozlesmesini degistirmeden ayri `/html` GET endpointlerinden
+`DocumentHtmlResponse { htmlContent }` olarak alinir. Fatura goruntulemede ve dort sevk/iade turunde
+ayni detail yetkileri korunur. Angular, sunucu/ag hatasindan sonra yalniz kullanici secimiyle
+HTML'i ister; temizlenmis HTML scriptsiz sandbox ve kisitli CSP icinde acilir. Yazdir/PDF olarak
+kaydet tarayicida yapilir; belge gonderilmez. Alternatif fatura gorunumu yuklenince mevcut
+printed PATCH'i `isPrinted=true, source=alternative-view` ile otomatik yapilir; update yetkisi
+korunur. HTML acilamazsa isaretleme yapilmaz; e-irsaliye gorunumu fatura isaretini degistirmez.
+Uclar ve sinirlar: [E-Belge Servis Dokumani](E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md#pdf-arizasinda-alternatif-gorunum).
+
 E-fatura ve e-irsaliye PDF endpointlerinde bilinen Uyumsoft donusturucu hatalari,
 bos veya gecersiz PDF yanitlari `502 / UPSTREAM_COMMUNICATION_ERROR` doner.
 `detail` kullaniciya guvenli Turkce aciklama verir; teknik ayrintilar API logunda
@@ -16,6 +25,36 @@ Son hedefli kontrol: 2026-11-11. Kayitli 810 method/route ve 770 JSON modeli kod
 Tum kayitli endpointlerin route, method, request/response ve yetki metadata referansi: [API Sozlesme Referansi](API_SOZLESME_REFERANSI.md). Makine formati: [OpenAPI Sozlesmesi](API_SOZLESMESI.json). Bu referans test ile koddan uretilir; anlatimdaki orneklerin yerine tam alan/alias listesi icin kullanilir.
 Kasa, POS/PAV, banka katalogu ve icmal ekraninin veri kaynaklari icin: [Kasa, POS, Banka ve Icmal Veri Akisi](KASA_POS_BANKA_ICMAL_VERI_AKISI.md).
 Bu kontrol tum endpointlerin uctan uca canli onayi degildir. Yayin oncesi migration, acik riskler ve smoke testleri icin [Canliya Gecis Kontrol Listesi](CANLIYA_GECIS_KONTROL_LISTESI.md) kullanilmalidir.
+
+## Firma Siparisi Onay Listesi
+
+- `GET /api/siparis-islemleri/verilen-firma-siparisleri/onay-bekleyenler` ve `POST .../onayla` mevcut `siparis-islemleri.verilen-firma-siparisleri.update` yetkisini gerektirir. Normal siparis listesi `list` yetkisiyle calismaya devam eder.
+- Angular onay aksiyonu ve dogrudan ekran erisimi ayni `update` yetkisine baglidir; ana siparis sayfasi erisim kurali da korunur. Yeni rol veya migration gerekmez.
+- `userDefPerCode` mevcut query adi olarak korunur. Karsiligi once siparis deposuna ait `sdp_UrunSorumlusuKodu`, bos ise `sto_urun_sorkod` olur; personel adi `CARI_PERSONEL_TANIMLARI` uzerinden okunur. Filtre eslesen evragin tum bekleyen satirlarini ve toplam tutarini korur.
+- Tarih/cari/personel filtreleri istege baglidir. `take` varsayilan 100, en fazla 1000; Angular 500 ister. Satin alma onayi mal kabul icin zorunlu degildir.
+
+## Anasayfa - Istege Bagli Tarih Araligi
+
+`GET /api/home/depo-oncelikleri` icin `date` davranisi degismez. Isteyen
+istemci `startDate` ve `endDate` alanlarini birlikte gonderir; iki gun de
+dahildir, aralik verildiginde `date` yerine `endDate` esas alinir. Eksik/ters
+aralik `400` doner. Yanitta `startDate`, `endDate`, `isDateRange` uygulanan
+kapsami bildirir. Aralikta gunluk kartlar donem toplamlarini gosterir;
+`todayShipment` / `todayReceiving` kodlari degismez. Liste baglantilari ayni
+tarih araligini tasir. Acik talepler/duyurular tarih filtresinden bagimsizdir.
+Standartta bekleyenler 01.11.2026'dan secili gune kadar, sevk/kabul yalniz
+secili gun icindir. Detay: [Panel veri kaynaklari](DEPO_OPERASYON_PANELI_VERI_KAYNAKLARI.md).
+
+## SKT Raf Kontrolu - Tarih Bazli Takip
+
+Her sube + urun + SKT tarihi icin son raf gozlemi listelenir. Farkli tarihler ayri kayitlarda
+korunur; ayni tarih yeniden kontrol edilirse miktar guncellenir, onceki miktara eklenmez.
+`TrackingClosed` ve `RecordCancelled` aksiyonlari mevcut `/{id}/aksiyonlar` endpointine
+belirli bir `batchId`, miktar olmadan ve en az 5 karakter gerekceyle gonderilir.
+Bu satirlar aktif listeden ve sayaclardan cikar; tarihce korunur, eski gozlemler geri gelmez.
+Eski satira aksiyon `409 / EXPIRY_SHELF_BATCH_CHANGED` doner. Gecmis `detail`, satir
+islemleri `update` yetkisi kullanir. Miktar gercek stok degildir; satislardan otomatik dusulmez.
+Yeni migration gerekmez. Once API, ardindan yeni istemci kontrolleri yayinlanir.
 
 ## Manav Kasa Referans Modu
 
@@ -125,7 +164,7 @@ Controller'da acik olan pratik alias/canonical route'lar:
 
 Eski arayuz kendi login sistemini kullandigi ve FurpaMerkezApi JWT token'i uretemedigi icin, e-irsaliye gonderimi icin dar kapsamli legacy kopru endpoint'i vardir. Normal JWT'li endpointler degismez; yeni ekranlar yine `/api/sevk-islemleri/.../e-irsaliye` ve `/api/iade-islemleri/.../e-irsaliye` route'larini kullanmalidir.
 
-Eski arayuz ekibi icin bagimsiz entegrasyon dokumani: `docs/LEGACY_E_IRSALIYE_API_DOKUMANI.md`
+E-irsaliye entegrasyonunun guncel ortak rehberi: `docs/E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md`
 
 Config:
 
@@ -196,9 +235,12 @@ Legacy durum ve PDF akisi:
 - Mikro satirinda FRM/ETTN bos olmasi tek basina "gonderilmedi" kaniti degildir. Uyumsoft gonderimi tamamlanmis, Mikro isaretlemesi kuyrukta veya hatada kalmis olabilir. Yalniz bu belirsiz durumda UI `GET .../durum` ile Auth DB'deki kesin gonderim kaydini kontrol etmelidir.
 - `status=PendingMetadata` ve `isSentToUyumsoft=true`: ekranda `E-Irsaliye Gonderildi - Mikro Isaretlemesi Bekliyor` gosterilir. PDF butonu aktiftir; tekrar gonder butonu kapali kalir.
 - `status=Completed`: Uyumsoft gonderimi ve Mikro isaretlemesi tamamdir.
-- `status=NeedsReview`: Uyumsoft gonderimi basarilidir; Mikro tarafinda icerik/isaret uyusmazligi manuel inceleme bekler. PDF butonu aktiftir ve yeniden gonderim yapilmaz.
+- `status=NeedsReview`: manuel inceleme gerekir. Yalniz `isSentToUyumsoft=true` ise gonderim dogrulanmistir ve PDF acilabilir. `false` ise belge gonderilmis gibi gosterilmez; yeni kimlikle tekrar POST yapilmaz.
 - `status=Unknown`: Uyumsoft sonucu henuz dogrulaniyordur. UI yeni POST uretmez; kisa bir sure sonra yalnizca `GET .../durum` istegini tekrarlar.
 - `status=NotSent`: Auth DB'de onayli bir gonderim bulunamamistir. UI ancak kullanicinin acik aksiyonuyla normal gonderim akisini baslatabilir.
+- Durable modda ilk SOAP belge icerigi ve servis hesabi mevcut kuyruk payload'inda saklanir; parola saklanmaz. Unknown kaydi ardisik en az 6 acik Uyumsoft "bulunamadi" cevabi ve ilk cevaptan itibaren en az 10 dakika sonrasinda yeniden degerlendirilir. Timeout/ag hatasi ardisik sayaci ve sureyi sifirlar. Gecmis toplam deneme sayisi bu esigin yerine gecmez.
+- UUID bulunamadiginda belge numarasi da Uyumsoft outbox'ta aranir; mevcut Mikro isaretleri veya onayli Auth akisi varsa yeniden gonderim acilmaz. Ilk SOAP icerigi/servis hesabi dogrulanamayan eski kayitlar manuel incelemede kalir.
+- Guvenli yeniden deneme hazirsa durum endpointi `status=NotSent`, `isSentToUyumsoft=false` ve aciklayici uyari doner. Rezervasyon SILINMEZ; kullanicinin sonraki POST'u once Uyumsoft'u yeniden kontrol eder. Belge varsa mevcut gonderim dogrulanir, yoksa ilk belge ayni UUID/FRM ve ilk icerikle denenir. Yeni UUID/numara uretilmez; otomatik POST atilmaz. Normal basarili gonderime ek Uyumsoft sorgusu eklenmez.
 - Uyumsoft outbox cevabi bazen UBL'de mevcut olan `SellersItemIdentification` stok kodunu response modelinde bos dondurebilir. Backend bu durumda FRM/UUID, satir sayisi, satir numarasi ve miktari dogrular; stok kodu Uyumsoft tarafindan dolu donerse ayrica birebir eslesme ister.
 - Uyumsoft satir sayisi Mikro snapshot'indan az/fazlaysa veya satir numarasi/miktari uyusmuyorsa otomatik Mikro isaretlemesi kesinlikle yapilmaz. Kayit `NeedsReview` durumuna alinir ve kalici icerik uyusmazligi icin sonsuz retry durdurulur.
 - PDF icin `GET .../pdf?warehouseNo=56` kullanilir. Endpoint `application/pdf` ve `inline` doner; browser yeni sekmede acabilir. PDF gecici olarak hazir degilse yalnizca PDF GET istegi tekrar edilir, `POST .../gonder` tekrar edilmez.
@@ -214,7 +256,7 @@ Eski arayuzun uygulamasi gereken istek sirasi:
 5. status=Unknown ise POST atma; 5 saniye sonra durum sorgusunu tekrar et.
 6. status=PendingMetadata ise belge gonderilmistir. PDF acilabilir; Mikro isaretlemesi arka planda tamamlanir.
 7. status=Completed ise gonderim ve Mikro isaretlemesi tamamlanmistir.
-8. status=NeedsReview ise yeniden gonderme yapma; PDF'yi acik tut ve manuel inceleme uyarisi goster.
+8. status=NeedsReview ise yeniden gonderme yapma; manuel inceleme uyarisi goster. PDF yalniz isSentToUyumsoft=true ise acik kalir.
 9. status=NotSent ise sadece kullanici "E-Irsaliye Gonder" dediginde bir kez POST .../gonder cagir.
 10. POST devam ederken butonu kilitle. Ayni belge icin paralel veya cift tik kaynakli ikinci POST olusturma.
 11. POST 200 donerse response'taki FRM/UUID'yi ekranda goster ve PDF butonunu ac.
@@ -338,9 +380,9 @@ Bu tablo UI icin ana permission referansidir. Kaynak kod tarafi `PermissionCatal
 | `operasyon-islemleri` | `depo-operasyon-paneli` | `operasyon-islemleri.depo-operasyon-paneli.page` | `operasyon-islemleri.depo-operasyon-paneli.list` | `operasyon-islemleri.depo-operasyon-paneli.all-warehouses` |
 | `operasyon-islemleri` | `firma-evrak-takibi` | `operasyon-islemleri.firma-evrak-takibi.page` | `operasyon-islemleri.firma-evrak-takibi.list` | `operasyon-islemleri.firma-evrak-takibi.all-warehouses` |
 | `operasyon-islemleri` | `urun-dagilimlari` | `operasyon-islemleri.urun-dagilimlari.page` | `operasyon-islemleri.urun-dagilimlari.list`<br>`operasyon-islemleri.urun-dagilimlari.detail`<br>`operasyon-islemleri.urun-dagilimlari.create`<br>`operasyon-islemleri.urun-dagilimlari.update`<br>`operasyon-islemleri.urun-dagilimlari.delete` | `operasyon-islemleri.urun-dagilimlari.all-warehouses` |
-| `duzeltme-islemleri` | `mikro-evrak-duzenleme` | `duzeltme-islemleri.mikro-evrak-duzenleme.page` | `duzeltme-islemleri.mikro-evrak-duzenleme.list`<br>`duzeltme-islemleri.mikro-evrak-duzenleme.detail`<br>`duzeltme-islemleri.mikro-evrak-duzenleme.update`<br>`duzeltme-islemleri.mikro-evrak-duzenleme.delete` | `duzeltme-islemleri.mikro-evrak-duzenleme.all-warehouses` |
+| `duzeltme-islemleri` | `mikro-evrak-duzenleme` | `duzeltme-islemleri.mikro-evrak-duzenleme.page` | Sekme bazli `stock-card`, `warehouse-card`, `customer-card`, `stock-movement`, `inventory-count`, `customer-movement`, `company-order`, `warehouse-order`, `banknote-track` + `view/manage`; silinebilen evraklarda ek `delete` | `duzeltme-islemleri.mikro-evrak-duzenleme.all-warehouses` |
 | `entegrasyon-islemleri` | `axata-senkronizasyonu` | `entegrasyon-islemleri.axata-senkronizasyonu.page` | `entegrasyon-islemleri.axata-senkronizasyonu.list`<br>`entegrasyon-islemleri.axata-senkronizasyonu.detail`<br>`entegrasyon-islemleri.axata-senkronizasyonu.create`<br>`entegrasyon-islemleri.axata-senkronizasyonu.update` | `entegrasyon-islemleri.axata-senkronizasyonu.all-warehouses` |
-| `entegrasyon-islemleri` | `trendyol-go` | `entegrasyon-islemleri.trendyol-go.page` | `entegrasyon-islemleri.trendyol-go.list`<br>`entegrasyon-islemleri.trendyol-go.detail`<br>`entegrasyon-islemleri.trendyol-go.update` | `-` |
+| `entegrasyon-islemleri` | `trendyol-go` | `entegrasyon-islemleri.trendyol-go.page` | Sekme bazli `orders`, `claims`, `price-stock`, `store-products`, `catalog`, `workflows`, `management`, `advanced` + `view/manage` | `entegrasyon-islemleri.trendyol-go.all-warehouses` |
 | `entegrasyon-islemleri` | `pos-muhasebe-aktarimi` | `entegrasyon-islemleri.pos-muhasebe-aktarimi.page` | `entegrasyon-islemleri.pos-muhasebe-aktarimi.list`<br>`entegrasyon-islemleri.pos-muhasebe-aktarimi.detail`<br>`entegrasyon-islemleri.pos-muhasebe-aktarimi.create`<br>`entegrasyon-islemleri.pos-muhasebe-aktarimi.update` | `entegrasyon-islemleri.pos-muhasebe-aktarimi.all-warehouses` |
 | `entegrasyon-islemleri` | `uyumsoft-e-fatura` | `entegrasyon-islemleri.uyumsoft-e-fatura.page` | `entegrasyon-islemleri.uyumsoft-e-fatura.list`<br>`entegrasyon-islemleri.uyumsoft-e-fatura.detail`<br>`entegrasyon-islemleri.uyumsoft-e-fatura.create`<br>`entegrasyon-islemleri.uyumsoft-e-fatura.update` | `entegrasyon-islemleri.uyumsoft-e-fatura.all-warehouses` |
 | `entegrasyon-islemleri` | `uyumsoft-e-irsaliye` | `entegrasyon-islemleri.uyumsoft-e-irsaliye.page` | `entegrasyon-islemleri.uyumsoft-e-irsaliye.list`<br>`entegrasyon-islemleri.uyumsoft-e-irsaliye.detail`<br>`entegrasyon-islemleri.uyumsoft-e-irsaliye.create`<br>`entegrasyon-islemleri.uyumsoft-e-irsaliye.update` | `entegrasyon-islemleri.uyumsoft-e-irsaliye.all-warehouses` |
@@ -1290,7 +1332,7 @@ Backend sorumlulugu:
 - `Processing` kaydi 4 dakika 30 saniyeden once sahipsiz kabul edilmez. Bu esik 4 dakikalik server calisma penceresine 30 saniyelik hand-off payi ekler; calisan islem erken ikinci yazima acilmaz.
 - Taze `Processing` kaydinin status GET'i Mikro recovery sorgusu baslatmaz; yalniz Auth DB durumunu dondurur. Readback create sahibinin kendi akisinda, `Failed + retryable=true` kaydinda veya 4 dakika 30 saniyelik lease asildiktan sonra calisir.
 - Arka plan guvenli yazma uzlastiricisi 30 saniyede bir en fazla 10 uygun kaydi salt-okuma readback ile kontrol eder. Tam belgeyi `Completed`, Mikro'da bulunmadigi kesinlesen kaydi `SAFE_WRITE_RETRY_ALLOWED` yapar; kendisi yeni create POST'u uretmez.
-- Belge seri/sira cakismasi, daha once alinmis resmi belge, kapanmis depo siparis satiri, bulunamayan referans ve Mikro U17 gibi yazma-oncesi is kurali hatalari rezervasyondan once siniflandirilir. Bunlar normalde Guvenli Yazmalar ekraninda bekleyen/mudahale isteyen kayit biriktirmez.
+- Belge seri/sira cakismasi, daha once alinmis resmi belge, kapanmis depo siparis satiri, bulunamayan referans ve Mikro U17 gibi yazma-oncesi is kurali hatalari Mikro yazimindan once siniflandirilir. Kayit `Failed + retryable=false` olur; `Processing` sayacini sisirmez ve normal terminal akisinda `EditAndRetry` veya `RefreshList` karariyla teknik pending listesinden kapatilir.
 - Her kesin basari request snapshot'i ile Mikro readback sonucu birebir eslestirilmeden `Completed` olmaz.
 - Status GET ve `yeniden-dogrula` create/update/delete yapmaz; yalniz mevcut Mikro kaydini okur ve sonucu uzlastirir.
 - Tek bir sorunlu evrak modulu, `Yeni Ekle` butonunu veya diger kullanicilarin islemlerini global kilitlemez.
@@ -1338,6 +1380,7 @@ Bu endpointler legacy UI gibi normal online da kullanilabilir. Ancak mobil uygul
 - Henuz gonderilmemis taslak degisebilir; id ilk Kaydet'te uretilir. Gonderilmis ve sonucu belirsiz istegin icerigi/id'si degistirilmez. Yeni icerik ancak onceki islemin yerine gecmeyen bagimsiz yeni islem olarak yeni id alabilir.
 - Ayni kullanici, ayni islem ve ayni `clientRequestId` kombinasyonu backend tarafinda tekil kabul edilir.
 - Ayni `clientRequestId` ile ayni payload tekrar gelirse backend ayni is sonucunu donmeye calisir; boylece timeout veya kopan internet sonrasi guvenli retry yapilabilir.
+- Rezervasyon oncesinde `MIKRO_DOCUMENT_IDENTITY_CONFLICT`, `retryable=false` ile kesinlesen ayni payload tekrar gonderilirse API kayitli karari oynatir; ilk 5 dakika icinde Mikro dogrulamasini ve Auth DB hata kaydi guncellemesini her HTTP isteginde tekrarlamaz. Payload degisirse bu bekleme uygulanmaz; duzeltilmis seri/sira hemen yeniden dogrulanir. Ayni payload degismeden kalirsa disarida yapilmis olabilecek bir duzeltmeyi gorebilmek icin en gec 5 dakika sonra yeniden dogrulama yapilir. HTTP/errorCode/recommendedAction sozlesmesi degismez.
 - Ayni `clientRequestId` ile farkli payload gelirse endpoint `409 Conflict` doner.
 - Ayni `clientRequestId` halen taze `Processing` durumundaysa backend ikinci Mikro yazisi veya rakip recovery sorgusu baslatmaz. Create POST mevcut sonuca en fazla 15 saniye baglanir; ilk islem tamamlanirsa ayni business response'u, tamamlanmazsa `409 Conflict` ve `recommendedAction=WaitAndCheck` doner.
 - UI yanlislikla yeni bir `clientRequestId` uretse bile ayni kullanici, operasyon ve depoda ayni mantiksal payload'in onceki kaydi `Processing` veya `retryable=true` belirsiz durumda ise backend ikinci kalici rezervasyonu ve Mikro yazimini engeller. ProblemDetails icindeki `relatedClientRequestId`, durum sorgulanmasi gereken ilk kimligi bildirir.
@@ -1364,7 +1407,7 @@ Guvenli create `409 Conflict` response sozlesmesi:
 - Siniflandirilmis create cakismalarinda standart ProblemDetails alanlarina ek olarak `errorCode` ve `retryable` doner.
 - Siniflandirilmis guvenli yazma/readback mesajlari API tarafinda kullaniciya acik Turkce metne cevrilir. Ayni ceviri `409 detail`, `offline-sync errorMessage` ve guvenli yazma izleme response'unda kullanilir; UI yine metin eslestirmemeli, kararini `errorCode` ve `retryable` alanlariyla vermelidir.
 - `MIKRO_WRITE_IN_PROGRESS`, `retryable=true`: ayni `clientRequestId` halen isleniyor veya onceki belirsiz yazmanin readback sonucu bekleniyor. UI payload snapshot'ini korur, yeni id uretmez ve kullaniciya manuel `Tekrar Dene` butonu acmaz; `retryAfterSeconds` sonrasinda status GET yapar.
-- `MIKRO_WRITE_QUEUE_BUSY`, `retryable=true`: depolar arasi sevkte ayni belge serisinin onceki islemi devam ettigi icin 180 saniyelik kuyruk bekleme siniri dolmustur. Bu istegin Mikro yazimi baslamamistir; UI ayni payload ve ayni `clientRequestId` ile kisa bir sure sonra yeniden deneyebilir. Yeni id uretilmemelidir.
+- `MIKRO_WRITE_QUEUE_BUSY`, `retryable=true`: belge-seri kilidi veya etkin ortak `STOK_HAREKETLERI` yazim kuyrugu bekleme siniri dolmustur. Ortak kuyruk varsayilan 120 saniye, gecerli aralik 5-300 saniyedir. Bu istegin Mikro hareket yazimi baslamamistir; UI ayni payload ve ayni `clientRequestId` ile kisa bir sure sonra yeniden deneyebilir. Yeni id uretilmemelidir.
 - `MIKRO_WRITE_OUTCOME_UNCONFIRMED`, `retryable=true`: Mikro yazma sonucu kanitlanamadi. `recommendedAction=WaitAndCheck`; UI create POST yapmaz, status/readback ile sonucu uzlastirir.
 - `MIKRO_DOCUMENT_INCOMPLETE`, `retryable=true`: Ayni trace'e ait bazi satirlar goruluyor ancak tam satir seti henuz olusmadi. `recommendedAction=WaitAndCheck`; eksik set basari sayilmaz ve ikinci create yazisi baslatilmaz.
 - `MIKRO_DOCUMENT_IDENTITY_CONFLICT`, `retryable=false`: Girilen belge seri/sira anahtari Mikro'da baska bir firma mal kabul evraki tarafindan kullanilmistir. Bu denemede yazim baslamamistir; `recoveryState=NotStarted`, `recommendedAction=EditAndRetry` doner. Terminal offline snapshot'ini siler, normal form taslagini satirlariyla yeniden acar ve kullanicidan seri/sirayi duzeltmesini ister.
@@ -1966,6 +2009,7 @@ Token ve yetki notu:
 - Mevcut backend access tokeni her istekte refresh-token/session kaydiyla tekrar dogrulamaz. Logout, kullaniciyi pasife alma, sifre veya rol/yetki degisikligi refresh tokenlarini etkileyebilir; ancak daha once verilmis access token kendi suresi dolana kadar calisabilir. UI logout sirasinda local access tokenini mutlaka silmeli ve yetki degisikligi sonrasinda yeniden login istemelidir.
 - UI, JWT decode ederek menu/buton yetkisi uretmemelidir. Full yetki listesi icin `login.user.permissions` veya `GET /api/auth/me` cevabindaki `permissions` kullanilir.
 - Periyodik depo/session kontrolu icin `GET /api/auth/me` yerine `GET /api/auth/warehouse-context` kullanilmalidir. Bu endpoint permission/menu agaci dondurmez ve hafif calisir.
+- `warehouse-context` sonucu kullanici, istemci tipi ve IP anahtariyla API instance'i icinde 5 saniye onbellekte tutulur. `serverTimeUtc` her cevapta guncel uretilir. Bu onbellek yetki listesini kapsamaz; IP/depo degisikligi en gec 5 saniye icinde gorulur.
 - `400 Bad Request - Request Too Long` gorulurse ilk kontrol `Authorization` header'idir; `Bearer eyJ...` disinda JSON/obje veya asiri uzun header gonderiliyor olabilir.
 - Refresh token rotate edilir: `/refresh` basarili olunca eski refresh token iptal olur, response'taki yeni `refreshToken` saklanir.
 - Ayni istemci oturumunda refresh istegi tekillestirilmelidir. Access token yenilenirken ikinci paralel `/api/auth/refresh` istegi atilmaz; devam eden ilk istek beklenir ve onun dondugu yeni token seti kullanilir.
@@ -3022,7 +3066,7 @@ GET  /api/ayar-islemleri/veritabani-izleme/guvenli-yazmalar/{id}/inceleme-gecmis
 
 Bu GET yalniz manuel `safe_write_review_audits` satirlarini donmez. Kayit varsa her zaman en az sistem tarafindan uretilen `Created` olayini; kayit sonuclandiysa `CurrentState` olayini ve varsa yetkili inceleme olaylarini tek zaman cizelgesinde dondurur. `source=System` kaydin yasam dongusunu, `source=Review` yetkili kullanici kararini belirtir. Bu nedenle hic manuel inceleme yapilmamis bir kaydin zaman cizelgesi bos gelmez.
 
-`ClassifySafeWriteValidationFailures` migration'i, daha once verilen depo siparisi kaynak katalog dogrulamasinda kalip hata kodu bos birakilan eski kayitlari `SAFE_WRITE_VALIDATION_REJECTED + retryable=false` olarak siniflandirir. Yeni isteklerde ayni katalog ve koli dogrulamalari guvenli yazma rezervasyonundan once calisir; gecersiz istek `mobile_offline_sync_requests` tablosunda sahte bekleyen kayit biriktirmez.
+`ClassifySafeWriteValidationFailures` migration'i, daha once verilen depo siparisi kaynak katalog dogrulamasinda kalip hata kodu bos birakilan eski kayitlari `SAFE_WRITE_VALIDATION_REJECTED + retryable=false` olarak siniflandirir. Yeni isteklerde ayni katalog ve koli dogrulamalari Mikro yazimindan once calisir. Dogrulama hatasi `mobile_offline_sync_requests` tablosuna `Failed` olarak kaydedilir; boylece POST cevabi kaybolsa bile status endpointi `404` yerine kesin hata ve `recommendedAction=EditAndRetry` dondurur. Bu kayit `Processing` degildir, Mikro yazimi baslatmaz ve terminal tarafinda normal duzenlenebilir taslaga cevrilerek kapatilir.
 
 Ortak POST body:
 
@@ -5792,7 +5836,7 @@ UI kullanim notu:
 - Kamera ile tek barkod okutulan ekranlarda once bu endpoint cagrilmalidir.
 - UI barkodun urun/stok/ad/tipi tahminini frontend'de yapmamalidir; okutulan degeri aynen bu endpoint'e gondermelidir.
 - Satira ekleme karari icin ana alan `isUsableInOperation` olmalidir. `false` ise `operationDecision` ve `errors` kullaniciya gosterilmelidir. Sevkte `isSalesBlocked` tek basina engel gibi yorumlanmamalidir.
-- Firma mal kabul, verilen firma siparisi ve firma iadesi create endpointleri body'deki tum stoklari rezervasyon acmadan once ayni cari-stok kuraliyla tekrar dogrular. Terminal kontrolu atlanmis olsa bile uyumsuz urun `400 Bad Request` doner ve Mikro yazimi baslamaz.
+- Firma mal kabul, verilen firma siparisi ve firma iadesi create endpointleri body'deki tum stoklari Mikro yazimindan once ayni cari-stok kuraliyla tekrar dogrular. Terminal kontrolu atlanmis olsa bile uyumsuz urun `400 Bad Request` doner ve Mikro yazimi baslamaz. `clientRequestId` varsa kesin hata `Failed + SAFE_WRITE_VALIDATION_REJECTED` olarak saklanir; status kontrolu `EditAndRetry` dondurur.
 - Firma mal kabulde cari seciliyken urun arama API'si kullanilamiyorsa terminal genel offline urun katalogundan satir eklememelidir; yerel katalog cari-stok iliskisini tasimadigi icin online dogrulama gerekir.
 - `salesPrice` satis fiyatidir; firma mal kabul body fiyatina basilmaz. `purchasePrice` sadece `supplierCode/companyCode` verilirse dolabilir. Mal kabulde e-belge `netUnitPrice` yoksa ve barkod cozumleme `purchasePrice` donduruyorsa UI `unitPrice` icin sadece `purchasePrice` kullanmalidir. `purchasePrice` yoksa kullaniciya fiyat alani actirmadan `unitPrice=0` gonderilmelidir.
 - Terazi barkodunda satir miktari icin `embeddedQuantity` kullanilabilir; bos ise varsayilan miktar UI tarafinda `1` kabul edilebilir.
@@ -6555,6 +6599,9 @@ Onemli not:
 - Belirsiz sonuc `GET /api/siparis-islemleri/verilen-firma-siparisleri/offline-sync/{clientRequestId}` ile sorgulanir. Durum sorgusu yeni siparis yazmaz; saklanan request snapshot'i ve Mikro trace readback ile sonucu uzlastirir.
 - `*.all-warehouses` yoksa `warehouseNo` sorulmaz; backend JWT icindeki kullanici deposunu kullanir. Ilgili siparis menusunde `all-warehouses` yetkisi olan kullanici baska depo adina siparis olusturacaksa body'de opsiyonel `warehouseNo` gonderebilir.
 - Cari bilgisi write DB'de `CARI_HESAPLAR` icinden okunur; `cari_odemeplan_no` -> `sip_opno`, `cari_pasaport_no == "1"` -> `sip_cagrilabilir_fl`.
+- Siparis onayi istege baglidir; firma mal kabul icin ne siparis baglantisi ne de satin alma onayi zorunlu hale getirilir. Bagli sipariste mevcut cari/depo/stok ve iptal/kapanma kontrolleri korunur.
+- `GET /api/siparis-islemleri/verilen-firma-siparisleri/onay-bekleyenler`, verilen normal siparislerin (`sip_tip=1`, `sip_cins=0`) iptal edilmemis, acik ve `sip_cagrilabilir_fl=0` satirlarini gruplar. `POST .../onayla` ayni kosullardaki satirlari yalniz write DB'de cagrilabilir yapar; mal kabul/stok hareketi olusturmaz. Zaten onayli veya kapali/iptal evrak tekrar degistirilmez, `failedDocumentKeys` ile bildirilir.
+- Angular onay ekrani Verilen Firma Siparisleri gorevinin alt ekranidir. Mevcut `list` yetkisi listeyi, `update` yetkisi onay aksiyonunu acar; yeni rol veya otomatik yetki atamasi yoktur.
 
 Request:
 
@@ -7221,10 +7268,11 @@ Onemli not:
 - Yazma yolu `MikroWriteRouting:InterWarehouseShipment` ile secilir; mevcut config'te deger `Database`tir.
 - `Database` modunda EF Core uzerinden ayri `MikroWriteDbContext` ile yazma yapar. Write hedefi canli `MikroConnection` degil; `MikroWriteConnection` yoksa `testMikroConnection` kullanilir.
 - `MikroWriteBatching:InterWarehouseShipmentEnabled`, `WarehouseReturnEnabled`, `CompanyReceivingEnabled`, `CompanyReturnEnabled`, `StockReceiptEnabled`, `VirmanEnabled`, `AxataEnabled` ve `GreenGrocerReceivingEnabled` ayarlari ilgili `Database` yazma yollarini birbirinden bagimsiz acip kapatir. Ayar acikken bir evrakin `STOK_HAREKETLERI` satirlari ayni SQL transaction'i icinde `SqlBulkCopy` ile yazilir; atomiklik korunur. Mikro'nun `mye_STOK_HAREKETLERI_Trigger` trigger'i cok satirli batch'te buyuk `STOK_HAREKETLERI_OZET` tablosunda sayfa taramasi ve `LCK_M_U` zinciri olusturdugu icin bulk kopya `BatchSize=1` kullanir. Boylece trigger her satirda kendi hizli tek-satir kolunu calistirir; belge ancak tum satirlar ve bagli guncellemeler basariliysa commit edilir.
+- `MikroWriteBatching:StockMovementWriteCoordinationEnabled=true` iken kapsamdaki tum API instance ve worker'larinin dogrudan Mikro hareket yazimlari ayni SQL application lock (`Furpa:Mikro:STOK_HAREKETLERI:Write`) ile siraya girer. Kilit ilk hareket yazimindan once ve transaction sahibi olarak alinir; commit, rollback veya baglanti kopmasinda otomatik serbest kalir. Bekleme siniri `StockMovementWriteCoordinationTimeoutSeconds` (5-300, varsayilan 120 saniye) ile belirlenir. Sure asilirsa `MIKRO_WRITE_QUEUE_BUSY` doner ve ayni body/clientRequestId ile kontrollu tekrar yapilabilir.
 - Firma mal kabulde normal kabul hareketleri tek batch, otomatik olusan firma iade evraki varsa onun satirlari ayri bir batch olarak yazilir. Boylece her belge kendi trigger calismasini bir kez yapar ve iki belge ayni transaction icinde birlikte commit/rollback olur.
 - Bulk yazma yalniz satirlarin SQL'e gonderilme seklini degistirir. `clientRequestId`, trace, duplicate kontrolu, belge numarasi, transaction, rollback, readback ve recovery davranisi aynen korunur.
 - Bulk yolunun timeout degeri `MikroWriteBatching:BulkCopyTimeoutSeconds` ile belirlenir; varsayilan `300` saniyedir. Ozellik kapatilirsa ayni endpoint ve response korunarak eski EF insert yoluna donulur.
-- Mevcut Production ayarinda bu akislar aktiftir. Sorun halinde yalniz ilgili ayar ortam degiskeniyle veya appsettings alaninda `false` yapilarak eski EF insert yoluna dondurulebilir; ayar degisikliginden sonra API yeniden baslatilmalidir.
+- Ilgili bulk bayraklari kapatilirsa eski EF insert yoluna donulur. Ortak yazim koordinasyonu ayri bir bayraktir; runtime API Ayarlari ekranindan kapatildiginda endpoint sozlesmesi degismeden eski paralel yazim davranisina doner ve IIS restart gerekmez.
 
 - Depo iadesinin Mikro API rotasinda otomatik depo siparisi, depo iadesinin `clientRequestId` izini `ssip_special2/3` alanlarinda saklar. `ssip_special1` AXATA gonderim bayragi icin `0` kalir. Otomatik siparis olusup iade yazimi yarida kalirsa ayni istek yeniden calistiginda yeni siparis acilmaz; mevcut siparis satirlari icerik kontrolunden sonra tekrar kullanilir.
 - Stok anomali merkezindeki interaktif tarama en fazla 31 gunluk tarih araligini kabul eder. Daha uzun tarihli incelemeler canli Mikro sorgularini uzun sure mesgul etmemek icin parcalara bolunmelidir.
@@ -8489,6 +8537,7 @@ Onemli not:
 - `autoCreateReturnForPartialAcceptance = true` varsayilandir. `acceptedQuantity < dispatchQuantity` ise backend fark kadar firma iade evragi olusturur. `Database` modunda ana mal kabul ve otomatik iade ayni DB transaction icindedir; `MikroApi` modunda ana mal kabul ve otomatik iade Mikro API create cagrilariyla sirali olusturulur.
 - Otomatik firma iade hareketi `sth_evraktip = 1`, `sth_tip = 1`, `sth_normal_iade = 1` olarak olusturulur; seri `F{warehouseNo}` seklinde uretilir ve sira Mikro'daki sonraki uygun sira olur.
 - Mikro net stok etkisi: `dispatchQuantity` kadar firma mal kabul girisi, fark kadar firma iade cikisi. Ornek: 10 geldi, 8 kabul edildi ise +10 mal kabul ve -2 firma iade yazilir; net stok 8 olur.
+- `CompanyReceivingRules:AllowRoutedProductsWithZeroAcceptance=true` iken kaynak depoya yonlendirilmis bir urun subede yalniz tam iade akisi icin eklenebilir. Urun/barkod arama response'u `operationDecisionCode=COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED` dondurur. UI irsaliye miktarini girilebilir tutar, `acceptedQuantity=0` alanini kilitler ve `autoCreateReturnForPartialAcceptance=true` gonderir. Ornek 10 geldi / 0 kabul: +10 firma mal kabul, -10 firma iade, net stok 0. Bu kosullardan biri saglanmazsa API Mikro yazimi baslamadan reddeder.
 - Otomatik firma iade icin e-irsaliye gonderimi yapilmaz. Response'ta iade evrak link/status bilgisi doner; kullanici sonradan `POST /api/iade-islemleri/firma-iadeleri/{seri}/{sira}/e-irsaliye` ile gondermelidir.
 - `autoCreateReturnForPartialAcceptance = false` gonderilirse fark icin iade evragi olusmaz; satir `returnStatus = IadeBekliyor` olarak doner ve UI bunu manuel cozum bekleyen fark gibi gostermelidir.
 - Satirda `orderGuid` doluysa `sth_sip_uid = orderGuid` kullanilir. `Database` modunda `SIPARISLER.sip_teslim_miktar` mal kabul hareket miktari, yani `dispatchQuantity`, kadar artirilir; `MikroApi` modunda teslim etkisi Mikro API'ye birakilir ve backend siparis tablosuna ek DB update yapmaz.
@@ -8507,7 +8556,7 @@ Onemli not:
 - Ayni cari ve `officialDocumentNo` ile mevcut firma mal kabul varsa API `409`, `errorCode=MIKRO_OFFICIAL_DOCUMENT_ALREADY_RECEIVED`, `retryable=false`, `recommendedAction=RefreshList` doner. Ikinci evrak yazilmaz.
 - Mobil retry icin backend `clientRequestId` izini `FR` prefixli trace olarak `sth_eticaret_kanal_kodu` alanina tasir; `MikroApi` modunda bu payload ile Mikro'ya gider, tekrar istekte sonuc bu iz uzerinden toparlanabilir.
 - Ayni `clientRequestId` ile ayni payload tekrar gonderilirse backend ayni business response'u dondurmeye calisir.
-- Ayni `clientRequestId` ile farkli payload gonderilirse `409 Conflict` doner.
+- Ayni `clientRequestId` ile farkli payload gonderilirse normalde `409 Conflict` doner. Istisna olarak onceki deneme API tarafinda acikca Mikro rezervasyonu/yazimi baslamadan on dogrulamada reddedildiyse, v1.1.115 gibi eski terminallerin duzeltilmis formu ayni kimlikle gonderebilmesi icin on dogrulama yeni payload ile yeniden calisir. Hata suruyorsa gercek validasyon mesaji tekrar doner; hata kalkmissa ayni kayit `Processing` durumuna alinip ilk ve tek Mikro yazimi baslatilir. `Completed`, taze `Processing`, belirsiz yazim, resmi belge tekrar kaydi, icerik uyusmazligi ve manuel inceleme kayitlari bu istisnaya girmez.
 - Ayni `clientRequestId` halen taze `Processing` durumundaysa ikinci yazma/readback baslatilmaz. Backend mevcut islemin sonucuna en fazla 15 saniye baglanir; tamamlanirsa ayni business response'u, tamamlanmazsa `409 Conflict` ve `WaitAndCheck` karari doner.
 - `clientRequestId` kaydi Auth DB'de rezerve edildikten sonra terminalin HTTP baglantisinin kopmasi veya request'i iptal etmesi baslamis Mikro transaction'ini iptal etmez. Yazma kendi SQL/Mikro command timeout sinirlari icinde tamamlanir ve sonucu offline kaydina yazilir.
 - Eski kayitlarda ham `A task was canceled.` gibi siniflandirilmamis bir hata varsa durum veya ayni kimlikle retry akisi once trace readback yapar. Belge bulunamazsa kayit `MIKRO_WRITE_OUTCOME_UNCONFIRMED`, `retryable=true` olarak makine-okunur bicimde guncellenir.
@@ -8842,12 +8891,7 @@ Menu:
 - Menu: `MikroEvrakDuzenleme`
 - Route kok: `/api/duzeltme-islemleri/mikro-evrak-duzenleme`
 
-Yetki kodlari:
-
-- `duzeltme-islemleri.mikro-evrak-duzenleme.list`
-- `duzeltme-islemleri.mikro-evrak-duzenleme.detail`
-- `duzeltme-islemleri.mikro-evrak-duzenleme.update`
-- `duzeltme-islemleri.mikro-evrak-duzenleme.delete`
+Yetki kodlari `duzeltme-islemleri.mikro-evrak-duzenleme.` on ekiyle baslar. Sayfa icin `page`; her alt sekme icin ayri `*-view` ve `*-manage` kullanilir. Silme destekleyen stok hareketi, cari hareketi, firma siparisi, depo siparisi ve banknot takibi icin ayrica `*-delete` vardir. Baska depoya erisim `all-warehouses` ile acilir.
 
 Genel kurallar:
 
@@ -10111,7 +10155,7 @@ Kaydi baska depoya tasima gerekiyorsa body'de `warehouseNo` da gonderilebilir:
 
 Kurallar:
 
-- Yetki `duzeltme-islemleri.mikro-evrak-duzenleme.detail/update/delete` uzerinden kontrol edilir.
+- Yetki `banknote-track-view`, `banknote-track-manage` ve `banknote-track-delete` islemlerine gore ayri kontrol edilir.
 - Query'deki `warehouseNo` mevcut kaydi bulmak/kapsam kontrolu icindir. Normal sube kullanicisi bunu bos birakir veya kendi deposunu gonderir.
 - Body'deki `warehouseNo` kaydin yeni deposudur. Baska depoya tasima sadece kullanicida `duzeltme-islemleri.mikro-evrak-duzenleme.all-warehouses` varsa yapilmalidir.
 - Ayni depo ve ayni takip tarihi icin baska `BanknoteTracks` kaydi varsa guncelleme `409 Conflict` doner.
@@ -12553,6 +12597,18 @@ Response:
   }
 ]
 ```
+
+### Son Mal Kabul Urunlerinin Etiketleri
+
+`GET /api/kasa-islemleri/etiket-belgeleri/son-gelen-urunler?warehouseNo=116&take=200`
+
+- Yetki: `kasa-islemleri.etiket-belgeleri.list`. Baska depo icin ayrica `all-warehouses` gerekir; depo verilmezse oturum deposu kullanilir.
+- `take` varsayilan 200, aralik 1-1000. Sinir evrak/satir sayisi degil, farkli urun sayisidir.
+- Firma giris irsaliyesi/alis faturasi ile kabul edilmis depo sevkleri birlikte okunur. Iptal, iade, sifir hareket miktari, yoldaki sevkler ve sifir kabul miktarli depo satirlari alinmaz. Silinmis stok kartlari haric tutulur.
+- Firma girislerinde olusturma zamani, depo kabulunde kabulun yazildigi son guncelleme zamani esas alinir. Depo hareketi daha sonra guncellenirse sirasi degisebilir. Ayni urun tek kez, en yeni kaydi once gelir; esit zamanda stok koduna gore siralanir.
+- Sonuc mevcut `LabelDocumentProductDto[]` bicimindedir: secili deponun guncel etiket fiyati, barkodu, birimi ve varsa promosyonu toplu okunur. Yeni stok karti listesi veya mevcut stok miktari raporu degildir.
+- Angular Etiket Belgeleri ekraninda `Son gelen urun sayisi` alani ve `Son Gelen Urunleri Getir` dugmesi bulunur. Liste yuklenince mevcut etiket turu, urun filtreleri, kopya adedi ve yazdirma akisi kullanilir; otomatik baski/kayit yapilmaz.
+- Yeni tablo, worker veya migration gerekmez. Hareketler bellekte toplanmaz; gruplama, siralama ve `take` SQL tarafinda uygulanir.
 
 ### Etiket Belgesi Olustur
 
@@ -15181,8 +15237,9 @@ Icmal karsilastirma:
 
 Amac:
 
-- Kasa hareket aktarim raporundaki eski `Z Raporu` degeri ile Mikro `Summaries` icmal kayitlarini sube+kasa bazinda karsilastirir.
-- Aktarim tarafi `PosFaturas` ve `PosFaturaOdemes` staging tablolarindan okunur.
+- Eski POS ve Shopigo hareketlerinden hesaplanan `Z Raporu` degeri ile Mikro `Summaries` icmal kayitlarini sube+kasa bazinda karsilastirir.
+- Eski POS tarafi `PosFaturas` ve `PosFaturaOdemes` staging tablolarindan, yeni POS tarafi `ShopigoCiroConnection` uzerindeki tamamlanmis ve silinmemis satis/iade/odeme kayitlarindan okunur.
+- Ayni sube+kasa gun icinde iki POS kaynaginda da hareket urettiyse tutarlar toplanir ve satir `posSource=mixed` olarak isaretlenir. Farkli kasa numaralari birbirine karistirilmaz.
 - Icmal tarafi Mikro `Summaries` tablosundan okunur.
 
 Query:
@@ -15198,15 +15255,16 @@ Karsilastirma hesabi:
 
 ```text
 movementZReportAmount = netAmount - expense - checkAmount
-cashSummaryAmount     = Summaries icinde PaymentTypeID < 100 veya PaymentTypeID = 500 olan Amount toplami
+cashSummaryAmount     = Summaries icinde PaymentTypeID < 100, PaymentTypeID = 500 veya PaymentTypeID 110-113 olan Amount toplami
 differenceAmount      = movementZReportAmount - cashSummaryAmount
 ```
 
 Not:
 
-- `PaymentTypeID >= 100` gider/masraf gruplari karsilastirma toplaminda sayilmaz. Bu davranis `kasa-sayimlari` liste toplam mantigiyla aynidir.
+- `PaymentTypeID 110-113` magaza masrafi satirlari icmal toplaminda sayilir. Diger `PaymentTypeID >= 100` gider/masraf gruplari sayilmaz.
 - Satir anahtari `branchNo + cashRegisterNo` seklindedir.
 - Sadece aktarimda veya sadece icmalde olan kasa satirlari da response'a dahil edilir.
+- Shopigo baglantisi yapilandirilmamissa veya okunamiyorsa eski POS ile devam edilir; `shopigoIncluded=false` ve kullaniciya gosterilecek `shopigoWarning` doner.
 
 Response:
 
@@ -15216,6 +15274,8 @@ Response:
   "branchNo": 110,
   "cashRegisterNo": 1,
   "tolerance": 0.01,
+  "shopigoIncluded": true,
+  "shopigoWarning": null,
   "summary": {
     "rowCount": 1,
     "balancedCount": 0,
@@ -15240,7 +15300,9 @@ Response:
       "cashSummaryDocumentCount": 1,
       "differenceAmount": 50,
       "status": "difference",
-      "statusName": "Fark Var"
+      "statusName": "Fark Var",
+      "posSource": "mixed",
+      "posSourceName": "Eski POS + Shopigo"
     }
   ]
 }
@@ -15277,7 +15339,7 @@ receiptTake     opsiyonel; default 500, max 5000. Fis listesinde getirilecek mak
 Response ana bolumleri:
 
 ```text
-movementReport             aktarim raporundaki sube+kasa satiri
+movementReport             eski POS + Shopigo birlesik sube+kasa hareket satiri
 comparison                 aktarim Z raporu ile Mikro icmal toplam farki
 summary                    detay ekraninin ust KPI toplamlarÄ±
 cashierSummaries           aktarim fislerinden kasiyer bazli ozet
@@ -19596,7 +19658,7 @@ Trendyol Go Market baglanti katmani `api.tgoapis.com` adresini kullanir. Asagida
 
 Fiyat/stok onizlemesi yonetim ayarindaki fiyat listesi ve odeme plani degerlerini kullanir; veritabaninda yonetim kaydi yoksa `TrendyolGo` config degerleri ilk kurulum varsayilani olur. Liste `1` veya genel satis fiyati fallback olarak kullanilmaz. TGO'nun HTTP istegini kabul etmesi basari sayilmaz: `batchRequestId` kalici takip tablosuna yazilir, urun bazli sonuc worker tarafindan kesinlestirilir ve yalniz basarili urunler opsiyonel sube POS kuyruguna aktarilir.
 
-Yonetim sekmesi magaza/depo eslesmelerini, genel ve magaza bazli stok rezervini, fiyat listesi/odeme planini, sube POS senkron anahtarini, resmi TGO kategori agacini, onayli Mikro kategori kurallarini ve urun bazli kategori istisnalarini Auth DB'de saklar. Token, sifre ve base URL gibi secret/deployment ayarlari bu endpointlerden degistirilmez. Kategori onceligi `urun istisnasi > kategori+ana grup > kategori > ana grup > celiskisiz eski esleme` seklindedir; sonuc yoksa urun `MappingRequired` kalir.
+Yonetim sekmesi magaza/depo eslesmelerini, genel ve magaza bazli stok rezervini, fiyat listesi/odeme planini, sube POS senkron anahtarini, resmi TGO kategori agacini, onayli Mikro marka/kategori kurallarini ve urun bazli kategori istisnalarini Auth DB'de saklar. Fiyat/stok worker'i guvenli alternatif barkod eslesmelerini magaza + stok + birim bazinda otomatik ogrenir; sonraki gonderimde TGO katalogu tekrar taranmadan bu esleme kullanilir. Token, sifre ve base URL gibi secret/deployment ayarlari bu endpointlerden degistirilmez. Kategori onceligi `urun istisnasi > kategori+ana grup > kategori > ana grup > celiskisiz eski esleme` seklindedir; sonuc yoksa urun `MappingRequired` kalir.
 
 POS sync varsayilan olarak depoya ait `BranchDetails.BranchIpAddress` adresini kullanir. Merkez veya farkli PostgreSQL sunucusu kullanan istisna depolar `WarehouseHosts` icinde depo no anahtariyla override edilir; depo `50` merkez PostgreSQL hostuna bu sekilde yonlendirilir. Tum depolar icin ortak host gerekirse `TrendyolGo:BranchPosPriceSync:Host` ayari kullanilabilir. `Password`, `AuthorizationToken`, `ApiKey` ve `ApiSecret` kaynak dosyaya yazilmaz; local gelistirmede User Secrets, canlida `TrendyolGo__BranchPosPriceSync__Password` dahil ortam degiskenleri kullanilir. PostgreSQL `pg_hba.conf` kullanici/veritabani yetkisi hazir olmadan POS sync acilmamalidir.
 
@@ -19608,10 +19670,18 @@ Yetkiler:
 
 ```text
 entegrasyon-islemleri.trendyol-go.page
-entegrasyon-islemleri.trendyol-go.list
-entegrasyon-islemleri.trendyol-go.detail
-entegrasyon-islemleri.trendyol-go.update
+entegrasyon-islemleri.trendyol-go.orders-view / orders-manage
+entegrasyon-islemleri.trendyol-go.claims-view / claims-manage
+entegrasyon-islemleri.trendyol-go.price-stock-view / price-stock-manage
+entegrasyon-islemleri.trendyol-go.store-products-view / store-products-manage
+entegrasyon-islemleri.trendyol-go.catalog-view / catalog-manage
+entegrasyon-islemleri.trendyol-go.workflows-view / workflows-manage
+entegrasyon-islemleri.trendyol-go.management-view / management-manage
+entegrasyon-islemleri.trendyol-go.advanced-view / advanced-manage
+entegrasyon-islemleri.trendyol-go.all-warehouses
 ```
+
+Bu yetkiler Magazaci rolune otomatik verilmez; Rol/Yetki Yonetimi ekranindan atanir. `all-warehouses` olmayan siparis kullanicisi yalniz kendi deposuyla eslesen Trendyol magazasini gorebilir.
 
 Config:
 
@@ -19631,7 +19701,7 @@ Config:
     "TimeoutSeconds": 30,
     "PriceListNo": 3,
     "PaymentPlanNo": 0,
-    "PreviewRefreshIntervalSeconds": 1800,
+    "PreviewRefreshIntervalSeconds": 21600,
     "PreviewWarmupStoreIds": [],
     "PreviewPageParallelism": 1,
     "PreviewFetchPageSize": 100,
@@ -19665,9 +19735,12 @@ Endpointler:
 | `PUT /api/entegrasyon-islemleri/trendyol-go/management/stores` | `TrendyolGoStoreSettingHttpRequest` | `TrendyolGoStoreSettingDto` | `update` |
 | `DELETE /api/entegrasyon-islemleri/trendyol-go/management/stores/{storeId}` | path | `204`; magaza tanimi pasif olur | `update` |
 | `POST /api/entegrasyon-islemleri/trendyol-go/management/categories/refresh` | body yok | `TrendyolGoCategorySyncResult` | `update` |
+| `PUT /api/entegrasyon-islemleri/trendyol-go/management/brand-mappings` | `TrendyolGoBrandMappingHttpRequest` | `TrendyolGoBrandMappingDto` | `update` |
+| `DELETE /api/entegrasyon-islemleri/trendyol-go/management/brand-mappings/{id}` | path | `204`; kural pasif olur | `update` |
 | `PUT /api/entegrasyon-islemleri/trendyol-go/management/category-mappings` | `TrendyolGoCategoryMappingHttpRequest` | `TrendyolGoCategoryMappingDto` | `update` |
 | `DELETE /api/entegrasyon-islemleri/trendyol-go/management/category-mappings/{id}` | path | `204`; kural pasif olur | `update` |
 | `PUT /api/entegrasyon-islemleri/trendyol-go/management/product-overrides` | `TrendyolGoProductCategoryOverrideHttpRequest` | `TrendyolGoProductCategoryOverrideDto` | `update` |
+| `PUT /api/entegrasyon-islemleri/trendyol-go/management/product-overrides/bulk` | `TrendyolGoProductCategoryOverridesHttpRequest` | `TrendyolGoProductCategoryOverrideDto[]`; tum grup tek `SaveChanges` ile atomik yazilir | `update` |
 | `DELETE /api/entegrasyon-islemleri/trendyol-go/management/product-overrides/{id}` | path | `204`; istisna pasif olur | `update` |
 | `GET /api/entegrasyon-islemleri/trendyol-go/connection-test?storeId=402535` | query | `TrendyolGoConnectionStatusDto` | `detail` |
 | `GET /api/entegrasyon-islemleri/trendyol-go/orders` | query | TGO siparis JSON response'u | `list` |
@@ -21157,8 +21230,8 @@ UI task/aksiyon matrisi:
 | `inventory-count-sync` | Var | Var | Var | Var | DryRun/Outbox Mikro sayim payload; Live AXATA DynamicCensus import |
 | `c01-outbound-delivery-import` | Var | Yok | Yok | Var | AXATA C01 bekleyen sevklerini Mikro'ya aktarir ve basari sonrasi acknowledge eder |
 | `c02-outbound-delivery-import` | Var | Yok | Yok | Var | AXATA C02 bekleyen sevklerini Mikro'ya aktarir ve basari sonrasi acknowledge eder |
-| `c03-outbound-delivery-import` | Var | Yok | Yok | Var | AXATA C03 bekleyen depo iadelerini Mikro'ya aktarir ve basari sonrasi acknowledge eder |
-| `c04-outbound-delivery-import` | Var | Yok | Yok | Var | AXATA C4 bekleyen firma iadelerini Mikro'ya aktarir ve basari sonrasi acknowledge eder |
+| `c03-outbound-delivery-import` | Var | Yok | Yok | Var | AXATA C03 legacy firma iadelerini Mikro'ya aktarir ve basari sonrasi acknowledge eder |
+| `c04-outbound-delivery-import` | Var | Yok | Yok | Var | AXATA C4 legacy 50 -> 51 transferini tip 2 depo sevk fisine aktarir ve basari sonrasi acknowledge eder |
 | `g01-inbound-atf-import` | Var | Yok | Yok | Var | AXATA G01 ATF kayitlarini Mikro firma mal kabule aktarir ve acknowledge eder |
 | `g02-inbound-delivery-import` | Var | Yok | Yok | Var | AXATA G02 kayitlarini Mikro depo mal kabule aktarir ve acknowledge eder |
 
@@ -21668,7 +21741,7 @@ Liste ve detay response'lari:
 
 ## Uyumsoft Entegrasyonu
 
-Detayli ve Uyumsoft odakli ayri dokuman icin bkz. [UYUMSOFT_ENTEGRASYON_DOKUMANI.md](UYUMSOFT_ENTEGRASYON_DOKUMANI.md).
+Detayli Uyumsoft ve e-belge akisi icin bkz. [E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md](E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md).
 
 Bu bolum, Uyumsoft WCF client tabanli query modullerini anlatir. Bu moduller operasyonel sevk/iade ekranlarindaki mevcut `e-irsaliye gonder` ve `PDF getir` endpoint'lerinin yerine gecmez; onlar mevcut business akislari icin kullanilmaya devam eder. Yeni moduller, daha cok entegrasyon/operasyon destek ekibi icin "Uyumsoft'ta ne var, hangi GET operasyonlari acik, ilgili dokuman/paged query sonucu ne donuyor" ihtiyacini karsilar.
 
@@ -25888,6 +25961,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/ayar-islemleri/kasa-pos-terminalleri/secenekler` | JWT + ayar-islemleri.kasa-pos-terminalleri.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: CashRegisterSettingsLookupsDto |
 | DELETE | `/api/ayar-islemleri/kasa-pos-terminalleri/subeler/{branchNo}/kasalar/{cashNo}` | JWT + ayar-islemleri.kasa-pos-terminalleri.update | path: branchNo / integer (int32) (zorunlu)<br>path: cashNo / integer (int32) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/ayar-islemleri/kasa-pos-terminalleri/subeler/{branchNo}/kasalar/{cashNo}/terminal-gruplari/{terminalNo}/tasi` | JWT + ayar-islemleri.kasa-pos-terminalleri.update | path: branchNo / integer (int32) (zorunlu)<br>path: cashNo / integer (int32) (zorunlu)<br>path: terminalNo / string (zorunlu)<br>body: request / MoveCashRegisterTerminalGroupHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;CashRegisterTerminalDto&gt;<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| PUT | `/api/ayar-islemleri/kasa-pos-terminalleri/subeler/{branchNo}/kasalar/{cashNo}/terminal-gruplari/{terminalNo}/yeniden-adlandir` | JWT + ayar-islemleri.kasa-pos-terminalleri.update | path: branchNo / integer (int32) (zorunlu)<br>path: cashNo / integer (int32) (zorunlu)<br>path: terminalNo / string (zorunlu)<br>body: request / RenameCashRegisterTerminalGroupHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;CashRegisterTerminalDto&gt;<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | POST | `/api/ayar-islemleri/kasa-pos-terminalleri/subeler/{branchNo}/kasalar/{cashNo}/terminaller` | JWT + ayar-islemleri.kasa-pos-terminalleri.create | path: branchNo / integer (int32) (zorunlu)<br>path: cashNo / integer (int32) (zorunlu)<br>body: request / CreateCashRegisterTerminalHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>201: CashRegisterTerminalDto<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | DELETE | `/api/ayar-islemleri/kasa-pos-terminalleri/subeler/{branchNo}/kasalar/{cashNo}/terminaller/{terminalId}` | JWT + ayar-islemleri.kasa-pos-terminalleri.update | path: branchNo / integer (int32) (zorunlu)<br>path: cashNo / integer (int32) (zorunlu)<br>path: terminalId / integer (int32) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/ayar-islemleri/kasa-pos-terminalleri/subeler/{branchNo}/kasalar/{cashNo}/terminaller/{terminalId}` | JWT + ayar-islemleri.kasa-pos-terminalleri.update | path: branchNo / integer (int32) (zorunlu)<br>path: cashNo / integer (int32) (zorunlu)<br>path: terminalId / integer (int32) (zorunlu)<br>body: request / CreateCashRegisterTerminalHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CashRegisterTerminalDto<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
@@ -26130,6 +26204,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/senkronize/progress` | JWT + fatura-islemleri.fatura-goruntuleme.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: InvoiceViewingSynchronizationProgressResponse |
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/{documentId}` | JWT + fatura-islemleri.fatura-goruntuleme.detail | path: documentId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FileContentResult<br>400: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/{documentId}/detail` | JWT + fatura-islemleri.fatura-goruntuleme.detail | path: documentId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: InvoiceViewingDetailDto<br>404: ProblemDetails |
+| GET | `/api/fatura-islemleri/fatura-goruntuleme/{documentId}/html` | JWT + fatura-islemleri.fatura-goruntuleme.detail | path: documentId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/{documentId}/pdf` | JWT + fatura-islemleri.fatura-goruntuleme.detail | path: documentId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FileContentResult<br>400: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/{documentId}/pdf/print` | JWT + fatura-islemleri.fatura-goruntuleme.detail | path: documentId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FileContentResult<br>400: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/{documentId}/pdf/yazdirma` | JWT + fatura-islemleri.fatura-goruntuleme.detail | path: documentId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FileContentResult<br>400: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
@@ -26181,12 +26256,14 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/iade-islemleri/depo-iadeleri/giden/{documentSerie}/{documentOrderNo}` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: WarehouseShippingDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/iade-islemleri/depo-iadeleri/giden/{documentSerie}/{documentOrderNo}` | JWT + iade-islemleri.giden-depo-iadeleri.update | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / UpdateWarehouseShippingDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: UpdateWarehouseShippingDocumentResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | POST | `/api/iade-islemleri/depo-iadeleri/giden/{documentSerie}/{documentOrderNo}/e-irsaliye` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / SendEDespatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SendEDespatchResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/iade-islemleri/depo-iadeleri/giden/{documentSerie}/{documentOrderNo}/e-irsaliye/html` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/iade-islemleri/depo-iadeleri/giden/{documentSerie}/{documentOrderNo}/e-irsaliye/pdf` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/iade-islemleri/depo-iadeleri/iade-edilebilir-urunler` | JWT + iade-islemleri.giden-depo-iadeleri.create | query: WarehouseNo / integer (int32)<br>query: TargetWarehouseNo / integer (int32)<br>query: Search / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: WarehouseReturnEligibleProductsDto<br>400: ProblemDetails |
 | GET | `/api/iade-islemleri/depo-iadeleri/offline-sync/{clientRequestId}` | JWT + iade-islemleri.giden-depo-iadeleri.create | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: OfflineSyncStatusDto&lt;CreateWarehouseReturnResponse&gt;<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/iade-islemleri/depo-iadeleri/{documentSerie}/{documentOrderNo}` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: WarehouseShippingDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/iade-islemleri/depo-iadeleri/{documentSerie}/{documentOrderNo}` | JWT + iade-islemleri.giden-depo-iadeleri.update | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / UpdateWarehouseShippingDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: UpdateWarehouseShippingDocumentResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | POST | `/api/iade-islemleri/depo-iadeleri/{documentSerie}/{documentOrderNo}/e-irsaliye` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / SendEDespatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SendEDespatchResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/iade-islemleri/depo-iadeleri/{documentSerie}/{documentOrderNo}/e-irsaliye/html` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/iade-islemleri/depo-iadeleri/{documentSerie}/{documentOrderNo}/e-irsaliye/pdf` | JWT + iade-islemleri.giden-depo-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | PUT | `/api/iade-islemleri/depo-iadeleri/{id}` | JWT + iade-islemleri.giden-depo-iadeleri.update | path: id / string (zorunlu)<br>body: request / ModuleActionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>501: ModuleActionScaffoldResponse |
 | GET | `/api/iade-islemleri/firma-iadeleri` | JWT + iade-islemleri.firma-iadeleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;CompanyMovementListItemDto&gt;<br>400: ProblemDetails |
@@ -26194,6 +26271,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/iade-islemleri/firma-iadeleri/offline-sync/{clientRequestId}` | JWT + iade-islemleri.firma-iadeleri.create | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: OfflineSyncStatusDto&lt;CreateCompanyMovementResponse&gt;<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/iade-islemleri/firma-iadeleri/{documentSerie}/{documentOrderNo}` | JWT + iade-islemleri.firma-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyMovementDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | POST | `/api/iade-islemleri/firma-iadeleri/{documentSerie}/{documentOrderNo}/e-irsaliye` | JWT + iade-islemleri.firma-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / SendEDespatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SendEDespatchResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/iade-islemleri/firma-iadeleri/{documentSerie}/{documentOrderNo}/e-irsaliye/html` | JWT + iade-islemleri.firma-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/iade-islemleri/firma-iadeleri/{documentSerie}/{documentOrderNo}/e-irsaliye/pdf` | JWT + iade-islemleri.firma-iadeleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | PUT | `/api/iade-islemleri/firma-iadeleri/{id}` | JWT + iade-islemleri.firma-iadeleri.update | path: id / string (zorunlu)<br>body: request / ModuleActionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>501: ModuleActionScaffoldResponse |
 | GET | `/api/integrations/axata-sync` | JWT + entegrasyon-islemleri.axata-senkronizasyonu.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: AxataSynchronizationOverviewDto |
@@ -26330,6 +26408,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/kasa-islemleri/etiket-belgeleri/fiyati-degisen-urunler` | JWT + kasa-islemleri.etiket-belgeleri.list | query: WarehouseNo / integer (int32)<br>query: DateTimeFilter / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelPriceChangedProductDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/get-by-date-for-label` | JWT + kasa-islemleri.etiket-belgeleri.list | query: WarehouseNo / integer (int32)<br>query: DateTimeFilter / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelPriceChangedProductDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/son` | JWT + kasa-islemleri.etiket-belgeleri.list | query: warehouseNo / integer (int32)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelDocumentListItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/etiket-belgeleri/son-gelen-urunler` | JWT + kasa-islemleri.etiket-belgeleri.list | query: warehouseNo / integer (int32)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelDocumentProductDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/tumu` | JWT + kasa-islemleri.etiket-belgeleri.list | query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelDocumentListItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/urun-detayi` | JWT + kasa-islemleri.etiket-belgeleri.detail | query: warehouseNo / integer (int32)<br>query: productCode / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: LabelDocumentProductDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/{documentId}` | JWT + kasa-islemleri.etiket-belgeleri.detail | path: documentId / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelDocumentProductDto&gt;<br>400: ProblemDetails<br>404: ProblemDetails |
@@ -26642,12 +26721,14 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/sevk-islemleri/depolar-arasi-sevkler/giden/{documentSerie}/{documentOrderNo}` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: WarehouseShippingDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/sevk-islemleri/depolar-arasi-sevkler/giden/{documentSerie}/{documentOrderNo}` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.update | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / UpdateWarehouseShippingDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: UpdateWarehouseShippingDocumentResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | POST | `/api/sevk-islemleri/depolar-arasi-sevkler/giden/{documentSerie}/{documentOrderNo}/e-irsaliye` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / SendEDespatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SendEDespatchResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/sevk-islemleri/depolar-arasi-sevkler/giden/{documentSerie}/{documentOrderNo}/e-irsaliye/html` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/sevk-islemleri/depolar-arasi-sevkler/giden/{documentSerie}/{documentOrderNo}/e-irsaliye/pdf` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/sevk-islemleri/depolar-arasi-sevkler/offline-sync/{clientRequestId}` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.create | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: OfflineSyncStatusDto&lt;CreateInterWarehouseShipmentResponse&gt;<br>404: ProblemDetails<br>409: ProblemDetails |
 | DELETE | `/api/sevk-islemleri/depolar-arasi-sevkler/{documentSerie}/{documentOrderNo}` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.delete | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DeleteWarehouseShippingDocumentResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/sevk-islemleri/depolar-arasi-sevkler/{documentSerie}/{documentOrderNo}` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: WarehouseShippingDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/sevk-islemleri/depolar-arasi-sevkler/{documentSerie}/{documentOrderNo}` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.update | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / UpdateWarehouseShippingDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: UpdateWarehouseShippingDocumentResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | POST | `/api/sevk-islemleri/depolar-arasi-sevkler/{documentSerie}/{documentOrderNo}/e-irsaliye` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / SendEDespatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SendEDespatchResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/sevk-islemleri/depolar-arasi-sevkler/{documentSerie}/{documentOrderNo}/e-irsaliye/html` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/sevk-islemleri/depolar-arasi-sevkler/{documentSerie}/{documentOrderNo}/e-irsaliye/pdf` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | PUT | `/api/sevk-islemleri/depolar-arasi-sevkler/{id}` | JWT + sevk-islemleri.giden-depolar-arasi-sevkler.update | path: id / string (zorunlu)<br>body: request / ModuleActionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>501: ModuleActionScaffoldResponse |
 | GET | `/api/sevk-islemleri/firma-sevkleri` | JWT + sevk-islemleri.giden-firma-sevkleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;CompanyMovementListItemDto&gt;<br>400: ProblemDetails |
@@ -26659,10 +26740,12 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/sevk-islemleri/firma-sevkleri/giden/offline-sync/{clientRequestId}` | JWT + sevk-islemleri.giden-firma-sevkleri.create | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: OfflineSyncStatusDto&lt;CreateCompanyMovementResponse&gt;<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/sevk-islemleri/firma-sevkleri/giden/{documentSerie}/{documentOrderNo}` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyMovementDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | POST | `/api/sevk-islemleri/firma-sevkleri/giden/{documentSerie}/{documentOrderNo}/e-irsaliye` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / SendEDespatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SendEDespatchResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/sevk-islemleri/firma-sevkleri/giden/{documentSerie}/{documentOrderNo}/e-irsaliye/html` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/sevk-islemleri/firma-sevkleri/giden/{documentSerie}/{documentOrderNo}/e-irsaliye/pdf` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/sevk-islemleri/firma-sevkleri/offline-sync/{clientRequestId}` | JWT + sevk-islemleri.giden-firma-sevkleri.create | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: OfflineSyncStatusDto&lt;CreateCompanyMovementResponse&gt;<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/sevk-islemleri/firma-sevkleri/{documentSerie}/{documentOrderNo}` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyMovementDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | POST | `/api/sevk-islemleri/firma-sevkleri/{documentSerie}/{documentOrderNo}/e-irsaliye` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32)<br>body: request / SendEDespatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: SendEDespatchResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/sevk-islemleri/firma-sevkleri/{documentSerie}/{documentOrderNo}/e-irsaliye/html` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: DocumentHtmlResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | GET | `/api/sevk-islemleri/firma-sevkleri/{documentSerie}/{documentOrderNo}/e-irsaliye/pdf` | JWT + sevk-islemleri.giden-firma-sevkleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
 | PUT | `/api/sevk-islemleri/firma-sevkleri/{id}` | JWT + sevk-islemleri.giden-firma-sevkleri.update | path: id / string (zorunlu)<br>body: request / ModuleActionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>501: ModuleActionScaffoldResponse |
 | GET | `/api/siparis-islemleri/alinan-depo-siparisleri` | JWT + siparis-islemleri.alinan-depo-siparisleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;WarehouseOrderListItemDto&gt;<br>400: ProblemDetails |
@@ -26697,7 +26780,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/siparis-islemleri/verilen-firma-siparisleri/firma-urunleri` | JWT + siparis-islemleri.verilen-firma-siparisleri.create | query: WarehouseNo / integer (int32)<br>query: CustomerCode / string (zorunlu)<br>query: Search / string<br>query: Take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;IssuedCompanyOrderSupplierProductDto&gt;<br>400: ProblemDetails |
 | GET | `/api/siparis-islemleri/verilen-firma-siparisleri/key/{documentKey}` | JWT + siparis-islemleri.verilen-firma-siparisleri.detail | path: documentKey / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyOrderDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | GET | `/api/siparis-islemleri/verilen-firma-siparisleri/offline-sync/{clientRequestId}` | JWT + siparis-islemleri.verilen-firma-siparisleri.create | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: OfflineSyncStatusDto&lt;CreateIssuedCompanyOrderResponse&gt;<br>404: ProblemDetails<br>409: ProblemDetails |
-| GET | `/api/siparis-islemleri/verilen-firma-siparisleri/onay-bekleyenler` | JWT + siparis-islemleri.verilen-firma-siparisleri.list | query: UserDefPerCode / string<br>query: CustomerCode / string<br>query: WarehouseNo / integer (int32)<br>query: StartDate / string (date)<br>query: EndDate / string (date)<br>query: Take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;PendingApprovalCompanyOrderItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/siparis-islemleri/verilen-firma-siparisleri/onay-bekleyenler` | JWT + siparis-islemleri.verilen-firma-siparisleri.update | query: UserDefPerCode / string<br>query: CustomerCode / string<br>query: WarehouseNo / integer (int32)<br>query: StartDate / string (date)<br>query: EndDate / string (date)<br>query: Take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;PendingApprovalCompanyOrderItemDto&gt;<br>400: ProblemDetails |
 | POST | `/api/siparis-islemleri/verilen-firma-siparisleri/onayla` | JWT + siparis-islemleri.verilen-firma-siparisleri.update | body: request / BatchApproveCompanyOrdersHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: BatchApproveCompanyOrdersResultDto<br>400: ProblemDetails |
 | GET | `/api/siparis-islemleri/verilen-firma-siparisleri/{documentSerie}/{documentOrderNo}` | JWT + siparis-islemleri.verilen-firma-siparisleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyOrderDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/siparis-islemleri/verilen-firma-siparisleri/{id}` | JWT + siparis-islemleri.verilen-firma-siparisleri.update | path: id / string (zorunlu)<br>body: request / ModuleActionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>501: ModuleActionScaffoldResponse |
@@ -26757,6 +26840,12 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | PATCH | `/api/yonetim/sikayet-oneri/{id}/okundu` | JWT + ortak-islemler.sikayet-oneri.update | path: id / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FeedbackItemDto<br>404: ProblemDetails |
 
 ## JSON Modelleri
+
+### FurpaMerkezApi.Application.Abstractions.Services.DocumentHtmlResponse
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `htmlContent` | string | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Abstractions.Services.EDespatchDocumentType
 
@@ -34296,6 +34385,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `endDate` | string (date-time) | Hayir |  |
 | `generatedAtUtc` | string (date-time) | Hayir |  |
 | `heatmap` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.DonemIsiHaritasiRowDto[] | Hayir | nullable |
+| `isComplete` | boolean | Hayir |  |
 | `startDate` | string (date-time) | Hayir |  |
 | `summary` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.DonemAnaliziSummaryDto | Hayir |  |
 | `warehouseNo` | integer (int32) | Hayir | nullable |
@@ -34391,6 +34481,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `generatedAtUtc` | string (date-time) | Hayir |  |
 | `inboxIssues` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.EBelgeGelenFaturaIssueDto[] | Hayir | nullable |
 | `inboxItems` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.EBelgeGelenFaturaItemDto[] | Hayir | nullable |
+| `isComplete` | boolean | Hayir |  |
 | `outgoingIssues` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.EBelgeGidenFaturaIssueDto[] | Hayir | nullable |
 | `startDate` | string (date-time) | Hayir |  |
 | `summary` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.EBelgeButunlukSummaryDto | Hayir |  |
@@ -34495,6 +34586,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 |---|---|---|---|
 | `endDate` | string (date-time) | Hayir |  |
 | `generatedAtUtc` | string (date-time) | Hayir |  |
+| `isComplete` | boolean | Hayir |  |
 | `rateComparisons` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.KdvOranKarsilastirmaRowDto[] | Hayir | nullable |
 | `startDate` | string (date-time) | Hayir |  |
 | `subAccounts` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.KdvAltHesapRowDto[] | Hayir | nullable |
@@ -34730,6 +34822,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `endDate` | string (date-time) | Hayir |  |
 | `generatedAtUtc` | string (date-time) | Hayir |  |
 | `inTransitItems` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.YoldakiSevkRowDto[] | Hayir | nullable |
+| `isComplete` | boolean | Hayir |  |
 | `receivingAndReturnItems` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MalKabulIadeEtkiRowDto[] | Hayir | nullable |
 | `startDate` | string (date-time) | Hayir |  |
 | `summary` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.StokLojistikSummaryDto | Hayir |  |
@@ -34758,6 +34851,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `cashRows` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.NakitKasaHavuzRowDto[] | Hayir | nullable |
 | `endDate` | string (date-time) | Hayir |  |
 | `generatedAtUtc` | string (date-time) | Hayir |  |
+| `isComplete` | boolean | Hayir |  |
 | `mealAndMarketplaceRows` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.YemekPazaryeriHavuzRowDto[] | Hayir | nullable |
 | `startDate` | string (date-time) | Hayir |  |
 | `summary` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.TahsilatBankaSummaryDto | Hayir |  |
@@ -34850,6 +34944,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 |---|---|---|---|
 | `endDate` | string (date-time) | Hayir |  |
 | `generatedAtUtc` | string (date-time) | Hayir |  |
+| `isComplete` | boolean | Hayir |  |
 | `reverseBalances` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.MizanTersBakiyeRowDto[] | Hayir | nullable |
 | `slipAnomalies` | FurpaMerkezApi.Application.Modules.MuhasebeIslemleri.MuhasebeIzlemeMerkezi.YevmiyeFisAnomaliRowDto[] | Hayir | nullable |
 | `startDate` | string (date-time) | Hayir |  |
@@ -38070,6 +38165,12 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `targetBranchNo` | integer (int32) | Evet | min=1; max=2147483647 |
 | `targetCashNo` | integer (int32) | Evet | min=1; max=2147483647 |
 
+### FurpaMerkezApi.WebApi.Controllers.Modules.AyarIslemleri.KasaPosTerminalleri.RenameCashRegisterTerminalGroupHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `newTerminalNo` | string | Evet | minLength=0; maxLength=40 |
+
 ### FurpaMerkezApi.WebApi.Controllers.Modules.AyarIslemleri.KasaPosTerminalleri.UpdateCashRegisterTypeHttpRequest
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -40340,171 +40441,3 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `title` | string | Hayir | nullable |
 | `type` | string | Hayir | nullable |
 <!-- END AUTO-GENERATED API RESPONSE CONTRACT -->
-
-<!-- BEGIN SKT CONTRACT UPDATE -->
-## SKT Raf Kontrolu - Guncel Sozlesme (21.12.2026)
-
-Bu ek yalniz SKT sozlesmesini gunceller; diger modullerin onceki referansini degistirmez.
-Farkli tarihler korunur; ayni tarih icin son gozlem gecerlidir. TrackingClosed (7) ve RecordCancelled (8), batchId ve en az 5 karakter note ile, quantity olmadan gonderilir.
-
-| Method | Route | Yetki | Parametreler (kaynak: ad / tip) | Tanimli response |
-|---|---|---|---|---|
-| GET | `/api/stok-islemleri/skt-raf-kontrolu` | JWT + stok-islemleri.skt-raf-kontrolu.list | query: WarehouseNo / integer (int32)<br>query: Status / string<br>query: Search / string<br>query: ExpiryFrom / string (date)<br>query: ExpiryTo / string (date)<br>query: Take / integer (int32) | 200: ExpiryShelfListResponse |
-| POST | `/api/stok-islemleri/skt-raf-kontrolu` | JWT + stok-islemleri.skt-raf-kontrolu.create | body: request / ExpiryShelfCreateHttpRequest (zorunlu) | 200: ExpiryShelfCheckDto |
-| GET | `/api/stok-islemleri/skt-raf-kontrolu/capabilities` | JWT + stok-islemleri.skt-raf-kontrolu.list |  | 200: ExpiryShelfCapabilitiesDto |
-| GET | `/api/stok-islemleri/skt-raf-kontrolu/gecmis` | JWT + stok-islemleri.skt-raf-kontrolu.detail | query: WarehouseNo / integer (int32)<br>query: StockCode / string (zorunlu)<br>query: Take / integer (int32) | 200: IReadOnlyCollection&lt;ExpiryShelfCheckDto&gt; |
-| GET | `/api/stok-islemleri/skt-raf-kontrolu/oneriler` | JWT + stok-islemleri.skt-raf-kontrolu.list | query: WarehouseNo / integer (int32)<br>query: Search / string<br>query: OnlyExpiryFlagged / boolean<br>query: Take / integer (int32) | 200: IReadOnlyCollection&lt;ExpiryShelfSuggestionDto&gt; |
-| GET | `/api/stok-islemleri/skt-raf-kontrolu/{id}` | JWT + stok-islemleri.skt-raf-kontrolu.detail | path: id / string (uuid) (zorunlu) | 200: ExpiryShelfCheckDto |
-| POST | `/api/stok-islemleri/skt-raf-kontrolu/{id}/aksiyonlar` | JWT + stok-islemleri.skt-raf-kontrolu.update | path: id / string (uuid) (zorunlu)<br>body: request / ExpiryShelfActionHttpRequest (zorunlu) | 200: ExpiryShelfCheckDto |
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfActionDto
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `batchId` | string (uuid) | Hayir | nullable |
-| `id` | string (uuid) | Hayir |  |
-| `note` | string | Hayir | nullable |
-| `performedAtUtc` | string (date-time) | Hayir |  |
-| `performedByName` | string | Hayir | nullable |
-| `quantity` | number (double) | Hayir | nullable |
-| `type` | string | Hayir | nullable |
-
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchDto
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `daysRemaining` | integer (int32) | Hayir |  |
-| `expiryDate` | string (date) | Hayir |  |
-| `id` | string (uuid) | Hayir |  |
-| `quantity` | number (double) | Hayir |  |
-| `status` | string | Hayir | nullable |
-
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfCapabilitiesDto
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `actionTypes` | string[] | Hayir | nullable |
-| `approachingDays` | integer (int32) | Hayir |  |
-| `criticalDays` | integer (int32) | Hayir |  |
-| `enabled` | boolean | Hayir |  |
-| `recheckAfterDays` | integer (int32) | Hayir |  |
-| `trackedDays` | integer (int32) | Hayir |  |
-
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfCheckDto
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `actions` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfActionDto[] | Hayir | nullable |
-| `barcode` | string | Hayir | nullable |
-| `batches` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchDto[] | Hayir | nullable |
-| `checkedAtUtc` | string (date-time) | Hayir |  |
-| `checkedByName` | string | Hayir | nullable |
-| `checkedByUserId` | string (uuid) | Hayir |  |
-| `clientRequestId` | string | Hayir | nullable |
-| `id` | string (uuid) | Hayir |  |
-| `note` | string | Hayir | nullable |
-| `requiresIntegerQuantity` | boolean | Hayir |  |
-| `stockCode` | string | Hayir | nullable |
-| `stockName` | string | Hayir | nullable |
-| `unitName` | string | Hayir | nullable |
-| `warehouseNo` | integer (int32) | Hayir |  |
-
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfListItemDto
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `barcode` | string | Hayir | nullable |
-| `batchId` | string (uuid) | Hayir |  |
-| `checkId` | string (uuid) | Hayir |  |
-| `checkedAtUtc` | string (date-time) | Hayir |  |
-| `checkedByName` | string | Hayir | nullable |
-| `daysRemaining` | integer (int32) | Hayir |  |
-| `expiryDate` | string (date) | Hayir |  |
-| `latestAction` | string | Hayir | nullable |
-| `latestActionAtUtc` | string (date-time) | Hayir | nullable |
-| `note` | string | Hayir | nullable |
-| `quantity` | number (double) | Hayir |  |
-| `requiresIntegerQuantity` | boolean | Hayir |  |
-| `status` | string | Hayir | nullable |
-| `stockCode` | string | Hayir | nullable |
-| `stockName` | string | Hayir | nullable |
-| `unitName` | string | Hayir | nullable |
-| `warehouseNo` | integer (int32) | Hayir |  |
-
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfListResponse
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `items` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfListItemDto[] | Hayir | nullable |
-| `summary` | FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfSummaryDto | Hayir |  |
-| `totalCount` | integer (int32) | Hayir |  |
-
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfSuggestionDto
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `barcode` | string | Hayir | nullable |
-| `isExpiryFlagged` | boolean | Hayir |  |
-| `lastCheckedAtUtc` | string (date-time) | Hayir | nullable |
-| `requiresIntegerQuantity` | boolean | Hayir |  |
-| `shelfLifeDays` | integer (int32) | Hayir | nullable |
-| `stockCode` | string | Hayir | nullable |
-| `stockName` | string | Hayir | nullable |
-| `unitName` | string | Hayir | nullable |
-
-
-### FurpaMerkezApi.Application.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfSummaryDto
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `approaching` | integer (int32) | Hayir |  |
-| `critical` | integer (int32) | Hayir |  |
-| `expired` | integer (int32) | Hayir |  |
-| `recheckDue` | integer (int32) | Hayir |  |
-| `safe` | integer (int32) | Hayir |  |
-| `tracked` | integer (int32) | Hayir |  |
-
-
-### FurpaMerkezApi.Domain.Entities.ExpiryShelfActionType
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-
-Enum degerleri JSON sozlesmesinde bulunur.
-
-
-### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfActionHttpRequest
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `batchId` | string (uuid) | Hayir | nullable |
-| `note` | string | Hayir | minLength=0; maxLength=500; nullable |
-| `quantity` | number (double) | Hayir | min=0.001; max=999999999999999.999; nullable |
-| `type` | FurpaMerkezApi.Domain.Entities.ExpiryShelfActionType | Hayir |  |
-
-
-### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchHttpRequest
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `expiryDate` | string (date) | Hayir |  |
-| `quantity` | number (double) | Hayir | min=0.001; max=999999999999999.999 |
-
-
-### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfCreateHttpRequest
-
-| JSON alani | Tip | Zorunlu | Sinirlar |
-|---|---|---|---|
-| `barcode` | string | Hayir | minLength=0; maxLength=50; nullable |
-| `batches` | FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfBatchHttpRequest[] | Evet |  |
-| `clientRequestId` | string | Evet | minLength=0; maxLength=100 |
-| `note` | string | Hayir | minLength=0; maxLength=500; nullable |
-| `stockCode` | string | Evet | minLength=0; maxLength=50 |
-| `warehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
-<!-- END SKT CONTRACT UPDATE -->
