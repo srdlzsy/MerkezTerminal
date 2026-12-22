@@ -743,8 +743,8 @@ class _OfflineCompanyAcceptanceCreateSheetState
   late final TextEditingController _delivererController;
   late final TextEditingController _receiverController;
   late final TextEditingController _descriptionController;
-  DateTime _movementDate = DateTime.now();
-  DateTime _documentDate = DateTime.now();
+  late DateTime _movementDate;
+  late DateTime _documentDate;
   bool _allowOrderOverReceiving = false;
   bool _autoCreateReturnForPartialAcceptance = true;
   bool get _hasZeroAcceptanceOnlyLine =>
@@ -777,12 +777,13 @@ class _OfflineCompanyAcceptanceCreateSheetState
         field.value.text = payload[field.key].toString();
       }
     }
-    _movementDate =
-        DateTime.tryParse(payload['movementDate']?.toString() ?? '') ??
-        _movementDate;
-    _documentDate =
-        DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
-        _documentDate;
+    final today = DateUtils.dateOnly(DateTime.now());
+    _movementDate = DateUtils.dateOnly(
+      DateTime.tryParse(payload['movementDate']?.toString() ?? '') ?? today,
+    );
+    _documentDate = DateUtils.dateOnly(
+      DateTime.tryParse(payload['documentDate']?.toString() ?? '') ?? today,
+    );
     _allowOrderOverReceiving = payload['allowOrderOverReceiving'] == true;
     _autoCreateReturnForPartialAcceptance =
         payload['autoCreateReturnForPartialAcceptance'] != false;
@@ -894,9 +895,9 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
     setState(() {
       if (movementDate) {
-        _movementDate = pickedDate;
+        _movementDate = DateUtils.dateOnly(pickedDate);
       } else {
-        _documentDate = pickedDate;
+        _documentDate = DateUtils.dateOnly(pickedDate);
       }
     });
     _draftSession.scheduleSave();

@@ -15,6 +15,7 @@ import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventor
 import 'package:furpa_merkez_terminal/features/stock_operations/offline_inventory_counts/data/offline_inventory_counts_repository.dart';
 import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft.dart';
 import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_customer_catalog_repository.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_product_catalog_repository.dart';
@@ -26,6 +27,144 @@ import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  for (final step in ['document', 'lines']) {
+    for (final scenario in [
+      (name: 'default dates', movement: null, document: null, valid: true),
+      (
+        name: 'same day microseconds',
+        movement: DateTime(2026, 12, 22, 10),
+        document: DateTime(2026, 12, 22, 10, 0, 0, 0, 1),
+        valid: true,
+      ),
+      (
+        name: 'same day midnight and afternoon',
+        movement: DateTime(2026, 12, 22),
+        document: DateTime(2026, 12, 22, 15),
+        valid: true,
+      ),
+      (
+        name: 'previous document day',
+        movement: DateTime(2026, 12, 22),
+        document: DateTime(2026, 12, 21, 23, 59),
+        valid: true,
+      ),
+      (
+        name: 'next document day',
+        movement: DateTime(2026, 12, 22, 23, 59),
+        document: DateTime(2026, 12, 23),
+        valid: false,
+      ),
+    ]) {
+      testWidgets('offline dates: ${scenario.name}, resume $step', (
+        tester,
+      ) async {
+        tester.view.physicalSize = const Size(320, 533);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final database = MemoryLocalDatabase();
+        final forms = LocalCreateDraftRepository(database: database);
+        final queue = _FakeOfflineCompanyAcceptancesRepository();
+        final remote = _FakeCompanyAcceptancesRepository();
+        await forms.saveDraft(
+          CreateDraft.empty(
+            moduleKey: 'offline.mal-kabul-islemleri.firma-mal-kabulleri',
+            userId: 'u1',
+            warehouseNo: '110',
+            title: 'Date regression',
+          ).copyWith(
+            payload: {
+              'clientRequestId': 'date-regression-request',
+              'customerCode': 'CR-001',
+              'documentSerie': 'FMK',
+              'documentOrderNo': '1001',
+              'step': step,
+              if (scenario.movement != null)
+                'movementDate': scenario.movement!.toIso8601String(),
+              if (scenario.document != null)
+                'documentDate': scenario.document!.toIso8601String(),
+              'lines': [
+                <String, dynamic>{},
+                {
+                  'stockCode': '001',
+                  'stockName': 'Test Urunu',
+                  'dispatchQuantity': '2',
+                  'acceptedQuantity': '2',
+                },
+              ],
+            },
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: OfflineCompanyAcceptancesPage(
+                useLocalCatalog: true,
+                offlineRepository: queue,
+                onlineRepository: remote,
+                ordersRepository: _FakeGivenCompanyOrdersRepository(),
+                accessToken: 'token',
+                offlineSyncService: OfflineSyncService(
+                  inventoryRepository: _FakeInventoryCountsRepository(),
+                  companyAcceptanceRepository: remote,
+                  offlineInventoryRepository:
+                      _FakeOfflineInventoryCountsRepository(),
+                  offlineCompanyAcceptanceRepository: queue,
+                ),
+                mobileCustomerCatalogRepository:
+                    MobileCustomerCatalogLocalRepository(database: database),
+                mobileProductCatalogRepository:
+                    MobileProductCatalogLocalRepository(database: database),
+                currentUserId: 'u1',
+                defaultWarehouseNo: '110',
+                userWarehouseName: 'TEST',
+                draftRepository: forms,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byIcon(Icons.add_task_rounded));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Devam Et'));
+        await tester.pumpAndSettle();
+        if (step == 'document') {
+          final next = find.widgetWithText(FilledButton, 'Kalemlere Gec');
+          await tester.ensureVisible(next);
+          await tester.tap(next);
+          await tester.pumpAndSettle();
+        }
+        if (step == 'lines' || scenario.valid) {
+          final save = find.widgetWithText(FilledButton, 'Cihaza Kaydet');
+          await tester.ensureVisible(save);
+          await tester.tap(save);
+          await tester.pumpAndSettle();
+        }
+        if (scenario.valid) {
+          expect(queue.drafts, hasLength(1));
+          final saved = queue.drafts.single;
+          expect(saved.id, 'date-regression-request');
+          expect(
+            saved.documentDate,
+            DateUtils.dateOnly(scenario.document ?? DateTime.now()),
+          );
+          expect(
+            saved.movementDate,
+            DateUtils.dateOnly(scenario.movement ?? DateTime.now()),
+          );
+          expect(saved.lines.single.acceptedQuantity, 2);
+        } else {
+          expect(queue.drafts, isEmpty);
+          expect(
+            find.text('Belge tarihi hareket tarihinden sonra olamaz.'),
+            findsWidgets,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets(
     'result identity review permits status GET but not POST or local deletion',
     (tester) async {
