@@ -87,7 +87,7 @@ class AuthRepository {
             return refreshedSession;
           }
         } on ApiException catch (error) {
-          if (error.statusCode == 0) {
+          if (error.isTransient) {
             return cachedSession;
           }
           rethrow;
@@ -114,7 +114,7 @@ class AuthRepository {
         }
       }
 
-      if (error.statusCode == 0 && cachedSession != null) {
+      if (error.isTransient && cachedSession != null) {
         return cachedSession;
       }
 
@@ -164,7 +164,7 @@ class AuthRepository {
         }
       }
 
-      if (error.statusCode == 0 && cachedSession != null) {
+      if (error.isTransient && cachedSession != null) {
         return cachedSession;
       }
 
@@ -348,7 +348,7 @@ class AuthRepository {
             cachedSession?.refreshTokenExpiresAtUtc,
       );
     } on ApiException catch (error) {
-      if (error.statusCode == 0 && cachedSession != null) {
+      if (error.isTransient && cachedSession != null) {
         return cachedSession;
       }
 

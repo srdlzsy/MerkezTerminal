@@ -26,6 +26,7 @@ import 'package:furpa_merkez_terminal/shared/utils/safe_create_retry.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 enum _CompanyAcceptanceCreateStep { document, lines }
@@ -113,6 +114,7 @@ class _CompanyAcceptanceCreateSheetState
   late String _clientRequestId;
   String? _lastAddedProductKey;
   bool _isSubmitting = false;
+  bool _isProductLookupBusy = false;
   bool _submissionLocked = false;
   bool _retryWithSnapshot = false;
   final TerminalLineAccordionController _accordionController =
@@ -188,6 +190,15 @@ class _CompanyAcceptanceCreateSheetState
         ? _CompanyAcceptanceCreateStep.lines
         : _CompanyAcceptanceCreateStep.document;
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -603,6 +614,19 @@ class _CompanyAcceptanceCreateSheetState
   }
 
   Future<void> _searchProduct(_AcceptanceLineDraft line) async {
+    if (_isProductLookupBusy || _isSubmitting || _submissionLocked) return;
+    setState(() => _isProductLookupBusy = true);
+    try {
+      await TerminalCreateSubmitScope.runLookup(
+        context,
+        () => _searchProductUnlocked(line),
+      );
+    } finally {
+      if (mounted) setState(() => _isProductLookupBusy = false);
+    }
+  }
+
+  Future<void> _searchProductUnlocked(_AcceptanceLineDraft line) async {
     if (line.isLookupStatusLoading) {
       return;
     }
@@ -1459,6 +1483,13 @@ class _CompanyAcceptanceCreateSheetState
 
   Future<void> _submit() async {
     if (_isSubmitting) return;
+    if (_isProductLookupBusy || _isResolvingEDespatch) {
+      setState(
+        () => _lookupError =
+            'Urun veya belge aramasi tamamlandiktan sonra kaydedin.',
+      );
+      return;
+    }
     final form = _formKey.currentState;
 
     if (form == null || !validateCreateForm(_formKey)) {
@@ -2211,7 +2242,13 @@ class _CompanyAcceptanceCreateSheetState
     );
 
     final submitButton = FilledButton.icon(
-      onPressed: _isSubmitting || _submissionLocked ? null : _submit,
+      onPressed:
+          _isSubmitting ||
+              _submissionLocked ||
+              _isProductLookupBusy ||
+              _isResolvingEDespatch
+          ? null
+          : _submit,
       icon: const Icon(Icons.save_alt_rounded),
       label: const Text('Kaydet'),
     );

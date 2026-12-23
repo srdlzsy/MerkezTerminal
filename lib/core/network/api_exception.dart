@@ -25,6 +25,12 @@ class ApiException implements Exception {
   final String? recoveryState;
   final String? recommendedAction;
 
+  bool get isTransient =>
+      statusCode == 0 ||
+      statusCode == 408 ||
+      statusCode == 429 ||
+      (statusCode >= 500 && statusCode < 600);
+
   String get message {
     final localizedTitle = userFacingTitle(statusCode, title);
     final normalizedDetail = userFacingDetail(statusCode, detail)?.trim();
@@ -266,7 +272,10 @@ class ApiException implements Exception {
   }
 
   static bool _mustMaskAllServerDetail(int statusCode) =>
-      statusCode >= 500 && statusCode != 502 && statusCode != 503 && statusCode != 504;
+      statusCode >= 500 &&
+      statusCode != 502 &&
+      statusCode != 503 &&
+      statusCode != 504;
 
   static String _translateFieldSegment(String segment) {
     final compact = segment
@@ -282,9 +291,7 @@ class ApiException implements Exception {
     r'^([A-Za-z_][A-Za-z0-9_]*)\[(\d+)\]$',
   );
   static final RegExp _uncPathPattern = RegExp(r'\\\\[A-Za-z0-9_.-]+\\[^\s]+');
-  static final RegExp _windowsDrivePathPattern = RegExp(
-    r'\b[A-Za-z]:\\[^\s]+',
-  );
+  static final RegExp _windowsDrivePathPattern = RegExp(r'\b[A-Za-z]:\\[^\s]+');
   static final RegExp _unixSystemPathPattern = RegExp(
     r'(?:^|\s)/(?:var|srv|etc|usr|opt|home|root|tmp)/[^\s]+',
     caseSensitive: false,

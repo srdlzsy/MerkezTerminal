@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
 
 const double terminalCreateMaximumQuantity = 100000;
 
@@ -4697,6 +4698,14 @@ class TerminalFormActionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final lookupPending = TerminalCreateSubmitScope.hasPendingLookup(context);
+    final submitAction = ExcludeFocus(
+      excluding: lookupPending,
+      child: IgnorePointer(
+        ignoring: lookupPending,
+        child: Opacity(opacity: lookupPending ? 0.5 : 1, child: submit),
+      ),
+    );
     final mediaQuery = MediaQuery.of(context);
     final usableHeight = mediaQuery.size.height - mediaQuery.viewInsets.bottom;
     final buttonTheme = Theme.of(context);
@@ -4732,21 +4741,21 @@ class TerminalFormActionRow extends StatelessWidget {
     }
 
     if (usableHeight < 430) {
-      return wrapCompactButtons(SizedBox(height: 48, child: submit));
+      return wrapCompactButtons(SizedBox(height: 48, child: submitAction));
     }
 
     return wrapCompactButtons(
       LayoutBuilder(
         builder: (context, constraints) {
           if (constraints.maxWidth < breakpoint) {
-            return SizedBox(height: 48, child: submit);
+            return SizedBox(height: 48, child: submitAction);
           }
 
           return Row(
             children: <Widget>[
               Expanded(child: cancel),
               SizedBox(width: spacing),
-              Expanded(flex: submitFlex, child: submit),
+              Expanded(flex: submitFlex, child: submitAction),
             ],
           );
         },

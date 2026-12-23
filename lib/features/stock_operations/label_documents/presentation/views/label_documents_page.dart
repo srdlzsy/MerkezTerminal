@@ -550,6 +550,15 @@ class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
   void initState() {
     super.initState();
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -597,6 +606,13 @@ class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
   }
 
   Future<void> _searchProduct(_LabelDocumentLineDraft line) async {
+    await TerminalCreateSubmitScope.runLookup(
+      context,
+      () => _searchProductUnlocked(line),
+    );
+  }
+
+  Future<void> _searchProductUnlocked(_LabelDocumentLineDraft line) async {
     final query = line.lookupController.text.trim();
 
     if (query.length < 2) {

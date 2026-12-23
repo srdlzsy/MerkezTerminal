@@ -20,6 +20,65 @@ void main() {
     SharedPreferencesAsyncPlatform.instance = null;
   });
 
+  for (final status in [0, 408, 429, 500, 502, 503, 504]) {
+    test(
+      'temporary $status during recovery preserves session and permits later recovery',
+      () async {
+        final repository = _FakeAuthRepository();
+        final controller = AppSessionController(authRepository: repository);
+        addTearDown(controller.dispose);
+        repository.signInResult = _buildSession(accessToken: 'token-1');
+        repository.unauthorizedRecoveryError = ApiException(
+          statusCode: status,
+          title: 'Temporary',
+        );
+        await controller.signIn(usernameOrEmail: 'demo', password: '1234');
+        await expectLater(
+          controller.handleUnauthorized(),
+          throwsA(isA<ApiException>()),
+        );
+        expect(controller.status, AppSessionStatus.authenticated);
+        expect(controller.accessToken, 'token-1');
+        expect(repository.clearSessionCallCount, 0);
+        repository.unauthorizedRecoveryError = null;
+        repository.unauthorizedRecoveryResult = _buildSession(
+          accessToken: 'token-2',
+        );
+        expect(await controller.handleUnauthorized(), 'token-2');
+      },
+    );
+
+    test('temporary $status on resume preserves current session', () async {
+      final repository = _FakeAuthRepository();
+      final controller = AppSessionController(authRepository: repository);
+      addTearDown(controller.dispose);
+      repository.signInResult = _buildSession(accessToken: 'token-1');
+      repository.refreshSessionError = ApiException(
+        statusCode: status,
+        title: 'Temporary',
+      );
+      await controller.signIn(usernameOrEmail: 'demo', password: '1234');
+      await controller.refreshSessionOnResume();
+      expect(controller.status, AppSessionStatus.authenticated);
+      expect(repository.clearSessionCallCount, 0);
+    });
+  }
+
+  test('definitive refresh rejection still clears the session', () async {
+    final repository = _FakeAuthRepository();
+    final controller = AppSessionController(authRepository: repository);
+    addTearDown(controller.dispose);
+    repository.signInResult = _buildSession(accessToken: 'token-1');
+    repository.unauthorizedRecoveryError = const ApiException(
+      statusCode: 401,
+      title: 'Unauthorized',
+    );
+    await controller.signIn(usernameOrEmail: 'demo', password: '1234');
+    expect(await controller.handleUnauthorized(), isNull);
+    expect(controller.status, AppSessionStatus.unauthenticated);
+    expect(repository.clearSessionCallCount, 1);
+  });
+
   test(
     'handleUnauthorized applies refreshed session and returns new token',
     () async {

@@ -81,6 +81,32 @@ void main() {
   });
 
   test(
+    'autosave failure is reported once and successful retry clears it',
+    () async {
+      final repository = _MemoryDraftRepository()..failWrites = true;
+      final errors = <Object?>[];
+      final session = CreateDraftSession(
+        draft: _draft(),
+        repository: repository,
+        hasContent: () => true,
+        buildPayload: () => const {'lineCount': 2},
+        buildTitle: () => 'Taslak',
+        onPersistenceChanged: errors.add,
+      );
+      await expectLater(session.flush(), throwsStateError);
+      await expectLater(session.flush(), throwsStateError);
+      expect(errors, hasLength(1));
+      expect(errors.single, isA<StateError>());
+      repository.failWrites = false;
+      await session.flush();
+      expect(errors, hasLength(2));
+      expect(errors.last, isNull);
+      expect(repository.saved.single.payload['lineCount'], 2);
+      session.dispose();
+    },
+  );
+
+  test(
     'confirmed submit does not recreate a draft deleted by its owner',
     () async {
       final repository = _MemoryDraftRepository();
@@ -121,6 +147,7 @@ class _MemoryDraftRepository implements CreateDraftRepository {
   final List<CreateDraft> saved = <CreateDraft>[];
   final List<String> deletedIds = <String>[];
   int saveCount = 0;
+  bool failWrites = false;
 
   @override
   Future<void> deleteDraft(String id) async {
@@ -143,6 +170,7 @@ class _MemoryDraftRepository implements CreateDraftRepository {
 
   @override
   Future<void> saveDraft(CreateDraft draft) async {
+    if (failWrites) throw StateError('Device storage unavailable');
     saveCount += 1;
     saved
       ..clear()

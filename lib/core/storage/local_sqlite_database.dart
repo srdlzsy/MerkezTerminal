@@ -42,7 +42,13 @@ class LocalSqliteDatabase implements IndexedLocalDatabase {
   Future<Database>? _databaseFuture;
 
   Future<Database> get _database {
-    return _databaseFuture ??= _openAndPrepareDatabase();
+    return _databaseFuture ??= _openAndPrepareDatabase().catchError((
+      Object error,
+      StackTrace stackTrace,
+    ) {
+      _databaseFuture = null;
+      Error.throwWithStackTrace(error, stackTrace);
+    });
   }
 
   @override
@@ -299,9 +305,14 @@ class LocalSqliteDatabase implements IndexedLocalDatabase {
     final databasesPath = await _databasesPathProvider();
     final databasePath = path.join(databasesPath, _databaseName);
     final database = await _openDatabaseProvider(databasePath);
-    await _createSchema(database);
-    await _migrateLegacySharedPreferences(database);
-    return database;
+    try {
+      await _createSchema(database);
+      await _migrateLegacySharedPreferences(database);
+      return database;
+    } catch (_) {
+      await database.close();
+      rethrow;
+    }
   }
 
   static Future<void> _createSchema(Database database) async {
@@ -365,58 +376,61 @@ CREATE TABLE IF NOT EXISTS $_documentsTable (
   Future<void> _migrateLegacySharedPreferences(Database database) async {
     final existingMarker = await database.query(
       _documentsTable,
-      columns: const <String>['document_key'],
+      columns: const <String>['document_key', 'document_json'],
       where: 'document_key = ?',
       whereArgs: const <Object?>[_migrationMarkerKey],
       limit: 1,
     );
-    if (existingMarker.isNotEmpty) {
+    final marker = existingMarker.isEmpty
+        ? null
+        : _decodeDocument(existingMarker.single['document_json']?.toString());
+    if (existingMarker.isNotEmpty &&
+        marker?['legacyPreferencesAvailable'] != false) {
       return;
     }
 
-    try {
-      final keys = await _legacyPreferences.getKeys();
-      await database.transaction((transaction) async {
-        for (final key in keys) {
-          if (_legacyTableKeys.contains(key)) {
-            final raw = await _legacyPreferences.getString(key);
-            final rows = _decodeList(raw);
-            if (rows.isEmpty) {
-              continue;
-            }
-            await _replaceTableRows(transaction, key, rows);
+    final keys = await _legacyPreferences.getKeys();
+    await database.transaction((transaction) async {
+      for (final key in keys) {
+        if (_legacyTableKeys.contains(key)) {
+          // A previous failed migration may have allowed newer SQLite data.
+          final existingRows = await transaction.query(
+            _rowsTable,
+            columns: const ['row_id'],
+            where: 'table_key = ?',
+            whereArgs: [key],
+            limit: 1,
+          );
+          if (existingRows.isNotEmpty) continue;
+          final raw = await _legacyPreferences.getString(key);
+          final rows = _decodeList(raw);
+          if (rows.isEmpty) {
             continue;
           }
-
-          if (key.startsWith(_legacyCatalogMetadataPrefix)) {
-            final raw = await _legacyPreferences.getString(key);
-            final document = _decodeDocument(raw);
-            if (document == null) {
-              continue;
-            }
-            await transaction.insert(_documentsTable, <String, Object?>{
-              'document_key': key,
-              'document_json': jsonEncode(document),
-            }, conflictAlgorithm: ConflictAlgorithm.replace);
-          }
+          await _replaceTableRows(transaction, key, rows);
+          continue;
         }
 
-        await transaction.insert(_documentsTable, <String, Object?>{
-          'document_key': _migrationMarkerKey,
-          'document_json': jsonEncode(<String, dynamic>{
-            'completedAt': DateTime.now().toUtc().toIso8601String(),
-          }),
-        }, conflictAlgorithm: ConflictAlgorithm.replace);
-      });
-    } catch (_) {
-      await database.insert(_documentsTable, <String, Object?>{
+        if (key.startsWith(_legacyCatalogMetadataPrefix)) {
+          final raw = await _legacyPreferences.getString(key);
+          final document = _decodeDocument(raw);
+          if (document == null) {
+            continue;
+          }
+          await transaction.insert(_documentsTable, <String, Object?>{
+            'document_key': key,
+            'document_json': jsonEncode(document),
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+      }
+
+      await transaction.insert(_documentsTable, <String, Object?>{
         'document_key': _migrationMarkerKey,
         'document_json': jsonEncode(<String, dynamic>{
           'completedAt': DateTime.now().toUtc().toIso8601String(),
-          'legacyPreferencesAvailable': false,
         }),
       }, conflictAlgorithm: ConflictAlgorithm.replace);
-    }
+    });
   }
 
   Future<void> _replaceTableRows(

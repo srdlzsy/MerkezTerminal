@@ -98,6 +98,15 @@ class _GivenCompanyOrderCreateSheetState
       _selectedCustomer = CustomerLookupItem.fromJson(customerJson);
     }
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -317,6 +326,13 @@ class _GivenCompanyOrderCreateSheetState
   }
 
   Future<void> _searchProduct(_CompanyOrderLineDraft line) async {
+    await TerminalCreateSubmitScope.runLookup(
+      context,
+      () => _searchProductUnlocked(line),
+    );
+  }
+
+  Future<void> _searchProductUnlocked(_CompanyOrderLineDraft line) async {
     if (line.isLookupStatusLoading) {
       return;
     }

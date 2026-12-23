@@ -90,6 +90,15 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
         DateTime.tryParse(payload['documentDate']?.toString() ?? '') ?? today;
     _refreshAutomaticDates(today);
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -175,6 +184,13 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
   }
 
   Future<void> _searchProduct(_StockReceiptLineDraft line) async {
+    await TerminalCreateSubmitScope.runLookup(
+      context,
+      () => _searchProductUnlocked(line),
+    );
+  }
+
+  Future<void> _searchProductUnlocked(_StockReceiptLineDraft line) async {
     if (line.isLookupStatusLoading) {
       return;
     }

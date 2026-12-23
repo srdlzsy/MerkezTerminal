@@ -11,6 +11,7 @@ class CreateDraftSession with WidgetsBindingObserver {
     required this.hasContent,
     required this.buildPayload,
     required this.buildTitle,
+    this.onPersistenceChanged,
   }) {
     WidgetsBinding.instance.addObserver(this);
   }
@@ -20,12 +21,21 @@ class CreateDraftSession with WidgetsBindingObserver {
   final bool Function() hasContent;
   final Map<String, dynamic> Function() buildPayload;
   final String Function() buildTitle;
+  final void Function(Object? error)? onPersistenceChanged;
 
   Timer? _timer;
   Future<void> _saveQueue = Future<void>.value();
   bool _dirty = true;
   bool _submitted = false;
   bool _disposed = false;
+  bool _hasPersistenceError = false;
+
+  void _reportPersistence(Object? error) {
+    final hasError = error != null;
+    if (_disposed || _hasPersistenceError == hasError) return;
+    _hasPersistenceError = hasError;
+    onPersistenceChanged?.call(error);
+  }
 
   void listenTo(Iterable<TextEditingController> controllers) {
     for (final controller in controllers) {
@@ -65,6 +75,7 @@ class CreateDraftSession with WidgetsBindingObserver {
       try {
         if (!shouldKeep) {
           await currentRepository.deleteDraft(currentDraft.id);
+          _reportPersistence(null);
           return;
         }
 
@@ -75,8 +86,10 @@ class CreateDraftSession with WidgetsBindingObserver {
             payload: payload,
           ),
         );
-      } catch (_) {
+        _reportPersistence(null);
+      } catch (error) {
         _dirty = true;
+        _reportPersistence(error);
         rethrow;
       }
     }

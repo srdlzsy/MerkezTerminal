@@ -74,7 +74,7 @@ class AppSessionController extends ChangeNotifier {
           : AppSessionStatus.authenticated;
     } on ApiException catch (error) {
       await _setUnauthenticated(
-        clearStoredSession: true,
+        clearStoredSession: !error.isTransient,
         errorMessage: _resolveSessionErrorMessage(error),
       );
       return;
@@ -196,7 +196,7 @@ class AppSessionController extends ChangeNotifier {
       );
       return WarehouseContextGuardResult.signedOut;
     } on ApiException catch (error) {
-      if (error.statusCode == 0) {
+      if (error.isTransient) {
         return WarehouseContextGuardResult.unavailable;
       }
 
@@ -253,7 +253,7 @@ class AppSessionController extends ChangeNotifier {
       _status = AppSessionStatus.authenticated;
       notifyListeners();
     } on ApiException catch (error) {
-      if (error.statusCode == 0) {
+      if (error.isTransient) {
         return;
       }
 
@@ -283,6 +283,7 @@ class AppSessionController extends ChangeNotifier {
       _reportHeartbeat();
       return refreshedSession.accessToken;
     } on ApiException catch (error) {
+      if (error.isTransient) rethrow;
       await _setUnauthenticated(
         clearStoredSession: true,
         errorMessage: _resolveSessionErrorMessage(error),

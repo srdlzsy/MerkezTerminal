@@ -219,18 +219,36 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
 
     final meaningful = _hasMeaningfulDraftContent;
     final payload = _draftPayload();
-    Future<void> persist() {
-      if (!meaningful) {
-        return repository.deleteDraft(draft.id);
+    Future<void> persist() async {
+      try {
+        if (!meaningful) {
+          await repository.deleteDraft(draft.id);
+        } else {
+          await repository.saveDraft(
+            draft.copyWith(
+              title: _draftTitle,
+              updatedAt: DateTime.now(),
+              payload: payload,
+            ),
+          );
+        }
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            null,
+            retry: _saveDraft,
+          );
+        }
+      } catch (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _saveDraft,
+          );
+        }
+        rethrow;
       }
-
-      return repository.saveDraft(
-        draft.copyWith(
-          title: _draftTitle,
-          updatedAt: DateTime.now(),
-          payload: payload,
-        ),
-      );
     }
 
     _draftSaveQueue = _draftSaveQueue.then(
@@ -397,6 +415,13 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
   }
 
   Future<void> _searchProduct(_MovementLineDraft line) async {
+    await TerminalCreateSubmitScope.runLookup(
+      context,
+      () => _searchProductUnlocked(line),
+    );
+  }
+
+  Future<void> _searchProductUnlocked(_MovementLineDraft line) async {
     if (line.isLookupStatusLoading) {
       return;
     }

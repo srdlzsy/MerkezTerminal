@@ -23,6 +23,94 @@ import '../../support/pda_create_screen_contract.dart';
 
 void main() {
   testWidgets(
+    'inline receiving cannot submit while the last product search is pending',
+    (tester) async {
+      final database = MemoryLocalDatabase();
+      final repository = _SlowCompanyAcceptancesRepository();
+      final requests = <CompanyAcceptanceCreateRequest>[];
+      final draft =
+          CreateDraft.empty(
+            moduleKey: 'receiving',
+            userId: 'u1',
+            warehouseNo: '110',
+            title: 'Receiving',
+          ).copyWith(
+            payload: {
+              'customerCode': 'CR001',
+              'customerText': 'Test Cari',
+              'documentSerie': 'FMK',
+              'documentOrderNo': '1001',
+              'activeStep': 'lines',
+              'lines': [
+                {
+                  'stockCode': '001',
+                  'lookup': 'Existing product',
+                  'dispatchQuantity': '1',
+                  'acceptedQuantity': '1',
+                },
+              ],
+            },
+          );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CompanyAcceptanceCreateSheet(
+              repository: repository,
+              ordersRepository: _FakeGivenCompanyOrdersRepository(),
+              accessToken: 'token',
+              defaultWarehouseNo: '110',
+              draft: draft,
+              mobileCustomerCatalogRepository:
+                  MobileCustomerCatalogLocalRepository(database: database),
+              mobileProductCatalogRepository:
+                  MobileProductCatalogLocalRepository(database: database),
+              onSubmitRequest: (request) async {
+                requests.add(request);
+                return const CompanyAcceptanceSubmitDecision(
+                  closeForm: false,
+                  allowRetry: true,
+                  message: 'Test sonucu',
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final previousSave = tester.widget<FilledButton>(
+        find.widgetWithText(FilledButton, 'Kaydet'),
+      );
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Barkod / stok / urun').first,
+        'New product',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+      await tester.pump();
+      expect(repository.searchProductsCallCount, 1);
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Kaydet'))
+            .onPressed,
+        isNull,
+      );
+      previousSave.onPressed!();
+      await tester.pump();
+      expect(requests, isEmpty);
+      repository.result.complete([_buildProduct()]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Ekle').first);
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'Kaydet');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(requests, hasLength(1));
+      expect(requests.single.lines, hasLength(2));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'hardware Back waits for receiving submit and locked form offers list exit',
     (tester) async {
       final result = Completer<CompanyAcceptanceSubmitDecision>();
@@ -1251,6 +1339,23 @@ SearchProductLookupItem _buildProduct({
     operationDecisionCode: operationDecisionCode,
     operationDecision: operationDecision,
   );
+}
+
+class _SlowCompanyAcceptancesRepository
+    extends _FakeCompanyAcceptancesRepository {
+  final result = Completer<List<SearchProductLookupItem>>();
+
+  @override
+  Future<List<SearchProductLookupItem>> searchProducts({
+    required String accessToken,
+    required String warehouseNo,
+    required String query,
+    String? customerCode,
+    bool includeDelisted = true,
+  }) {
+    searchProductsCallCount++;
+    return result.future;
+  }
 }
 
 class _FakeCompanyAcceptancesRepository

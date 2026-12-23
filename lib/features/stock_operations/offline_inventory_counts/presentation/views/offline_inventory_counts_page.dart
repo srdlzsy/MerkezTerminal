@@ -540,6 +540,15 @@ class _OfflineInventoryCountCreateSheetState
         DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
         _documentDate;
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: () =>
@@ -611,7 +620,10 @@ class _OfflineInventoryCountCreateSheetState
     }
     setState(() => _isProductLookupBusy = true);
     try {
-      await _searchProductUnlocked(line);
+      await TerminalCreateSubmitScope.runLookup(
+        context,
+        () => _searchProductUnlocked(line),
+      );
     } finally {
       if (mounted) {
         setState(() => _isProductLookupBusy = false);

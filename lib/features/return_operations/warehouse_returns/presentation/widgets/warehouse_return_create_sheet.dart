@@ -92,6 +92,15 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
       _selectedWarehouse = WarehouseLookupItem.fromJson(warehouseJson);
     }
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -201,6 +210,13 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
   }
 
   Future<void> _searchProduct(_ReturnLineDraft line) async {
+    await TerminalCreateSubmitScope.runLookup(
+      context,
+      () => _searchProductUnlocked(line),
+    );
+  }
+
+  Future<void> _searchProductUnlocked(_ReturnLineDraft line) async {
     if (line.isLookupStatusLoading) {
       return;
     }

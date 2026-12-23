@@ -23,6 +23,44 @@ void main() {
     SharedPreferencesAsyncPlatform.instance = null;
   });
 
+  for (final status in [408, 429, 500, 503, 504]) {
+    test(
+      'expired cached session remains usable offline after refresh $status',
+      () async {
+        final storage = TokenStorage();
+        await storage.ensureAuthClientProfile('terminal');
+        await storage.writeToken('expired-token');
+        await storage.writeRefreshToken('refresh-1');
+        await storage.writeCachedSessionJson(
+          jsonEncode({
+            'accessToken': 'expired-token',
+            'refreshToken': 'refresh-1',
+            'expiresAtUtc': DateTime.now()
+                .toUtc()
+                .subtract(const Duration(minutes: 5))
+                .toIso8601String(),
+            'user': _currentUserJson(),
+          }),
+        );
+        final repository = AuthRepository(
+          tokenStorage: storage,
+          apiClient: ApiClient(
+            baseUrl: 'http://localhost:5228',
+            httpClient: MockClient(
+              (request) async => http.Response('{"title":"Temporary"}', status),
+            ),
+          ),
+        );
+        expect(
+          (await repository.restoreSession())?.accessToken,
+          'expired-token',
+        );
+        expect((await repository.refreshSession())?.user.warehouseNo, '110');
+        expect(await storage.readRefreshToken(), 'refresh-1');
+      },
+    );
+  }
+
   test(
     'restoreSession refreshes tokens with default auth refresh route',
     () async {

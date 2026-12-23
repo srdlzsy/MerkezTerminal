@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
@@ -27,6 +29,119 @@ import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  testWidgets(
+    'offline save waits for the last product lookup before building the queue record',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 533);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final database = MemoryLocalDatabase();
+      final forms = LocalCreateDraftRepository(database: database);
+      final queue = _FakeOfflineCompanyAcceptancesRepository();
+      final remote = _SlowCompanyAcceptancesRepository();
+      await forms.saveDraft(
+        CreateDraft.empty(
+          moduleKey: 'offline.mal-kabul-islemleri.firma-mal-kabulleri',
+          userId: 'u1',
+          warehouseNo: '110',
+          title: 'Lookup regression',
+        ).copyWith(
+          payload: {
+            'clientRequestId': 'lookup-regression',
+            'customerCode': 'CR-001',
+            'documentSerie': 'FMK',
+            'documentOrderNo': '1001',
+            'step': 'lines',
+            'lines': [
+              <String, dynamic>{},
+              {
+                'stockCode': '001',
+                'stockName': 'Existing product',
+                'dispatchQuantity': '2',
+                'acceptedQuantity': '2',
+              },
+            ],
+          },
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OfflineCompanyAcceptancesPage(
+              offlineRepository: queue,
+              onlineRepository: remote,
+              ordersRepository: _FakeGivenCompanyOrdersRepository(),
+              accessToken: 'token',
+              offlineSyncService: OfflineSyncService(
+                inventoryRepository: _FakeInventoryCountsRepository(),
+                companyAcceptanceRepository: remote,
+                offlineInventoryRepository:
+                    _FakeOfflineInventoryCountsRepository(),
+                offlineCompanyAcceptanceRepository: queue,
+              ),
+              mobileCustomerCatalogRepository:
+                  MobileCustomerCatalogLocalRepository(database: database),
+              mobileProductCatalogRepository:
+                  MobileProductCatalogLocalRepository(database: database),
+              currentUserId: 'u1',
+              defaultWarehouseNo: '110',
+              userWarehouseName: 'TEST',
+              draftRepository: forms,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.add_task_rounded));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Devam Et'));
+      await tester.pumpAndSettle();
+      final input = find.byWidgetPredicate(
+        (widget) =>
+            widget is TextField &&
+            widget.decoration?.labelText == 'Barkod / stok / urun',
+      );
+      await tester.enterText(input, '8690000000001');
+      await tester.tap(find.widgetWithText(FilledButton, 'Urun'));
+      await tester.pump();
+      expect(remote.productSearchCount, 1);
+      // A direct callback also has to be rejected, even if it bypasses hit testing.
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Cihaza Kaydet'),
+          )
+          .onPressed!();
+      await tester.pump();
+      expect(queue.drafts, isEmpty);
+      expect(find.text('Cihaza Kaydet'), findsOneWidget);
+      remote.result.complete([
+        SearchProductLookupItem.fromJson({
+          'stockCode': '002',
+          'stockName': 'Last scanned product',
+          'barcode': '8690000000001',
+          'unitName': 'ADET',
+        }),
+      ]);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Ekle'));
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      final save = find.widgetWithText(FilledButton, 'Cihaza Kaydet');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(queue.drafts, hasLength(1));
+      expect(
+        queue.drafts.single.lines.map((line) => line.stockCode),
+        containsAll(['001', '002']),
+      );
+      expect(queue.drafts.single.id, 'lookup-regression');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final step in ['document', 'lines']) {
     for (final scenario in [
       (name: 'default dates', movement: null, document: null, valid: true),
@@ -1102,6 +1217,23 @@ class _ResultReviewRepository extends _FakeCompanyAcceptancesRepository {
   }) {
     createCalls += 1;
     throw StateError('Status review must never post');
+  }
+}
+
+class _SlowCompanyAcceptancesRepository
+    extends _FakeCompanyAcceptancesRepository {
+  final result = Completer<List<SearchProductLookupItem>>();
+
+  @override
+  Future<List<SearchProductLookupItem>> searchProducts({
+    required String accessToken,
+    required String warehouseNo,
+    required String query,
+    String? customerCode,
+    bool includeDelisted = true,
+  }) {
+    productSearchCount++;
+    return result.future;
   }
 }
 

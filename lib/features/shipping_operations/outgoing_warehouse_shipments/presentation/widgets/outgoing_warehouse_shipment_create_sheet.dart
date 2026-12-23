@@ -141,6 +141,15 @@ class _OutgoingWarehouseShipmentCreateSheetState
       _selectedOrder = _SelectedWarehouseOrder.fromDraftJson(selectedOrderJson);
     }
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -488,6 +497,13 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   Future<void> _pickProduct(_ManualShipmentLineDraft line) async {
+    await TerminalCreateSubmitScope.runLookup(
+      context,
+      () => _pickProductUnlocked(line),
+    );
+  }
+
+  Future<void> _pickProductUnlocked(_ManualShipmentLineDraft line) async {
     if (!_hasTargetWarehouseSelection) {
       setState(() {
         line.setLookupStatus(
@@ -578,6 +594,13 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   Future<void> _pickLinkedProduct(_LinkedShipmentLineDraft line) async {
+    await TerminalCreateSubmitScope.runLookup(
+      context,
+      () => _pickLinkedProductUnlocked(line),
+    );
+  }
+
+  Future<void> _pickLinkedProductUnlocked(_LinkedShipmentLineDraft line) async {
     if (!_hasTargetWarehouseSelection) {
       setState(() {
         line.setLookupStatus(

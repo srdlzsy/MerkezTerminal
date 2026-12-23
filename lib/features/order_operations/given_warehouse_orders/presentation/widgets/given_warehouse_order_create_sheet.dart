@@ -144,6 +144,15 @@ class _GivenWarehouseOrderCreateSheetState
       _selectedWarehouse = WarehouseLookupItem.fromJson(warehouseJson);
     }
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -566,7 +575,10 @@ class _GivenWarehouseOrderCreateSheetState
     }
     setState(() => _isProductLookupBusy = true);
     try {
-      await _searchProductUnlocked(line);
+      await TerminalCreateSubmitScope.runLookup(
+        context,
+        () => _searchProductUnlocked(line),
+      );
     } finally {
       if (mounted) {
         setState(() => _isProductLookupBusy = false);

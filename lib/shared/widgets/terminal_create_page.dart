@@ -6,6 +6,32 @@ typedef TerminalCreateSubmitHandler<TResult> =
     Future<bool> Function(TResult result);
 
 abstract final class TerminalCreateSubmitScope {
+  static bool hasPendingLookup(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<_TerminalCreateSubmitInherited>()
+          ?.hasPendingLookup ??
+      false;
+
+  static Future<void> runLookup(
+    BuildContext context,
+    Future<void> Function() lookup,
+  ) {
+    final scope = context
+        .getInheritedWidgetOfExactType<_TerminalCreateSubmitInherited>();
+    return scope == null ? lookup() : scope.runLookup(lookup);
+  }
+
+  static void reportDraftPersistence(
+    BuildContext context,
+    Object? error, {
+    required Future<void> Function() retry,
+  }) {
+    if (!context.mounted) return;
+    final scope = context
+        .getInheritedWidgetOfExactType<_TerminalCreateSubmitInherited>();
+    scope?.reportDraftPersistence(error, retry);
+  }
+
   static Future<bool> submit<TResult>(
     BuildContext context,
     TResult result, {
@@ -65,6 +91,41 @@ class _TerminalCreatePageState<TResult>
   _TerminalCreateSubmitPhase _submitPhase =
       _TerminalCreateSubmitPhase.preparing;
   Timer? _phaseTimer;
+  int _pendingLookups = 0;
+  Object? _draftSaveError;
+  Future<void> Function()? _retryDraftSave;
+  bool _isRetryingDraftSave = false;
+
+  Future<void> _runLookup(Future<void> Function() lookup) async {
+    if (_isSubmitting) return;
+    setState(() => _pendingLookups += 1);
+    try {
+      await lookup();
+    } finally {
+      if (mounted) setState(() => _pendingLookups -= 1);
+    }
+  }
+
+  void _reportDraftPersistence(Object? error, Future<void> Function() retry) {
+    if (!mounted) return;
+    _retryDraftSave = retry;
+    if ((_draftSaveError == null) == (error == null)) return;
+    setState(() => _draftSaveError = error);
+  }
+
+  Future<void> _retryDraftPersistence() async {
+    final retry = _retryDraftSave;
+    if (retry == null || _isRetryingDraftSave) return;
+    setState(() => _isRetryingDraftSave = true);
+    try {
+      await retry();
+      if (mounted) setState(() => _draftSaveError = null);
+    } catch (error) {
+      if (mounted) setState(() => _draftSaveError = error);
+    } finally {
+      if (mounted) setState(() => _isRetryingDraftSave = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -73,6 +134,14 @@ class _TerminalCreatePageState<TResult>
   }
 
   Future<bool> _submit(Object? value, Future<void> Function()? prepare) async {
+    if (_pendingLookups > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Urun aramasi tamamlandiktan sonra kaydedin.'),
+        ),
+      );
+      return false;
+    }
     final submit = widget.onSubmit;
     if (value is! TResult) {
       return false;
@@ -113,7 +182,7 @@ class _TerminalCreatePageState<TResult>
       if (!widget.localSaveOnly) {
         _phaseTimer = Timer(const Duration(seconds: 2), () {
           if (!mounted || !_isSubmitting) return;
-          setState(() => _submitPhase = _TerminalCreateSubmitPhase.checking);
+          setState(() => _submitPhase = _TerminalCreateSubmitPhase.waiting);
         });
       }
       final completed = await submit(value);
@@ -223,6 +292,9 @@ class _TerminalCreatePageState<TResult>
               children: <Widget>[
                 _TerminalCreateSubmitInherited(
                   submit: _submit,
+                  hasPendingLookup: _pendingLookups > 0,
+                  runLookup: _runLookup,
+                  reportDraftPersistence: _reportDraftPersistence,
                   child: IgnorePointer(
                     ignoring: _isSubmitting,
                     child: ExcludeFocus(
@@ -230,7 +302,59 @@ class _TerminalCreatePageState<TResult>
                       child: SafeArea(
                         top: true,
                         bottom: true,
-                        child: Builder(builder: widget.builder),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_draftSaveError != null)
+                              Material(
+                                color: theme.colorScheme.errorContainer,
+                                child: Padding(
+                                  padding: const EdgeInsets.only(
+                                    left: 8,
+                                    right: 4,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.warning_amber_rounded,
+                                            color: theme
+                                                .colorScheme
+                                                .onErrorContainer,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'Taslak cihaza kaydedilemedi. Formu kapatmadan depolamayi kontrol edin.',
+                                              style: theme.textTheme.bodySmall
+                                                  ?.copyWith(
+                                                    color: theme
+                                                        .colorScheme
+                                                        .onErrorContainer,
+                                                  ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      Align(
+                                        alignment: Alignment.centerRight,
+                                        child: TextButton(
+                                          onPressed: _isRetryingDraftSave
+                                              ? null
+                                              : _retryDraftPersistence,
+                                          child: const Text('Tekrar Dene'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            Expanded(child: Builder(builder: widget.builder)),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -280,26 +404,33 @@ class _TerminalCreatePageState<TResult>
   }
 }
 
-enum _TerminalCreateSubmitPhase { preparing, sending, checking }
+enum _TerminalCreateSubmitPhase { preparing, sending, waiting }
 
 extension on _TerminalCreateSubmitPhase {
   String get message => switch (this) {
     _TerminalCreateSubmitPhase.preparing => 'Bilgiler hazirlaniyor...',
     _TerminalCreateSubmitPhase.sending => 'Sunucuya gonderiliyor...',
-    _TerminalCreateSubmitPhase.checking =>
-      'Mikro sonucu kontrol ediliyor. Bu ekran acik kalacak.',
+    _TerminalCreateSubmitPhase.waiting =>
+      'Sunucudan kayit sonucu bekleniyor. Lutfen bekleyin.',
   };
 }
 
 class _TerminalCreateSubmitInherited extends InheritedWidget {
   const _TerminalCreateSubmitInherited({
     required this.submit,
+    required this.hasPendingLookup,
+    required this.runLookup,
+    required this.reportDraftPersistence,
     required super.child,
   });
 
   final Future<bool> Function(Object? value, Future<void> Function()? prepare)
   submit;
+  final bool hasPendingLookup;
+  final Future<void> Function(Future<void> Function()) runLookup;
+  final void Function(Object?, Future<void> Function()) reportDraftPersistence;
 
   @override
-  bool updateShouldNotify(_TerminalCreateSubmitInherited oldWidget) => false;
+  bool updateShouldNotify(_TerminalCreateSubmitInherited oldWidget) =>
+      oldWidget.hasPendingLookup != hasPendingLookup;
 }

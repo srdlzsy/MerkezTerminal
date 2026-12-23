@@ -107,8 +107,9 @@ class TokenStorage {
       return null;
     }
 
-    await _writeSecret(key, legacyValue);
-    await _preferences.remove(key);
+    if (await _writeSecureValue(key, legacyValue)) {
+      await _preferences.remove(key);
+    }
     return legacyValue;
   }
 

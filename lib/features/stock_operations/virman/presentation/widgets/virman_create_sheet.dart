@@ -76,6 +76,15 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
         DateTime.tryParse(payload['documentDate']?.toString() ?? '') ??
         _normalizeDate(DateTime.now());
     _draftSession = CreateDraftSession(
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          TerminalCreateSubmitScope.reportDraftPersistence(
+            context,
+            error,
+            retry: _draftSession.flush,
+          );
+        }
+      },
       draft: widget.draft,
       repository: widget.draftRepository,
       hasContent: _hasDraftContent,
@@ -381,7 +390,10 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
     }
     setState(() => _isProductLookupBusy = true);
     try {
-      await _searchProductUnlocked(line);
+      await TerminalCreateSubmitScope.runLookup(
+        context,
+        () => _searchProductUnlocked(line),
+      );
     } finally {
       if (mounted) {
         setState(() => _isProductLookupBusy = false);
