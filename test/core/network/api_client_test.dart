@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:furpa_merkez_terminal/core/config/app_config.dart';
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:http/http.dart' as http;
@@ -15,12 +16,12 @@ void main() {
         receivedVersion = request.headers['X-Furpa-Client-Version'];
         return http.Response('{"ok":true}', 200);
       }),
-      clientVersion: '1.1.117+2117',
+      clientVersion: AppConfig.clientVersion,
     );
 
     await client.getJsonMap('/api/test');
 
-    expect(receivedVersion, '1.1.117+2117');
+    expect(receivedVersion, '1.1.118+2118');
   });
 
   test(
