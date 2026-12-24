@@ -14,7 +14,7 @@ icindeki temel build numarasindan farkli olabilir.
 Ornek:
 
 ```yaml
-version: 1.1.118+2118
+version: 1.1.119+2119
 ```
 
 Kontrol:
@@ -60,21 +60,18 @@ Olusan dosya:
 build/app/outputs/flutter-apk/app-release.apk
 ```
 
-## 5. Sunucuya Surumlu Adla Kopyala
+## 5. APK Adlarini Degistirmeden Sunucuya Kopyala
 
-Ayni URL altinda eski APK'nin cache'ten gelmemesi icin her yayin farkli dosya
-adi kullanmalidir. Sunucu klasorunu kendi ortamina gore degistir.
+Flutter'in standart APK adlari korunur. Sunucu klasorunu kendi ortamina gore
+degistir. Ayni URL'ler kullanildigi icin kopyalama sonrasinda sunucunun eski
+APK'yi onbellekten sunmadigini ve APK surumunun 1.1.119 oldugunu kontrol et.
 
 ```powershell
 $ServerPath = "\\10.0.0.100\Terminal"
-$VersionName = "1.1.118"
-$BuildNumber = "2118"
-$ReleaseId = "$VersionName-$BuildNumber"
-
-Copy-Item "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "$ServerPath\furpa-terminal-$ReleaseId-arm64-v8a.apk" -Force
-Copy-Item "build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk" "$ServerPath\furpa-terminal-$ReleaseId-armeabi-v7a.apk" -Force
-Copy-Item "build/app/outputs/flutter-apk/app-x86_64-release.apk" "$ServerPath\furpa-terminal-$ReleaseId-x86_64.apk" -Force
-Copy-Item "build/app/outputs/flutter-apk/app-release.apk" "$ServerPath\furpa-terminal-$ReleaseId-universal.apk" -Force
+Copy-Item "build/app/outputs/flutter-apk/app-arm64-v8a-release.apk" "$ServerPath\app-arm64-v8a-release.apk" -Force
+Copy-Item "build/app/outputs/flutter-apk/app-armeabi-v7a-release.apk" "$ServerPath\app-armeabi-v7a-release.apk" -Force
+Copy-Item "build/app/outputs/flutter-apk/app-x86_64-release.apk" "$ServerPath\app-x86_64-release.apk" -Force
+Copy-Item "build/app/outputs/flutter-apk/app-release.apk" "$ServerPath\app-release.apk" -Force
 ```
 
 ## 6. version.json Guncelle
@@ -85,34 +82,34 @@ gercek `versionCode` degerleri tasidigi icin manifestte tek bir global
 `buildNumber` yayinlama. Guncelleme karari `version` uzerinden verilir; indirilen
 APK'nin gercek yapi numarasi kurulumdan once cihazdaki APK ile karsilastirilir.
 
-Ornek yeni manifest (`version: 1.1.118+2118` icin):
+Ornek yeni manifest (`version: 1.1.119+2119` icin):
 
 ```json
 {
-  "version": "1.1.118",
-  "apk": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-universal.apk",
+  "version": "1.1.119",
+  "apk": "http://10.0.0.100:802/Terminal/app-release.apk",
   "android": {
-    "universalUrl": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-universal.apk",
+    "universalUrl": "http://10.0.0.100:802/Terminal/app-release.apk",
     "apks": {
-      "arm64-v8a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-arm64-v8a.apk",
-      "armeabi-v7a": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-armeabi-v7a.apk",
-      "x86_64": "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-x86_64.apk"
+      "arm64-v8a": "http://10.0.0.100:802/Terminal/app-arm64-v8a-release.apk",
+      "armeabi-v7a": "http://10.0.0.100:802/Terminal/app-armeabi-v7a-release.apk",
+      "x86_64": "http://10.0.0.100:802/Terminal/app-x86_64-release.apk"
     }
   }
 }
 ```
 
-`version: 1.1.118+2118` ile uretilen APK'larda beklenen gercek kodlar:
+`version: 1.1.119+2119` ile uretilen APK'larda beklenen gercek kodlar:
 
 ```text
-universal:   2118
-armeabi-v7a: 3118
-arm64-v8a:   4118
-x86_64:      6118
+universal:   2119
+armeabi-v7a: 3119
+arm64-v8a:   4119
+x86_64:      6119
 ```
 
-Bu nedenle arm64 terminalde `4118` gorulmesi normaldir. Manifestte global
-`buildNumber: 2118` verilirse arm64 cihazdaki kurulu surum ile yanlis
+Bu nedenle arm64 terminalde `4119` gorulmesi normaldir. Manifestte global
+`buildNumber: 2119` verilirse arm64 cihazdaki kurulu surum ile yanlis
 karsilastirma yapilip guncelleme bulunamayabilir.
 
 Eski uygulamalar sadece `apk` alanini okur. Yeni uygulamalar cihaz ABI'sine uygun APK'yi `android.apks` icinden secer.
@@ -125,8 +122,8 @@ sunulursa kurulum ekrani acilmaz ve kullaniciya Turkce hata gosterilir.
 
 ```powershell
 Invoke-WebRequest "http://10.0.0.100:802/Terminal/version.json" | Select-Object -ExpandProperty Content
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-arm64-v8a.apk" -Method Head
-Invoke-WebRequest "http://10.0.0.100:802/Terminal/furpa-terminal-1.1.118-2118-armeabi-v7a.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/app-arm64-v8a-release.apk" -Method Head
+Invoke-WebRequest "http://10.0.0.100:802/Terminal/app-armeabi-v7a-release.apk" -Method Head
 ```
 
 Kontrol listesi:
@@ -292,19 +289,29 @@ Tavsiye edilen sira:
 
 Farkli kurulu surumler ayni anda bulunabilir. Ornegin `1.1.108`, `1.1.109`,
 `1.1.110`, `1.1.111`, `1.1.112`, `1.1.113`, `1.1.114`, `1.1.115`, `1.1.116` ve `1.1.117` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
-uygun ABI paketiyle dogrudan `1.1.118` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
+uygun ABI paketiyle dogrudan `1.1.119` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
 
 ABI paketi kurulu cihaza daha dusuk Android versionCode tasiyan universal APK'yi
-elle kurmayin. Ornegin arm64 `1.1.117 (4117)` uzerine yeni universal `2118`
-kurulamaz; arm64 `1.1.118 (4118)` kullanilmalidir. Uygulama ici guncellemede
+elle kurmayin. Ornegin arm64 `1.1.118 (4118)` uzerine yeni universal `2119`
+kurulamaz; arm64 `1.1.119 (4119)` kullanilmalidir. Uygulama ici guncellemede
 manifestin ABI adresleri bu nedenle eksiksiz olmalidir.
 
-## 13. 1.1.118 Yayin Kontrolu
+## 13. 1.1.119 Yayin Kontrolu
 
-- Paket: `1.1.118+2118`. Universal ve uc ABI APK'si ayni kaynak ve release imzasiyla uretilir.
-- Surumlu dagitim dosyalari: `build/releases/1.1.118-2118/`. Bu klasordeki
-  `version.json` yalniz yayin taslagidir; APK'lar sunucuya kopyalanmadan yayinlanmaz.
-- Once cihazdaki taslaklar korunarak 117 uzerine guncelleme pilotta denenir.
+- Paket: `1.1.119+2119`. Universal ve uc ABI APK'si ayni kaynak ve release imzasiyla uretilir.
+- Standart APK ciktilari: `build/app/outputs/flutter-apk/`. Dosya adlari
+  degistirilmez. Rehberdeki `version.json` ornegi, APK'lar sunucuya kopyalanmadan yayinlanmaz.
+- Once cihazdaki taslaklar korunarak 118 uzerine guncelleme pilotta denenir.
+- Depo mal kabulde barkodla satir eslestirme, bos miktar, satir onayi ve
+  Gelmedi (0) akisi denenir; tekrar okutma miktari kendiliginden artirmamalidir.
+- Normal sevkte fazla kabul engellenmeli; eksik varsa fark iadesi ozeti
+  Onayla ve Gonder ile acikca onaylanmadan sunucuya istek gitmemelidir.
+- Kesin dogrulama hatasi sonrasi miktar duzeltilebilmeli; timeout veya bekleyen
+  fark iadesinde ise ilk miktarlar degismeden korunmalidir.
+- Fark raporundaki yeniden deneme yalniz yetkili hedef depo kullanicisina
+  acilmali ve sunucuda saklanan planla calismalidir; yeni miktar gonderilmez.
+- Yeni fark iadesi API endpointleri ve createDifferenceReturn destegi
+  terminalden once yayinlanmali, ilgili depo otomasyon ayarlari dogrulanmalidir.
 - Her cihaz modelinde 13 haneli barkod, miktar duzeltme, kart ac/kapat,
   Kaydet sirasinda Geri, basari ve hata sonrasi liste/detay kontrol edilir.
 - Internet kapaliyken ana sayfadan Offline Sayim ve Firma Mal Kabul acilir;
