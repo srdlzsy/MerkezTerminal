@@ -32,6 +32,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
   String? _listError;
   String? _detailError;
   String? _submitError;
+  ApiException? _submitApiError;
   List<WarehouseAcceptanceListItem> _acceptances =
       const <WarehouseAcceptanceListItem>[];
   WarehouseAcceptanceListItem? _selectedAcceptance;
@@ -47,6 +48,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
   String? get listError => _listError;
   String? get detailError => _detailError;
   String? get submitError => _submitError;
+  ApiException? get submitApiError => _submitApiError;
   List<WarehouseAcceptanceListItem> get acceptances => _acceptances;
   WarehouseAcceptanceListItem? get selectedAcceptance => _selectedAcceptance;
   WarehouseAcceptanceDetail? get selectedAcceptanceDetail =>
@@ -59,6 +61,21 @@ class WarehouseAcceptancesController extends ChangeNotifier
     _selectedAcceptanceDetail = null;
     _detailError = null;
     _submitError = null;
+    _submitApiError = null;
+    _isLoadingDetail = false;
+    notifySafely();
+  }
+
+  void restoreAcceptance(
+    WarehouseAcceptanceListItem item,
+    WarehouseAcceptanceDetail detail,
+  ) {
+    _detailEpoch.invalidate();
+    _selectedAcceptance = item;
+    _selectedAcceptanceDetail = detail;
+    _detailError = null;
+    _submitError = null;
+    _submitApiError = null;
     _isLoadingDetail = false;
     notifySafely();
   }
@@ -124,6 +141,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
     _selectedAcceptanceDetail = null;
     _detailError = null;
     _submitError = null;
+    _submitApiError = null;
     _isLoadingDetail = true;
     notifySafely();
 
@@ -179,16 +197,39 @@ class WarehouseAcceptancesController extends ChangeNotifier
 
     _isSubmitting = true;
     _submitError = null;
+    _submitApiError = null;
     notifySafely();
 
+    final quantities = {
+      for (final line in request.lines)
+        line.movementGuid: line.receivedQuantity,
+    };
+    final expectedMissingQuantity =
+        _selectedAcceptanceDetail?.items.fold<double>(0, (total, line) {
+          final missing = line.quantity - (quantities[line.movementGuid] ?? 0);
+          return total + (missing > 0.000001 ? missing : 0);
+        }) ??
+        0;
     try {
-      final result = await _repository.acceptShipment(
+      final response = await _repository.acceptShipment(
         accessToken: _accessToken,
         documentSerie: currentSelection.documentSerie,
         documentOrderNo: currentSelection.documentOrderNo,
         request: request,
       );
+      final result = response.forRequest(
+        request,
+        expectedMissingQuantity: expectedMissingQuantity,
+      );
 
+      if (!result.isComplete) {
+        _submitError =
+            result.differenceReturn?.message ??
+            'Kabul kaydedildi; fark iadesi bekliyor. Ayni istegi tekrar deneyin.';
+        _isSubmitting = false;
+        notifySafely();
+        return result;
+      }
       _lastAcceptanceResult = result;
       _isSubmitting = false;
       notifySafely();
@@ -201,6 +242,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
     } on ApiException catch (error) {
       _isSubmitting = false;
       _submitError = error.message;
+      _submitApiError = error;
       notifySafely();
       return null;
     } finally {

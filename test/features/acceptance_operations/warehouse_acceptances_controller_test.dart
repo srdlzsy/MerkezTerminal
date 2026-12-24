@@ -93,6 +93,72 @@ void main() {
     expect(await firstSubmit, isNotNull);
   });
 
+  test(
+    'pending return preserves selection and does not publish completion or refresh detail',
+    () async {
+      final repository = _FakeWarehouseAcceptancesRepository()
+        ..pendingReturn = true;
+      final controller = WarehouseAcceptancesController(
+        repository: repository,
+        accessToken: 'token',
+        defaultWarehouseNo: '110',
+      );
+      await controller.loadAcceptances();
+      await controller.selectAcceptance(controller.acceptances.first);
+      final detail = controller.selectedAcceptanceDetail;
+      const request = WarehouseAcceptanceRequest(
+        allowDiscrepancy: true,
+        createDifferenceReturn: true,
+        lines: [
+          WarehouseAcceptanceRequestLine(
+            movementGuid: 'movement-guid-1',
+            receivedQuantity: 8,
+          ),
+        ],
+      );
+      final result = await controller.acceptShipment(request);
+      await Future<void>.delayed(Duration.zero);
+      expect(result!.isComplete, isFalse);
+      expect(controller.lastAcceptanceResult, isNull);
+      expect(controller.selectedAcceptanceDetail, same(detail));
+      expect(controller.selectedAcceptance, isNotNull);
+      expect(controller.submitError, 'Iade bekliyor');
+      expect(await controller.acceptShipment(request), isNotNull);
+      expect(repository.acceptShipmentCallCount, 2);
+      controller.dispose();
+    },
+  );
+
+  test(
+    'old API cannot silently complete auto return even if response omits missing total',
+    () async {
+      final controller = WarehouseAcceptancesController(
+        repository: _FakeWarehouseAcceptancesRepository(),
+        accessToken: 'token',
+        defaultWarehouseNo: '110',
+      );
+      await controller.loadAcceptances();
+      await controller.selectAcceptance(controller.acceptances.first);
+      final result = await controller.acceptShipment(
+        const WarehouseAcceptanceRequest(
+          allowDiscrepancy: true,
+          createDifferenceReturn: true,
+          lines: [
+            WarehouseAcceptanceRequestLine(
+              movementGuid: 'movement-guid-1',
+              receivedQuantity: 8,
+            ),
+          ],
+        ),
+      );
+      expect(result!.isComplete, isFalse);
+      expect(controller.lastAcceptanceResult, isNull);
+      expect(controller.selectedAcceptanceDetail, isNotNull);
+      expect(controller.submitError, isNotNull);
+      controller.dispose();
+    },
+  );
+
   test('requires official e-despatch trace for warehouse acceptance', () {
     expect(
       _buildHeader(
@@ -150,6 +216,7 @@ class _FakeWarehouseAcceptancesRepository
     implements WarehouseAcceptancesRepository {
   Completer<void>? acceptShipmentGate;
   int acceptShipmentCallCount = 0;
+  bool pendingReturn = false;
 
   final List<WarehouseAcceptanceListItem> _items =
       <WarehouseAcceptanceListItem>[
@@ -272,7 +339,13 @@ class _FakeWarehouseAcceptancesRepository
           item.documentOrderNo == documentOrderNo,
     );
 
-    return const WarehouseAcceptanceResult(
+    return WarehouseAcceptanceResult(
+      differenceReturn: pendingReturn
+          ? const WarehouseAcceptanceDifferenceReturn(
+              status: 'pending',
+              message: 'Iade bekliyor',
+            )
+          : null,
       documentSerie: 'F110',
       documentOrderNo: 3694,
       warehouseNo: 110,

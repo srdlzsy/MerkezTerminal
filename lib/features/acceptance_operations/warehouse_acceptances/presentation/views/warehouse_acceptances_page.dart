@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,14 +7,22 @@ import 'package:furpa_merkez_terminal/core/utils/default_filter_dates.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/warehouse_acceptances/data/models/warehouse_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/warehouse_acceptances/data/warehouse_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/warehouse_acceptances/presentation/view_models/warehouse_acceptances_controller.dart';
+import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_models.dart';
+import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_repository.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart';
+import 'package:furpa_merkez_terminal/shared/drafts/create_draft_session.dart';
 import 'package:furpa_merkez_terminal/shared/formatters/app_formatters.dart';
-import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_controller.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 typedef WarehouseAcceptanceSubmitCallback =
-    Future<bool> Function(WarehouseAcceptanceRequest request);
+    Future<WarehouseAcceptanceSubmitOutcome> Function(
+      WarehouseAcceptanceRequest request,
+    );
+
+enum WarehouseAcceptanceSubmitOutcome { completed, rejected, uncertain }
 
 const double _warehouseAcceptanceQuantityTolerance = 0.000001;
 
@@ -25,6 +34,9 @@ class WarehouseAcceptancesPage extends StatefulWidget {
     required this.defaultWarehouseNo,
     required this.userWarehouseName,
     required this.canSubmit,
+    this.currentUserId,
+    this.barcodeRepository,
+    this.draftRepository,
   });
 
   final WarehouseAcceptancesRepository repository;
@@ -32,6 +44,9 @@ class WarehouseAcceptancesPage extends StatefulWidget {
   final String defaultWarehouseNo;
   final String userWarehouseName;
   final bool canSubmit;
+  final String? currentUserId;
+  final BarcodeResolutionRepository? barcodeRepository;
+  final CreateDraftRepository? draftRepository;
 
   @override
   State<WarehouseAcceptancesPage> createState() =>
@@ -42,6 +57,13 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
   late final WarehouseAcceptancesController _controller;
   late DateTime _startDate;
   late DateTime _endDate;
+  late final String _userId;
+  late final CreateDraftRepository _draftRepository;
+  late final Future<void> _draftsReady;
+  List<CreateDraft> _savedDrafts = [];
+  CreateDraft? _activeDraft;
+  String? _draftError;
+  static const _draftModule = 'warehouse-acceptances';
 
   @override
   void initState() {
@@ -53,7 +75,44 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
     );
     _startDate = _controller.startDate;
     _endDate = _controller.endDate;
+    _userId = widget.currentUserId ?? _tokenUserId(widget.accessToken);
+    _draftRepository =
+        widget.draftRepository ?? LocalWarehouseAcceptanceDraftRepository();
+    _draftsReady = _loadDrafts();
     unawaited(_controller.loadAcceptances());
+  }
+
+  Future<void> _loadDrafts() async {
+    if (_userId.isEmpty) return;
+    try {
+      final drafts = await _draftRepository.fetchDrafts(
+        moduleKey: _draftModule,
+        userId: _userId,
+        warehouseNo: widget.defaultWarehouseNo,
+      );
+      if (mounted) {
+        setState(() {
+          _savedDrafts = drafts;
+          _draftError = null;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _draftError = 'Yerel kabul taslaklari okunamadi.';
+        });
+      }
+    }
+  }
+
+  CreateDraft? _draftFor(WarehouseAcceptanceDetail? detail) {
+    if (detail == null || _userId.isEmpty) return null;
+    return _activeDraft ??= CreateDraft.empty(
+      moduleKey: _draftModule,
+      userId: _userId,
+      warehouseNo: widget.defaultWarehouseNo,
+      title: detail.header.documentNoLabel,
+    );
   }
 
   @override
@@ -107,8 +166,39 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
     unawaited(_applyFilters());
   }
 
-  Future<void> _toggleSelection(WarehouseAcceptanceListItem item) async {
-    final detailLoad = _controller.selectAcceptance(item);
+  Future<void> _toggleSelection(
+    WarehouseAcceptanceListItem item, {
+    CreateDraft? saved,
+  }) async {
+    await _draftsReady;
+    if (!mounted) return;
+    _activeDraft = saved;
+    if (_activeDraft == null) {
+      for (final draft in _savedDrafts) {
+        final snapshot = draft.payload['detail'];
+        if (snapshot is! Map<String, dynamic>) continue;
+        final h = WarehouseAcceptanceDetail.fromJson(snapshot).header;
+        if (h.documentSerie == item.documentSerie &&
+            h.documentOrderNo == item.documentOrderNo &&
+            h.sourceWarehouseNo == item.sourceWarehouseNo &&
+            h.targetWarehouseNo == item.targetWarehouseNo &&
+            h.isReturn == item.isReturn) {
+          _activeDraft = draft;
+          break;
+        }
+      }
+    }
+    final snapshot = _activeDraft?.payload['detail'];
+    final Future<void> detailLoad;
+    if (snapshot is Map<String, dynamic>) {
+      _controller.restoreAcceptance(
+        item,
+        WarehouseAcceptanceDetail.fromJson(snapshot),
+      );
+      detailLoad = Future<void>.value();
+    } else {
+      detailLoad = _controller.selectAcceptance(item);
+    }
     if (!mounted) {
       return;
     }
@@ -143,10 +233,19 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
                             detailError: _controller.detailError,
                             submitError: _controller.submitError,
                             canSubmit: widget.canSubmit,
-                            onSubmit: (request) => _submitAcceptanceAndClose(
-                              detailContext,
-                              request,
+                            accessToken: widget.accessToken,
+                            barcodeRepository:
+                                widget.barcodeRepository ??
+                                (widget.repository
+                                        is BarcodeResolutionRepository
+                                    ? widget.repository
+                                          as BarcodeResolutionRepository
+                                    : null),
+                            draft: _draftFor(
+                              _controller.selectedAcceptanceDetail,
                             ),
+                            draftRepository: _draftRepository,
+                            onSubmit: _submitAcceptance,
                           ),
                         ),
                       ],
@@ -164,37 +263,30 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
 
     if (mounted) {
       _controller.clearSelection();
+      await _loadDrafts();
     }
   }
 
-  Future<bool> _submitAcceptanceAndClose(
-    BuildContext detailContext,
+  Future<WarehouseAcceptanceSubmitOutcome> _submitAcceptance(
     WarehouseAcceptanceRequest request,
   ) async {
-    final succeeded = await _submitAcceptance(request);
-    if (succeeded && detailContext.mounted) {
-      Navigator.of(detailContext).pop();
-    }
-    return succeeded;
-  }
-
-  Future<bool> _submitAcceptance(WarehouseAcceptanceRequest request) async {
     final result = await _controller.acceptShipment(request);
 
     if (!mounted) {
-      return false;
+      return WarehouseAcceptanceSubmitOutcome.uncertain;
     }
 
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
 
     if (result == null) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(_controller.submitError ?? 'Mal kabul kaydedilemedi.'),
-        ),
-      );
-      return false;
+      final error = _controller.submitApiError;
+      return error != null && isDefiniteWarehouseAcceptanceRejection(error)
+          ? WarehouseAcceptanceSubmitOutcome.rejected
+          : WarehouseAcceptanceSubmitOutcome.uncertain;
+    }
+    if (!result.isComplete) {
+      return WarehouseAcceptanceSubmitOutcome.uncertain;
     }
 
     final documentType = result.isReturn ? 'iade' : 'sevk';
@@ -209,7 +301,7 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
         ),
       ),
     );
-    return true;
+    return WarehouseAcceptanceSubmitOutcome.completed;
   }
 
   @override
@@ -224,6 +316,28 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
             padding: terminalPdaListPagePadding(context),
             children: <Widget>[
               _buildHeader(),
+              if (_draftError != null) _ErrorBlock(message: _draftError!),
+              for (final draft in _savedDrafts)
+                if (draft.payload['detail'] is Map<String, dynamic>)
+                  ListTile(
+                    leading: const Icon(Icons.pending_actions),
+                    title: Text('Devam: ${draft.title}'),
+                    subtitle: Text(
+                      draft.payload['request'] != null
+                          ? 'Kayit / fark iadesi sonucu bekliyor'
+                          : 'Sayim taslagi',
+                    ),
+                    onTap: () {
+                      final snapshot =
+                          draft.payload['detail'] as Map<String, dynamic>;
+                      _toggleSelection(
+                        WarehouseAcceptanceListItem.fromJson(
+                          snapshot['header'] as Map<String, dynamic>,
+                        ),
+                        saved: draft,
+                      );
+                    },
+                  ),
               const SizedBox(height: 8),
               _AcceptanceAccordionPanel(
                 controller: _controller,
@@ -454,6 +568,10 @@ class _AcceptanceDetailBody extends StatelessWidget {
     required this.submitError,
     required this.canSubmit,
     required this.onSubmit,
+    required this.accessToken,
+    required this.barcodeRepository,
+    required this.draft,
+    required this.draftRepository,
   });
 
   final WarehouseAcceptanceDetail? detail;
@@ -464,6 +582,10 @@ class _AcceptanceDetailBody extends StatelessWidget {
   final String? submitError;
   final bool canSubmit;
   final WarehouseAcceptanceSubmitCallback onSubmit;
+  final String accessToken;
+  final BarcodeResolutionRepository? barcodeRepository;
+  final CreateDraft? draft;
+  final CreateDraftRepository draftRepository;
 
   @override
   Widget build(BuildContext context) {
@@ -489,6 +611,10 @@ class _AcceptanceDetailBody extends StatelessWidget {
       submitError: submitError,
       canSubmit: canSubmit,
       onSubmit: onSubmit,
+      accessToken: accessToken,
+      barcodeRepository: barcodeRepository,
+      draft: draft,
+      draftRepository: draftRepository,
     );
   }
 }
@@ -501,6 +627,10 @@ class _AcceptanceReadyBody extends StatefulWidget {
     required this.submitError,
     required this.canSubmit,
     required this.onSubmit,
+    required this.accessToken,
+    required this.barcodeRepository,
+    required this.draft,
+    required this.draftRepository,
   });
 
   final WarehouseAcceptanceDetail detail;
@@ -509,6 +639,10 @@ class _AcceptanceReadyBody extends StatefulWidget {
   final String? submitError;
   final bool canSubmit;
   final WarehouseAcceptanceSubmitCallback onSubmit;
+  final String accessToken;
+  final BarcodeResolutionRepository? barcodeRepository;
+  final CreateDraft? draft;
+  final CreateDraftRepository draftRepository;
 
   @override
   State<_AcceptanceReadyBody> createState() => _AcceptanceReadyBodyState();
@@ -518,7 +652,17 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   late final List<_AcceptanceLineDraft> _drafts;
   late final TextEditingController _scanController;
   late final FocusNode _scanFocusNode;
-  bool _allowDiscrepancy = false;
+  late final ScrollController _linesScrollController;
+  late final CreateDraftSession _draftSession;
+  WarehouseAcceptanceRequest? _retryRequest;
+  bool _saving = false;
+  bool _resolving = false;
+  bool _choosing = false;
+  bool _persistenceFailed = false;
+  bool _unversionedRetry = false;
+  bool _mayHaveBeenAccepted = false;
+  String? _selectedGuid;
+  String? _unitMessage;
   String? _validationMessage;
   String _scanQuery = '';
 
@@ -528,17 +672,80 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     _drafts = widget.detail.items
         .map(_AcceptanceLineDraft.fromDetailItem)
         .toList(growable: false);
+    final savedLines = widget.draft?.payload['rows'];
+    final trustedVersion = widget.draft?.payload['schemaVersion'] == 1;
+    for (final draft in _drafts) {
+      if (savedLines is Map && savedLines[draft.movementGuid] is Map) {
+        final saved = savedLines[draft.movementGuid] as Map;
+        draft.receivedQuantityController.text =
+            saved['quantity']?.toString() ?? '';
+        draft.verified = trustedVersion && saved['verified'] == true;
+        draft.confirmed =
+            trustedVersion &&
+            saved['confirmed'] == true &&
+            draft.validQuantity &&
+            (draft.verified || draft.receivedQuantity == 0);
+      }
+    }
+    final savedRequest = widget.draft?.payload['request'];
+    _unversionedRetry = savedRequest != null && !trustedVersion;
+    if (trustedVersion && savedRequest is Map<String, dynamic>) {
+      _retryRequest = WarehouseAcceptanceRequest.fromJson(savedRequest);
+      _mayHaveBeenAccepted =
+          widget.draft!.payload['mayHaveBeenAccepted'] != false;
+    }
+    _draftSession = CreateDraftSession(
+      draft: widget.draft,
+      repository: _unversionedRetry ? null : widget.draftRepository,
+      hasContent: () => true,
+      buildTitle: () => widget.detail.header.documentNoLabel,
+      buildPayload: () => {
+        'schemaVersion': 1,
+        'mayHaveBeenAccepted': _mayHaveBeenAccepted,
+        'detail': warehouseAcceptanceSnapshot(widget.detail),
+        'rows': {
+          for (final d in _drafts)
+            d.movementGuid: {
+              'quantity': d.receivedQuantityController.text,
+              'verified': d.verified,
+              'confirmed': d.confirmed,
+            },
+        },
+        if (_retryRequest != null) 'request': _retryRequest!.toJson(),
+      },
+      onPersistenceChanged: (error) {
+        if (mounted) {
+          setState(() {
+            _persistenceFailed = error != null;
+          });
+        }
+      },
+    );
+    for (final d in _drafts) {
+      var previousQuantity = d.receivedQuantityController.text;
+      d.receivedQuantityController.addListener(() {
+        if (d.receivedQuantityController.text == previousQuantity) return;
+        previousQuantity = d.receivedQuantityController.text;
+        d.confirmed = false;
+        _draftSession.scheduleSave();
+        if (mounted) setState(() {});
+      });
+    }
+    _draftSession.scheduleSave();
     _scanController = TextEditingController();
     _scanFocusNode = FocusNode();
+    _linesScrollController = ScrollController();
     _scanController.addListener(_handleScanTextChanged);
     _focusScanField();
   }
 
   @override
   void dispose() {
+    _draftSession.dispose();
     _scanController.removeListener(_handleScanTextChanged);
     _scanController.dispose();
     _scanFocusNode.dispose();
+    _linesScrollController.dispose();
     for (final draft in _drafts) {
       draft.dispose();
     }
@@ -564,31 +771,218 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   }
 
   List<_AcceptanceLineDraft> get _visibleDrafts {
-    final query = _scanQuery.trim().toLowerCase();
-    if (query.isEmpty) {
-      return _drafts;
-    }
+    return [
+      ..._drafts.where((d) => d.movementGuid == _selectedGuid),
+      ..._drafts.where((d) => d.movementGuid != _selectedGuid),
+    ];
+  }
 
-    return _drafts
-        .where(
-          (draft) =>
-              draft.stockCode.toLowerCase().contains(query) ||
-              draft.stockName.toLowerCase().contains(query) ||
-              draft.shortGuid.toLowerCase().contains(query),
-        )
-        .toList(growable: false);
+  bool get _locked =>
+      widget.isSubmitting ||
+      _saving ||
+      _retryRequest != null ||
+      _unversionedRetry;
+
+  Future<void> _resolveScan() async {
+    final barcode = _scanController.text.trim();
+    if (_locked ||
+        _resolving ||
+        _choosing ||
+        barcode.isEmpty ||
+        !widget.canSubmit) {
+      return;
+    }
+    final repository = widget.barcodeRepository;
+    if (repository == null) {
+      setState(() {
+        _validationMessage = 'Barkod cozumleme kullanilamiyor.';
+      });
+      return;
+    }
+    setState(() {
+      _resolving = true;
+      _validationMessage = null;
+    });
+    try {
+      final resolved = await repository.resolveBarcode(
+        accessToken: widget.accessToken,
+        request: BarcodeResolutionRequest(
+          barcode: barcode,
+          screenCode: 'depo-mal-kabulleri',
+          warehouseNo: widget.detail.header.targetWarehouseNo.toString(),
+          targetWarehouseNo: widget.detail.header.targetWarehouseNo.toString(),
+        ),
+      );
+      if (!mounted) return;
+      final matches = resolved.isFound
+          ? _drafts
+                .where(
+                  (d) =>
+                      d.stockCode.trim().toUpperCase() ==
+                      resolved.stockCode.trim().toUpperCase(),
+                )
+                .toList()
+          : <_AcceptanceLineDraft>[];
+      if (matches.isEmpty) {
+        setState(() {
+          _validationMessage = 'Barkod bu evrakin satirlarinda bulunamadi.';
+        });
+        return;
+      }
+      setState(() {
+        _resolving = false;
+        _choosing = true;
+      });
+      final selected = matches.length == 1
+          ? matches.single
+          : await showDialog<_AcceptanceLineDraft>(
+              context: context,
+              builder: (context) => SimpleDialog(
+                title: const Text('Evrak satiri'),
+                children: matches
+                    .map(
+                      (d) => SimpleDialogOption(
+                        onPressed: () => Navigator.pop(context, d),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${d.stockName} - Satir ${widget.detail.items.indexWhere((i) => i.movementGuid == d.movementGuid) + 1}',
+                            ),
+                            Text(
+                              '${d.extraInfo} · ${AppFormatters.quantity(d.shippedQuantity)} ${d.unitName}',
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                    .toList(),
+              ),
+            );
+      if (!mounted || selected == null) return;
+      setState(() {
+        selected.verified = true;
+        _selectedGuid = selected.movementGuid;
+        _unitMessage =
+            resolved.matchedUnitPointer != selected.unitPointer ||
+                resolved.matchedUnitName != selected.unitName
+            ? 'Barkod birimi: ${resolved.matchedUnitName}. Evrak / sayim birimi: ${selected.unitName}.'
+            : null;
+      });
+      _draftSession.scheduleSave();
+      _scanController.clear();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _linesScrollController.hasClients) {
+          _linesScrollController.jumpTo(0);
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _validationMessage = 'Barkod cozumlenemedi. Tekrar deneyin.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _resolving = false;
+          _choosing = false;
+        });
+      }
+    }
+  }
+
+  void _confirmLine(_AcceptanceLineDraft draft, {bool zero = false}) {
+    if (_locked || !widget.canSubmit) return;
+    if (zero) draft.receivedQuantityController.text = '0';
+    if (!draft.validQuantity || (!zero && !draft.verified)) {
+      setState(() {
+        _validationMessage =
+            'Urunu barkodla dogrulayin ve gecerli sayim miktari girin.';
+      });
+      return;
+    }
+    setState(() {
+      draft.confirmed = true;
+      _validationMessage = null;
+    });
+    _draftSession.scheduleSave();
+    _focusScanField();
   }
 
   bool get _hasDiscrepancy {
-    return _drafts.any((draft) => draft.differenceType != 'none');
+    return _drafts.any(
+      (draft) => draft.validQuantity && draft.differenceType != 'none',
+    );
   }
 
   bool get _hasRequiredEDespatch {
     return widget.detail.header.hasRequiredEDespatchForAcceptance;
   }
 
+  Future<bool> _confirmAcceptance() async {
+    final missing = _drafts
+        .where((d) => d.validQuantity && d.differenceValue < 0)
+        .toList();
+    final totals = <String, double>{};
+    for (final d in missing) {
+      totals.update(
+        d.unitName,
+        (total) => total - d.differenceValue,
+        ifAbsent: () => -d.differenceValue,
+      );
+    }
+    return await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => AlertDialog(
+            title: const Text('Mal Kabul Onayi'),
+            content: SizedBox(
+              width: 340,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${missing.length} eksik satir'),
+                    if (missing.isEmpty) const Text('Fark iadesi yok'),
+                    for (final entry in totals.entries)
+                      Text(
+                        'Iade toplami: ${AppFormatters.quantity(entry.value)} ${entry.key}',
+                      ),
+                    for (final d in missing)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          '${d.stockCode} · ${d.stockName}\n${d.extraInfo}\nSevk ${AppFormatters.quantity(d.shippedQuantity)}, kabul ${AppFormatters.quantity(d.receivedQuantity)}, iade ${AppFormatters.quantity(-d.differenceValue)} ${d.unitName}',
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Vazgec'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('Onayla ve Gonder'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
   Future<void> _submit() async {
-    if (widget.isSubmitting) {
+    if (_unversionedRetry) return;
+    if (widget.isSubmitting ||
+        _saving ||
+        _resolving ||
+        _choosing ||
+        !widget.canSubmit) {
       return;
     }
 
@@ -607,28 +1001,57 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       return;
     }
 
-    if (_drafts.any((draft) => draft.receivedQuantity < 0)) {
-      setState(() {
-        _validationMessage = 'Sayilan miktar negatif olamaz.';
-      });
-      return;
-    }
-
-    if (_hasDiscrepancy && !_allowDiscrepancy) {
+    if (_retryRequest == null &&
+        _drafts.any((draft) => !draft.validQuantity || !draft.confirmed)) {
       setState(() {
         _validationMessage =
-            'Eksik veya fazla kabul var. Devam etmek icin fark onayini acin.';
+            'Her satiri onaylayin veya gelmeyen satiri sifir olarak onaylayin.';
       });
       return;
     }
 
+    if (_retryRequest == null &&
+        !widget.detail.header.isReturn &&
+        _drafts.any((draft) => draft.differenceValue > 0.000001)) {
+      setState(() {
+        _validationMessage =
+            'Kabul miktari sevk miktarini asamaz. Fazla urun icin ayri sevk gerekir.';
+      });
+      return;
+    }
+
+    if (!widget.detail.header.isReturn &&
+        _drafts.any(
+          (d) => d.unitPointer > 1 && d.validQuantity && d.differenceValue < 0,
+        )) {
+      setState(() {
+        _validationMessage =
+            'Ana birim disindaki eksik satirlar otomatik fark iadesiyle kabul edilemiyor.';
+      });
+      return;
+    }
+
+    if (widget.draft == null) {
+      setState(() {
+        _validationMessage =
+            'Kullanici oturumu dogrulanamadi; yerel kabul kaydi olusturulamiyor.';
+      });
+      return;
+    }
     setState(() {
+      _saving = true;
       _validationMessage = null;
     });
-
-    await widget.onSubmit(
-      WarehouseAcceptanceRequest(
-        allowDiscrepancy: _hasDiscrepancy && _allowDiscrepancy,
+    FocusScope.of(context).unfocus();
+    final previouslyUncertain = _mayHaveBeenAccepted;
+    var sent = false;
+    try {
+      if (_retryRequest == null && !widget.detail.header.isReturn) {
+        if (!await _confirmAcceptance() || !mounted) return;
+      }
+      _retryRequest ??= WarehouseAcceptanceRequest(
+        allowDiscrepancy: _hasDiscrepancy,
+        createDifferenceReturn: !widget.detail.header.isReturn,
         lines: _drafts
             .map(
               (draft) => WarehouseAcceptanceRequestLine(
@@ -637,8 +1060,41 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
               ),
             )
             .toList(growable: false),
-      ),
-    );
+      );
+      _mayHaveBeenAccepted = true;
+      _draftSession.scheduleSave();
+      await _draftSession.flush();
+      sent = true;
+      final outcome = await widget.onSubmit(_retryRequest!);
+      if (outcome == WarehouseAcceptanceSubmitOutcome.rejected &&
+          !previouslyUncertain) {
+        _retryRequest = null;
+        _mayHaveBeenAccepted = false;
+        _draftSession.scheduleSave();
+        await _draftSession.flush();
+      } else if (outcome == WarehouseAcceptanceSubmitOutcome.completed) {
+        _draftSession.markSubmittedWithoutFlush();
+        await widget.draftRepository.deleteDraft(widget.draft!.id);
+        if (mounted) Navigator.of(context).pop();
+      }
+    } catch (_) {
+      if (!sent) {
+        _mayHaveBeenAccepted = previouslyUncertain;
+        _draftSession.scheduleSave();
+      }
+      if (mounted) {
+        setState(() {
+          _validationMessage =
+              'Kayit sonucu tamamlanamadi. Taslak korunuyor; ayni istegi tekrar deneyin.';
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _saving = false;
+        });
+      }
+    }
   }
 
   @override
@@ -664,9 +1120,10 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
           focusNode: _scanFocusNode,
           autofocus: true,
           suppressSoftKeyboard: true,
+          enabled: !_locked && !_resolving && widget.canSubmit,
           labelText: 'Stok kodu / barkod okut',
           hintText: 'Kalemi bul',
-          onSubmit: _focusScanField,
+          onSubmit: _resolveScan,
           suffixIcon: _scanQuery.trim().isEmpty
               ? const Icon(Icons.qr_code_scanner_rounded, size: 18)
               : IconButton(
@@ -682,10 +1139,11 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                 ),
         ),
         const SizedBox(height: 5),
+        if (_resolving) const LinearProgressIndicator(),
+        if (_unitMessage != null)
+          Text(_unitMessage!, style: Theme.of(context).textTheme.bodySmall),
         Text(
-          _scanQuery.trim().isEmpty
-              ? '${_drafts.length} kalem · Sayilan miktari kontrol edin.'
-              : '${visibleDrafts.length}/${_drafts.length} kalem eslesti.',
+          '${_drafts.where((d) => d.confirmed).length}/${_drafts.length} onayli',
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontSize: 11.5,
             color: const Color(0xFF536171),
@@ -702,6 +1160,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                   ),
                 )
               : ListView.separated(
+                  controller: _linesScrollController,
                   key: const ValueKey<String>('warehouse-acceptance-lines'),
                   keyboardDismissBehavior:
                       ScrollViewKeyboardDismissBehavior.onDrag,
@@ -710,8 +1169,20 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                   separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (context, index) {
                     return _AcceptanceLineCard(
-                      lineNo: index + 1,
+                      key: ValueKey(visibleDrafts[index].movementGuid),
+                      lineNo:
+                          widget.detail.items.indexWhere(
+                            (item) =>
+                                item.movementGuid ==
+                                visibleDrafts[index].movementGuid,
+                          ) +
+                          1,
                       draft: visibleDrafts[index],
+                      enabled: widget.canSubmit && !_locked,
+                      isReturn: widget.detail.header.isReturn,
+                      onConfirm: () => _confirmLine(visibleDrafts[index]),
+                      onZero: () =>
+                          _confirmLine(visibleDrafts[index], zero: true),
                       onChanged: () {
                         setState(() {
                           _validationMessage = null;
@@ -721,23 +1192,19 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                   },
                 ),
         ),
-        if (_hasDiscrepancy)
-          CheckboxListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            visualDensity: VisualDensity.compact,
-            value: _allowDiscrepancy,
-            onChanged: (value) {
-              setState(() {
-                _allowDiscrepancy = value ?? false;
-                _validationMessage = null;
-              });
-            },
-            title: const Text(
-              'Eksik/fazla miktari onayliyorum',
-              style: TextStyle(fontWeight: FontWeight.w700),
-            ),
-            controlAffinity: ListTileControlAffinity.leading,
+        if (_retryRequest != null)
+          const _InfoBlock(
+            message:
+                'Kabul / fark iadesi sonucu bekliyor. Ayni istek korunuyor.',
+          ),
+        if (_unversionedRetry)
+          const _ErrorBlock(
+            message:
+                'Eski surumden kalan istek korunuyor. Fark raporundan sunucu kaydiyla yeniden deneyin.',
+          ),
+        if (_persistenceFailed)
+          const _ErrorBlock(
+            message: 'Yerel taslak kaydedilemedi. Yeniden deneyin.',
           ),
         if (statusMessage != null) ...<Widget>[
           const SizedBox(height: 4),
@@ -751,7 +1218,13 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
           width: double.infinity,
           child: FilledButton.icon(
             onPressed:
-                widget.canSubmit && hasRequiredEDespatch && !widget.isSubmitting
+                widget.canSubmit &&
+                    hasRequiredEDespatch &&
+                    !widget.isSubmitting &&
+                    !_saving &&
+                    !_resolving &&
+                    !_choosing &&
+                    !_unversionedRetry
                 ? _submit
                 : null,
             icon: widget.isSubmitting
@@ -761,7 +1234,13 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                     child: CircularProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.inventory_2_rounded),
-            label: Text(widget.isSubmitting ? 'Kaydediliyor...' : 'Kabul Et'),
+            label: Text(
+              widget.isSubmitting || _saving
+                  ? 'Kaydediliyor...'
+                  : _retryRequest != null
+                  ? 'Ayni Istegi Tekrar Dene'
+                  : 'Kabul Et',
+            ),
           ),
         ),
       ],
@@ -771,14 +1250,23 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
 
 class _AcceptanceLineCard extends StatelessWidget {
   const _AcceptanceLineCard({
+    super.key,
     required this.lineNo,
     required this.draft,
     required this.onChanged,
+    required this.enabled,
+    required this.onConfirm,
+    required this.onZero,
+    required this.isReturn,
   });
 
   final int lineNo;
   final _AcceptanceLineDraft draft;
   final VoidCallback onChanged;
+  final bool enabled;
+  final VoidCallback onConfirm;
+  final VoidCallback onZero;
+  final bool isReturn;
 
   @override
   Widget build(BuildContext context) {
@@ -836,7 +1324,10 @@ class _AcceptanceLineCard extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 6),
-              _DifferenceBadge(type: draft.differenceType),
+              if (draft.confirmed)
+                _DifferenceBadge(type: draft.differenceType)
+              else
+                Text('Bekliyor', style: theme.textTheme.labelSmall),
             ],
           ),
           const SizedBox(height: 4),
@@ -888,6 +1379,7 @@ class _AcceptanceLineCard extends StatelessWidget {
           const SizedBox(height: 6),
           TerminalQuantityStepper(
             controller: draft.receivedQuantityController,
+            enabled: enabled && draft.verified,
             label: 'Sayilan',
             minimum: 0,
             dense: true,
@@ -896,9 +1388,53 @@ class _AcceptanceLineCard extends StatelessWidget {
             ],
             onChanged: (_) => onChanged(),
           ),
+          Row(
+            children: [
+              Expanded(
+                child: TextButton.icon(
+                  onPressed: enabled && draft.verified && draft.validQuantity
+                      ? onConfirm
+                      : null,
+                  icon: const Icon(Icons.check, size: 16),
+                  label: const Text('Onayla'),
+                ),
+              ),
+              Expanded(
+                child: TextButton(
+                  onPressed: enabled ? onZero : null,
+                  child: const Text('Gelmedi (0)'),
+                ),
+              ),
+            ],
+          ),
+          if (draft.confirmed)
+            Text(
+              '${draft.differenceValue < 0 ? (isReturn ? 'Eksik' : 'Iade') : 'Fark'}: ${AppFormatters.quantity(draft.differenceValue.abs())} ${draft.unitName}',
+              style: theme.textTheme.bodySmall,
+            ),
         ],
       ),
     );
+  }
+}
+
+String _tokenUserId(String token) {
+  try {
+    final parts = token.split('.');
+    if (parts.length != 3) return '';
+    final claims =
+        jsonDecode(utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))))
+            as Map<String, dynamic>;
+    return (claims['sub'] ??
+                claims['nameid'] ??
+                claims['userId'] ??
+                claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'])
+            ?.toString() ??
+        '';
+  } on FormatException {
+    return '';
+  } on TypeError {
+    return '';
   }
 }
 
@@ -956,9 +1492,7 @@ class _AcceptanceLineDraft {
     required this.unitPointer,
     required this.shippedQuantity,
     required this.extraInfo,
-  }) : receivedQuantityController = TextEditingController(
-         text: productEntryController.formatQuantity(shippedQuantity),
-       );
+  }) : receivedQuantityController = TextEditingController();
 
   factory _AcceptanceLineDraft.fromDetailItem(
     WarehouseAcceptanceDetailItem item,
@@ -989,6 +1523,17 @@ class _AcceptanceLineDraft {
   final double shippedQuantity;
   final String extraInfo;
   final TextEditingController receivedQuantityController;
+  bool verified = false;
+  bool confirmed = false;
+  bool get validQuantity {
+    final value = double.tryParse(
+      receivedQuantityController.text.trim().replaceAll(',', '.'),
+    );
+    return value != null &&
+        value.isFinite &&
+        value >= 0 &&
+        value <= terminalCreateMaximumQuantity;
+  }
 
   double get receivedQuantity {
     final raw = receivedQuantityController.text.trim().replaceAll(',', '.');

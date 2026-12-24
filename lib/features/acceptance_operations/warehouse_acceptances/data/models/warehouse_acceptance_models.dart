@@ -18,17 +18,34 @@ class WarehouseAcceptanceRequest {
   const WarehouseAcceptanceRequest({
     required this.allowDiscrepancy,
     required this.lines,
+    this.createDifferenceReturn = false,
   });
 
   final bool allowDiscrepancy;
+  final bool createDifferenceReturn;
   final List<WarehouseAcceptanceRequestLine> lines;
 
   JsonMap toJson() {
     return <String, dynamic>{
       'allowDiscrepancy': allowDiscrepancy,
+      'createDifferenceReturn': createDifferenceReturn,
       'lines': lines.map((item) => item.toJson()).toList(growable: false),
     };
   }
+
+  factory WarehouseAcceptanceRequest.fromJson(JsonMap json) =>
+      WarehouseAcceptanceRequest(
+        allowDiscrepancy: _readBool(json['allowDiscrepancy']),
+        createDifferenceReturn: _readBool(json['createDifferenceReturn']),
+        lines: (json['lines'] as List<dynamic>)
+            .map(
+              (line) => WarehouseAcceptanceRequestLine(
+                movementGuid: line['movementGuid'] as String,
+                receivedQuantity: (line['receivedQuantity'] as num).toDouble(),
+              ),
+            )
+            .toList(growable: false),
+      );
 }
 
 class WarehouseAcceptanceRequestLine {
@@ -114,6 +131,9 @@ class WarehouseAcceptanceDifferenceItem {
     required this.differenceQuantity,
     required this.differenceType,
     required this.description,
+    this.differenceResolutionStatus,
+    this.returnDocumentSerie,
+    this.returnDocumentOrderNo,
   });
 
   final DateTime? documentDate;
@@ -137,6 +157,13 @@ class WarehouseAcceptanceDifferenceItem {
   final double differenceQuantity;
   final String differenceType;
   final String description;
+  final String? differenceResolutionStatus;
+  final String? returnDocumentSerie;
+  final int? returnDocumentOrderNo;
+  String? get returnReference =>
+      returnDocumentSerie != null && returnDocumentOrderNo != null
+      ? '$returnDocumentSerie.$returnDocumentOrderNo'
+      : null;
 
   String get documentNoLabel => '$documentSerie.$documentOrderNo';
 
@@ -173,6 +200,9 @@ class WarehouseAcceptanceDifferenceItem {
       differenceQuantity: _readDouble(json['differenceQuantity']),
       differenceType: _readString(json['differenceType']),
       description: _readString(json['description']),
+      differenceResolutionStatus: json['differenceResolutionStatus'] as String?,
+      returnDocumentSerie: json['returnDocumentSerie'] as String?,
+      returnDocumentOrderNo: (json['returnDocumentOrderNo'] as num?)?.toInt(),
     );
   }
 }
@@ -195,6 +225,8 @@ class WarehouseAcceptanceResult {
     required this.differenceResolutionStatus,
     required this.writeConnectionName,
     required this.lines,
+    this.differenceReturn,
+    this.returnConfirmationRequired = false,
   });
 
   final String documentSerie;
@@ -213,12 +245,53 @@ class WarehouseAcceptanceResult {
   final String differenceResolutionStatus;
   final String writeConnectionName;
   final List<WarehouseAcceptanceResultLine> lines;
+  final WarehouseAcceptanceDifferenceReturn? differenceReturn;
+  final bool returnConfirmationRequired;
+  bool get isComplete =>
+      differenceResolutionStatus != 'return-pending' &&
+      (returnConfirmationRequired
+          ? differenceReturn?.status == 'completed' ||
+                (differenceReturn == null &&
+                    differenceResolutionStatus == 'return-created')
+          : differenceReturn == null ||
+                differenceReturn!.status == 'completed');
+
+  WarehouseAcceptanceResult forRequest(
+    WarehouseAcceptanceRequest request, {
+    double expectedMissingQuantity = 0,
+  }) => WarehouseAcceptanceResult(
+    documentSerie: documentSerie,
+    documentOrderNo: documentOrderNo,
+    isReturn: isReturn,
+    warehouseNo: warehouseNo,
+    sourceWarehouseNo: sourceWarehouseNo,
+    transitWarehouseNo: transitWarehouseNo,
+    shippingState: shippingState,
+    lineCount: lineCount,
+    totalShippedQuantity: totalShippedQuantity,
+    totalReceivedQuantity: totalReceivedQuantity,
+    totalMissingQuantity: totalMissingQuantity,
+    totalExcessQuantity: totalExcessQuantity,
+    hasDiscrepancy: hasDiscrepancy,
+    differenceResolutionStatus: differenceResolutionStatus,
+    writeConnectionName: writeConnectionName,
+    lines: lines,
+    differenceReturn: differenceReturn,
+    returnConfirmationRequired:
+        request.createDifferenceReturn &&
+        (totalMissingQuantity > 0.000001 || expectedMissingQuantity > 0.000001),
+  );
 
   String get documentNoLabel => '$documentSerie.$documentOrderNo';
 
   factory WarehouseAcceptanceResult.fromJson(JsonMap json) {
     return WarehouseAcceptanceResult(
       documentSerie: _readString(json['documentSerie']),
+      differenceReturn: json['differenceReturn'] is JsonMap
+          ? WarehouseAcceptanceDifferenceReturn.fromJson(
+              json['differenceReturn'] as JsonMap,
+            )
+          : null,
       documentOrderNo: _readInt(json['documentOrderNo']),
       isReturn: _readBool(json['isReturn']),
       warehouseNo: _readInt(json['warehouseNo']),
@@ -244,6 +317,76 @@ class WarehouseAcceptanceResult {
           .toList(growable: false),
     );
   }
+}
+
+class WarehouseAcceptanceDifferenceReturn {
+  const WarehouseAcceptanceDifferenceReturn({
+    required this.status,
+    this.documentSerie,
+    this.documentOrderNo,
+    this.message,
+  });
+  final String status;
+  final String? documentSerie;
+  final int? documentOrderNo;
+  final String? message;
+
+  factory WarehouseAcceptanceDifferenceReturn.fromJson(JsonMap json) =>
+      WarehouseAcceptanceDifferenceReturn(
+        status: _readString(json['status']).trim().toLowerCase(),
+        documentSerie: json['documentSerie'] as String?,
+        documentOrderNo: (json['documentOrderNo'] as num?)?.toInt(),
+        message: json['message'] as String?,
+      );
+}
+
+JsonMap warehouseAcceptanceSnapshot(WarehouseAcceptanceDetail detail) {
+  final h = detail.header;
+  return {
+    'header': {
+      'documentDate': h.documentDate?.toIso8601String(),
+      'movementDate': h.movementDate?.toIso8601String(),
+      'documentNo': h.documentNo,
+      'documentSerie': h.documentSerie,
+      'documentOrderNo': h.documentOrderNo,
+      'isReturn': h.isReturn,
+      'sourceWarehouseNo': h.sourceWarehouseNo,
+      'sourceWarehouse': h.sourceWarehouse,
+      'targetWarehouseNo': h.targetWarehouseNo,
+      'targetWarehouse': h.targetWarehouse,
+      'shippingWarehouseNo': h.shippingWarehouseNo,
+      'shippingState': h.shippingState,
+      'plaque': h.plaque,
+      'driverNameSurname': h.driverNameSurname,
+      'driverTckn': h.driverTckn,
+      'descriptionEttn': h.descriptionEttn,
+      'warehouseOrderNo': h.warehouseOrderNo,
+      'warehouseOrderNos': h.warehouseOrderNos,
+      'lineCount': h.lineCount,
+      'totalQuantity': h.totalQuantity,
+      'totalAmount': h.totalAmount,
+    },
+    'items': detail.items
+        .map(
+          (i) => {
+            'movementGuid': i.movementGuid,
+            'lineNo': i.lineNo,
+            'stockCode': i.stockCode,
+            'stockName': i.stockName,
+            'unitName': i.unitName,
+            'unitPointer': i.unitPointer,
+            'quantity': i.quantity,
+            'unitPrice': i.unitPrice,
+            'lineAmount': i.lineAmount,
+            'description': i.description,
+            'partyCode': i.partyCode,
+            'lotNo': i.lotNo,
+            'projectCode': i.projectCode,
+            'warehouseOrderNo': i.warehouseOrderNo,
+          },
+        )
+        .toList(growable: false),
+  };
 }
 
 class WarehouseAcceptanceResultLine {

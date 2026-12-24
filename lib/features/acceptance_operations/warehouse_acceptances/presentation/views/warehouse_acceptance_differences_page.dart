@@ -16,12 +16,14 @@ class WarehouseAcceptanceDifferencesPage extends StatefulWidget {
     required this.accessToken,
     required this.defaultWarehouseNo,
     required this.userWarehouseName,
+    this.canRetryDifferenceReturn = false,
   });
 
   final WarehouseAcceptancesRepository repository;
   final String accessToken;
   final String defaultWarehouseNo;
   final String userWarehouseName;
+  final bool canRetryDifferenceReturn;
 
   @override
   State<WarehouseAcceptanceDifferencesPage> createState() =>
@@ -36,6 +38,8 @@ class _WarehouseAcceptanceDifferencesPageState
       WarehouseAcceptanceDifferenceScope.accepted;
   bool _isLoading = false;
   String? _errorMessage;
+  String? _retryMessage;
+  final Set<String> _retryingDocuments = <String>{};
   List<WarehouseAcceptanceDifferenceItem> _items =
       const <WarehouseAcceptanceDifferenceItem>[];
 
@@ -119,6 +123,68 @@ class _WarehouseAcceptanceDifferencesPageState
     });
 
     unawaited(_loadDifferences());
+  }
+
+  String _documentKey(WarehouseAcceptanceDifferenceItem item) =>
+      '${item.targetWarehouseNo}/${item.sourceWarehouseNo}/${item.documentSerie}/${item.documentOrderNo}/${item.isReturn}';
+
+  bool _canRetry(WarehouseAcceptanceDifferenceItem item) =>
+      widget.canRetryDifferenceReturn &&
+      widget.repository is WarehouseAcceptanceDifferenceReturnRepository &&
+      !item.isReturn &&
+      item.differenceResolutionStatus == 'return-pending' &&
+      item.targetWarehouseNo > 0 &&
+      item.targetWarehouseNo == int.tryParse(widget.defaultWarehouseNo.trim());
+
+  Future<void> _retryDifferenceReturn(
+    WarehouseAcceptanceDifferenceItem item,
+  ) async {
+    final key = _documentKey(item);
+    if (!_canRetry(item) || _retryingDocuments.contains(key)) return;
+    setState(() {
+      _retryingDocuments.add(key);
+      _retryMessage = null;
+      _errorMessage = null;
+    });
+    try {
+      final repository =
+          widget.repository as WarehouseAcceptanceDifferenceReturnRepository;
+      final result = await repository.retryDifferenceReturn(
+        accessToken: widget.accessToken,
+        documentSerie: item.documentSerie,
+        documentOrderNo: item.documentOrderNo,
+        warehouseNo: item.targetWarehouseNo.toString(),
+      );
+      if (!mounted) return;
+      final completed =
+          result.isComplete &&
+          (result.differenceReturn?.status == 'completed' ||
+              result.differenceResolutionStatus == 'return-created');
+      final returned = result.differenceReturn;
+      final reference =
+          returned?.documentSerie != null && returned?.documentOrderNo != null
+          ? ' ${returned!.documentSerie}.${returned.documentOrderNo}'
+          : '';
+      setState(() {
+        _retryMessage = completed
+            ? '${item.documentNoLabel}: Fark iadesi tamamlandi$reference.'
+            : '${item.documentNoLabel}: ${returned?.message ?? "Fark iadesi bekliyor; sonuc henuz dogrulanamadi."}';
+      });
+      await _loadDifferences();
+    } on ApiException catch (error) {
+      if (mounted) {
+        setState(() => _errorMessage = error.message);
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _errorMessage =
+              'Fark iadesi sonucu dogrulanamadi. Raporu yenileyip yeniden deneyin.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _retryingDocuments.remove(key));
+    }
   }
 
   @override
@@ -211,6 +277,11 @@ class _WarehouseAcceptanceDifferencesPageState
           : '${_items.length} kayit bulundu.',
       child: Column(
         children: <Widget>[
+          if (_retryMessage != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(_retryMessage!),
+            ),
           if (_errorMessage != null)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -229,7 +300,12 @@ class _WarehouseAcceptanceDifferencesPageState
             ..._items.map(
               (item) => Padding(
                 padding: const EdgeInsets.only(bottom: 10),
-                child: _DifferenceCard(item: item),
+                child: _DifferenceCard(
+                  item: item,
+                  canRetry: _canRetry(item),
+                  isRetrying: _retryingDocuments.contains(_documentKey(item)),
+                  onRetry: () => _retryDifferenceReturn(item),
+                ),
               ),
             ),
         ],
@@ -243,9 +319,17 @@ class _WarehouseAcceptanceDifferencesPageState
 }
 
 class _DifferenceCard extends StatelessWidget {
-  const _DifferenceCard({required this.item});
+  const _DifferenceCard({
+    required this.item,
+    required this.canRetry,
+    required this.isRetrying,
+    required this.onRetry,
+  });
 
   final WarehouseAcceptanceDifferenceItem item;
+  final bool canRetry;
+  final bool isRetrying;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -272,6 +356,14 @@ class _DifferenceCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
+          if (item.differenceResolutionStatus != null)
+            Text(switch (item.differenceResolutionStatus) {
+              'return-created' =>
+                'Fark kapandi · Iade ${item.returnReference ?? "olusturuldu"}',
+              'return-pending' => 'Fark iadesi bekliyor',
+              'open' => 'Fark acik',
+              _ => item.differenceResolutionStatus!,
+            }),
           Text(
             '${item.sourceWarehouse} -> ${item.targetWarehouse}',
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -317,6 +409,16 @@ class _DifferenceCard extends StatelessWidget {
               ),
             ),
           ],
+          if (canRetry)
+            TextButton.icon(
+              onPressed: isRetrying ? null : onRetry,
+              icon: const Icon(Icons.refresh_rounded),
+              label: Text(
+                isRetrying
+                    ? 'Fark iadesi deneniyor...'
+                    : 'Fark Iadesini Yeniden Dene',
+              ),
+            ),
         ],
       ),
     );

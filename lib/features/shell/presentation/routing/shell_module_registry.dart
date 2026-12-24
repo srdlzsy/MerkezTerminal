@@ -388,6 +388,7 @@ class ShellModuleRegistry {
           key: context.pageKey,
           repository: warehouseAcceptancesRepository,
           accessToken: context.accessToken,
+          currentUserId: context.user.id,
           defaultWarehouseNo: context.user.warehouseNo,
           userWarehouseName: context.user.warehouseName,
           canSubmit: context.canUpdate,
@@ -401,6 +402,13 @@ class ShellModuleRegistry {
           accessToken: context.accessToken,
           defaultWarehouseNo: context.user.warehouseNo,
           userWarehouseName: context.user.warehouseName,
+          canRetryDifferenceReturn:
+              context.hasPermission(
+                'mal-kabul-islemleri.depo-mal-kabulleri.update',
+              ) ||
+              context.user.roles.any(
+                (role) => role.toLowerCase() == 'administrator',
+              ),
         ),
       ),
       ShellModuleRoute(
