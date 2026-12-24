@@ -336,6 +336,8 @@ class ProductDraftEntryPanel extends StatelessWidget {
     return fixed.replaceFirst(RegExp(r'\.?0+$'), '').replaceAll('.', ',');
   }
 
+  static const Color _confirmButtonBackground = Color(0xFF186A3B);
+
   Widget _buildActionButtons({
     required bool isCompact,
     bool isTightHeight = false,
@@ -377,6 +379,8 @@ class ProductDraftEntryPanel extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
               style: FilledButton.styleFrom(
+                backgroundColor: _confirmButtonBackground,
+                foregroundColor: Colors.white,
                 minimumSize: Size(0, buttonHeight),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 10,
@@ -409,6 +413,8 @@ class ProductDraftEntryPanel extends StatelessWidget {
       icon: const Icon(Icons.add_circle_outline_rounded, size: 19),
       label: Text(confirmLabel),
       style: FilledButton.styleFrom(
+        backgroundColor: _confirmButtonBackground,
+        foregroundColor: Colors.white,
         minimumSize: const Size(0, 44),
         visualDensity: VisualDensity.standard,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),

@@ -1129,4 +1129,43 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'ProductDraftEntryPanel styles confirm button in emerald green to distinguish it from save',
+    (tester) async {
+      final quantityController = TextEditingController(text: '1');
+      addTearDown(quantityController.dispose);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProductDraftEntryPanel(
+              stockCode: '006540',
+              stockName: 'EYUP S.T. KOLONYA 150ML',
+              quantityController: quantityController,
+              unitLabel: 'ADET',
+              onConfirm: () {},
+              onCancel: () {},
+            ),
+          ),
+        ),
+      );
+
+      final confirmButtonFinder = find.ancestor(
+        of: find.text('Ekle'),
+        matching: find.byType(FilledButton),
+      );
+      expect(confirmButtonFinder, findsOneWidget);
+
+      final button = tester.widget<FilledButton>(confirmButtonFinder);
+      expect(
+        button.style?.backgroundColor?.resolve(<WidgetState>{}),
+        const Color(0xFF186A3B),
+      );
+      expect(
+        button.style?.foregroundColor?.resolve(<WidgetState>{}),
+        Colors.white,
+      );
+    },
+  );
 }
