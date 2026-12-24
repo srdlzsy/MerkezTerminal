@@ -1,6 +1,49 @@
 # Trendyol Go Market Entegrasyonu
 
-Son kod/dokuman karsilastirmasi: 23.12.2026. Kapsam Uber Eats Trendyol Go **Market/Grocery** API'sidir; Yemek API'si degildir. Bu belge mevcut kodun yaptigini anlatir, canli sistemde basarili islem yapildigina dair kanit yerine gecmez.
+Son kod/dokuman karsilastirmasi: 24.12.2026. Kapsam Uber Eats Trendyol Go **Market/Grocery** API'sidir; Yemek API'si degildir. Bu belge mevcut kodun yaptigini anlatir, canli sistemde basarili islem yapildigina dair kanit yerine gecmez.
+
+## Gonderim Sonucu ve Kullaniciya Hata Gosterimi
+
+Trendyol'un istegi kabul etmesi, urunun guncellendigi veya sube kasasina
+yazildigi anlamina gelmez. Uc sonuc ayri izlenir: gonderim, Trendyol batch
+satir sonucu ve sube POS transaction sonucu. Basarili POS islemi Trendyol'da
+reddedilen diger urunlerin de guncellendigi anlamina gelmez.
+
+Paket detayinda `SUCCESS`/`COMPLETED`, `FAILED` ve henuz kesinlesmeyen
+satirlar ayrilir. Islenen veya bilinmeyen durumdaki satirlar `toplam - hatali`
+yontemiyle basarili sayilmaz. Hata nedeni adetleri tekillestirilmis mesaj
+sayisindan degil, ilgili urun satirlarindan hesaplanir. Bir satirin birden
+fazla hata nedeni olabilir; hata gruplarinin toplami satir toplamini asabilir.
+
+| Durum | Anlami | Kullanici islemi |
+|---|---|---|
+| Gunluk stok kilidi | Panel/picker stok guncellemesi nedeniyle TGO gun sonuna kadar degisikligi reddetmis | Gun sonrasinda yeniden kontrol edin; ayni istegi surekli tekrarlamayin |
+| Katalog/barkod eksik | Urun ilgili TGO magazasinda bulunamamis veya eslesmemis | Magaza katalogunu ve barkod eslemesini kontrol edin |
+| Stok nedeniyle kapali | TGO stoga bagli satis kapatma kurali uygulamis | Gercek stok ile gonderilen miktari kontrol edin; yapay stok artirmayin |
+| Baglanti/erisim sorunu | Trendyol servisine veya sube kasasina ulasilamamis | Kaynak sistem ve baglanti ayrintisini kontrol edin |
+| Diger ret | Yukaridaki bilinen kurallara girmeyen hata | Orijinal mesaj ve paket kimligiyle inceleyin |
+
+Marka, kategori, fiyat ve kisa surede tekrarlanan istek kurallari da mevcut
+siniflandirmada korunur. Ham Trendyol mesajlari degistirilmez; anlasilir
+baslik, etki ve onerilen islem ayri alanlarda sunulur. Bu alanlar yardimci
+raporlama bilgisidir; kendi basina yeni otomatik gonderim baslatmaz.
+
+Ayni barkodun katalog acilisi, fiyat/stok aktarimi ve sadece stok aktarimi
+ayri islem satirlaridir; toplam islem sayisi benzersiz urun sayisi degildir.
+Ilk ret, yalniz ayni magaza/barkod/islem icin daha sonraki basarili sonuc
+dogrulanabildiginde duzelmis sayilabilir. Toplam sonraki basari adedini ilk
+hata adedinden cikarmak guvenilir bir cozulme kaniti degildir.
+
+Excel ve detay listesi ayni hata basligini/onerilen islemi kullanir. Rapor,
+okunabilen paket sonuclarinin anlik gorunumudur; sorgulanamayan paket varsa
+eksik kapsam kullaniciya bildirilir. Eski bir Excel dosyasi, o urunlerin hala
+hatali oldugunu tek basina kanitlamaz. Yalniz stok paketinde fiyat
+gonderilmediginden fiyat alaninin bos olmasi hata degildir.
+
+Bu duzenleme yeni tablo, migration, indeks veya terminal APK gerektirmez.
+Trendyol'a 1000'lik gonderim, POS yazma transaction'i ve tekrar deneme
+politikasi degismez. Liste gosterimini duzeltmek canli sistemdeki retleri
+kendiliginden kaldirmaz.
 
 ## Zorunlu Kuyruklar ve Opsiyonel Yonetim Tablolari
 
@@ -82,8 +125,10 @@ kuculmeyebilir; acilan sayfalar yeniden kullanilir. Otomatik SHRINK yoktur.
   `BranchFailureCooldownEnabled=false` sube geneli beklemeyi kapatir ve
   mevcut gorev bazli tekrar davranisini korur.
 - `GET /api/entegrasyon-islemleri/trendyol-go/bulk-dispatch-stores` toplu
-  fiyat/stok gonderimine uygun magazalari dondurur; fiyat/stok yonetme ve
-  tum depolara erisim yetkisi gerektirir. Aktif magaza eslestirmesi ile
+  fiyat/stok gonderimine uygun magazalari kullanicinin depo kapsaminda
+  dondurur. Okuma icin Trendyol Go sayfa erisimi yeterlidir; `all-warehouses`
+  yoksa yalniz kullanicinin kendi subesi gorunur. Fiyat/stok gonderim
+  endpointlerinde yonetme ve tum depolara erisim yetkileri korunur. Aktif magaza eslestirmesi ile
   `Furpa.dbo.Sube_Kasa_Tanimlari` tablosunda en az bir kasasi
   `online_satis_yapabilir=1` olan subeler kesisir. Kasa satirlari subeyi
   cogaltmaz; GSM/PIN/PUK alanlari okunmaz. Bu yerel izin, Trendyol'un anlik
@@ -92,6 +137,14 @@ kuculmeyebilir; acilan sayfalar yeniden kullanilir. Otomatik SHRINK yoktur.
   `BulkDispatchExcludedWarehouseNos=[50]` merkez test magazasini toplu
   hedeflerden cikarir. Tekil manuel/test islemleri ve siparis gorunurlugu
   degismez. Mevcut kuyruktaki gorevler bu filtre yuzunden silinmez.
+- Angular Trendyol Go ekranindaki tum depo secicileri (ust magaza secimi,
+  coklu hedef secimi ve gelismis urun sorgusu) artik yalniz
+  `bulk-dispatch-stores` listesini kullanir; eski `/stores` listesine fallback
+  yapilmaz. Bu nedenle bu secicilerde toplu aktarima uygun olmayan depolar
+  gorunmez. Magazaci yalniz kendi uygun subesini, `all-warehouses` yetkilisi
+  tum uygun subeleri gorur. Liste okumak fiyat/stok yazma yetkisi vermez.
+  Yetkisiz veya hatali cevapta UI hata gosterir, daha genis liste acmaz.
+  API adresi ortamin mevcut base URL ayarindan gelir; sabit IP yazilmaz.
 - Angular tum subeleri tek tek gonderdigi icin toplu isteklere
   `enforceBulkStoreEligibility=true` ekler. API bu secimi yeniden dogrular;
   eski istemcilerin tekil isteklerinde yeni alan zorunlu degildir.
@@ -240,7 +293,11 @@ POS worker varsayilan olarak depo `BranchDetails.BranchIpAddress` adresini kulla
 
 ### Dogrudan degisiklik gonderimi
 
-`direct-preview` Mikro'daki uygun fiyat/depo satirlarini `changed`, tarih veya `all` modunda listeler. Kullanici secimini `direct-dispatch` ile gonderdiginde her magaza icin su akis uygulanir:
+`direct-preview` Mikro'daki uygun fiyat/depo satirlarini `changed`, tarih veya `all` modunda listeler. `changed` yalniz secilen gun fiyat kaydi guncellenen urunleri getirir: `sinceDate` verilen gunun 00:00 dahil, ertesi gunun 00:00 haric siniridir; bosken SQL Server'in bugunu kullanilir. Stok karti/depo detayi tarihleri ve eski `sfiyat_degisti` bayragi fiyat onizlemesine urun eklemez. `onlyFlaggedChanged=true` ayrica ayni gunun bayrakli fiyatlarini daraltir, tarih sinirini asmaz. Bu, fiyat kaydinin guncellenmesidir; tutarin gercekten degistigini tek basina kanitlamaz.
+
+Depo, fiyat listesi, odeme plani ve barkod birimi ayni olan fiyat kayitlarindan son guncellenen tek satir secilir; esit tarihte `sfiyat_Guid DESC` kararlilik saglar. Gun filtresi bu secimden sonra uygulanir, eski fiyat satirina geri dusulmez. Ayni secim `all`, dogrudan gonderim ve yalniz stok senkronunda da kullanilir. Son kaydin iptal/sifir fiyat olmasi satis kapatma davranisini korur; eski pozitif fiyata geri donulmez.
+
+`direct-dispatch`, fiyat onizlemesinden bagimsiz olarak ayni gun satisi kapatilan urunleri de `sale-off` icin degerlendirir; fiyat tarihi eski veya degisim bayragi kapali olsa da kapatma kacmaz. Arama ve secili barkod kapsami bu satirlara da uygulanir. Bu nedenle toplu gonderimin toplam kalemi fiyat onizlemesinden fazla olabilir. `syncWebProductStocks` ile tum aktif web urunlerinin stok senkronu ayri olarak devam eder. Kullanici secimini `direct-dispatch` ile gonderdiginde her magaza icin su akis uygulanir:
 
 Angular hedef kapsaminda tek magaza, belirli magazalar veya tum magazalar secilebilir. Belirli magazalar secildiginde her subenin degisen urun listesi kendi Mikro depo numarasi ve stok rezerviyle ayri hesaplanir; ortak bir liste tum subelere kopyalanmaz. Coklu secim listesindeki goz dugmesi secilen subenin detay onizlemesini urun tablosunda acar. Gonderim sonucu da her magazanin gercek kalem ve batch sayisini ayri satirda gosterir. Kullaniciya ait urun limiti yoktur; `take=0` tam liste anlamina gelir. Angular tam listeyi bellekte tutar, ekrani 100 satirlik sayfalar halinde cizer ve `Tumunu Sec` gercek tam listeyi secer.
 
