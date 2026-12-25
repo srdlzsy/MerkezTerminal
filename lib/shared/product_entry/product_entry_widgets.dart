@@ -755,6 +755,7 @@ class _ProductLookupFieldState extends State<ProductLookupField> {
           : '$_inputRevision:${widget.controller.text}',
       onSubmit: widget.onSubmit,
       child: TextFormField(
+        key: ValueKey<TextInputType>(_effectiveKeyboardType),
         controller: widget.controller,
         focusNode: _effectiveFocusNode,
         autofocus: widget.autofocus,

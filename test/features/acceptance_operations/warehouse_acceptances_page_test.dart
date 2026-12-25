@@ -1041,8 +1041,10 @@ void main() {
           const ValueKey<String>('warehouse-acceptance-keyboard-toggle'),
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(scanEditable().keyboardType, TextInputType.text);
+      expect(scanEditable().focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(find.text('123'), findsOneWidget);
 
       await tester.tap(
@@ -1050,8 +1052,10 @@ void main() {
           const ValueKey<String>('warehouse-acceptance-keyboard-toggle'),
         ),
       );
-      await tester.pump();
+      await tester.pumpAndSettle();
       expect(scanEditable().keyboardType, TextInputType.number);
+      expect(scanEditable().focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
       expect(find.text('ABC'), findsOneWidget);
       expect(tester.takeException(), isNull);
 

@@ -734,6 +734,8 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   bool _unversionedRetry = false;
   bool _mayHaveBeenAccepted = false;
   bool _useNumericScanKeyboard = true;
+  bool _scanSoftKeyboardRequested = false;
+  bool _togglingKeyboard = false;
   String? _selectedGuid;
   String? _unitMessage;
   String? _validationMessage;
@@ -876,13 +878,31 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       _retryRequest != null ||
       _unversionedRetry;
 
-  void _toggleScanKeyboardMode() {
-    if (_locked || _resolving || !widget.canSubmit) {
+  Future<void> _toggleScanKeyboardMode() async {
+    if (_locked || _resolving || _togglingKeyboard || !widget.canSubmit) {
       return;
     }
-    setState(() {
-      _useNumericScanKeyboard = !_useNumericScanKeyboard;
-    });
+    _togglingKeyboard = true;
+    try {
+      _scanFocusNode.unfocus();
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      if (!mounted || _locked || _resolving || !widget.canSubmit) {
+        return;
+      }
+      setState(() {
+        _useNumericScanKeyboard = !_useNumericScanKeyboard;
+        _scanSoftKeyboardRequested = true;
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _locked || _resolving || !widget.canSubmit) {
+          return;
+        }
+        _scanFocusNode.requestFocus();
+        SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      });
+    } finally {
+      _togglingKeyboard = false;
+    }
   }
 
   Future<void> _scanWithCamera() async {
@@ -995,6 +1015,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       setState(() {
         selected.verified = true;
         _selectedGuid = selected.movementGuid;
+        _scanSoftKeyboardRequested = false;
         final normalizedResolvedUnit = resolved.matchedUnitName
             .trim()
             .toLowerCase();
@@ -1040,6 +1061,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     }
     setState(() {
       draft.confirmed = true;
+      _scanSoftKeyboardRequested = false;
       _validationMessage = null;
     });
     _draftSession.scheduleSave();
@@ -1051,6 +1073,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     draft.receivedQuantityController.clear();
     setState(() {
       draft.confirmed = false;
+      _scanSoftKeyboardRequested = false;
       _validationMessage = null;
     });
     _draftSession.scheduleSave();
@@ -1269,7 +1292,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                 controller: _scanController,
                 focusNode: _scanFocusNode,
                 autofocus: true,
-                suppressSoftKeyboard: true,
+                suppressSoftKeyboard: !_scanSoftKeyboardRequested,
                 enabled: !_locked && !_resolving && widget.canSubmit,
                 keyboardType: _useNumericScanKeyboard
                     ? TextInputType.number
