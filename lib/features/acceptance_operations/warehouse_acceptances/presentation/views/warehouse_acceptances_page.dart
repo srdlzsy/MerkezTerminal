@@ -556,13 +556,18 @@ class _AcceptanceAccordionCard extends StatelessWidget {
             title: item.documentNoLabel,
             subtitle: '${item.sourceWarehouse} -> ${item.targetWarehouse}',
             trailing: TerminalPdaCardTrailing(
-              badges: <Widget>[
-                if (activeDraft != null)
-                  _AcceptanceDraftStatusBadge(draft: activeDraft),
-                _DocumentTypeBadge(isReturn: item.isReturn),
-                _StateBadge(state: item.shippingState),
-              ],
+              badges: <Widget>[_StateBadge(state: item.shippingState)],
             ),
+          ),
+          const SizedBox(height: 4),
+          Wrap(
+            spacing: 4,
+            runSpacing: 4,
+            children: <Widget>[
+              _DocumentTypeBadge(isReturn: item.isReturn),
+              if (activeDraft != null)
+                _AcceptanceDraftStatusBadge(draft: activeDraft),
+            ],
           ),
           const SizedBox(height: 6),
           TerminalPdaInfoGrid(
@@ -600,8 +605,9 @@ class _AcceptanceDocumentSummary extends StatelessWidget {
     return Row(
       children: <Widget>[
         _DocumentTypeBadge(isReturn: item.isReturn),
-        const SizedBox(width: 8),
+        const SizedBox(width: 6),
         Expanded(
+          flex: 3,
           child: Text(
             '${item.sourceWarehouse} -> ${item.targetWarehouse}',
             maxLines: 1,
@@ -611,12 +617,18 @@ class _AcceptanceDocumentSummary extends StatelessWidget {
             ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w700),
           ),
         ),
-        const SizedBox(width: 8),
-        Text(
-          '${AppFormatters.quantity(item.totalQuantity)} miktar',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: const Color(0xFF6B5A4A),
-            fontWeight: FontWeight.w700,
+        const SizedBox(width: 6),
+        Flexible(
+          flex: 2,
+          child: Text(
+            '${AppFormatters.quantity(item.totalQuantity)} miktar',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: const Color(0xFF6B5A4A),
+              fontWeight: FontWeight.w700,
+            ),
           ),
         ),
       ],

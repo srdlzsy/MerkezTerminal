@@ -1086,6 +1086,100 @@ void main() {
       expect(find.text('Detay bilgisi yuklenemedi.'), findsNothing);
     },
   );
+
+  testWidgets(
+    'list drafts panel, draft badges, scan bar, and confirmed cards render without overflow across 240-360dp PDA widths at 1.3x text scale',
+    (tester) async {
+      for (final size in const <Size>[
+        Size(240, 400),
+        Size(320, 480),
+        Size(320, 533),
+        Size(360, 640),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        final repository = _FakeWarehouseAcceptancesRepository(
+          detailQuantity: 3.974,
+        );
+        final drafts = LocalWarehouseAcceptanceDraftRepository(
+          database: MemoryLocalDatabase(),
+        );
+
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: WarehouseAcceptancesPage(
+                repository: repository,
+                accessToken: 'token',
+                defaultWarehouseNo: '120',
+                userWarehouseName: 'SUBE',
+                canSubmit: true,
+                currentUserId: 'user-1',
+                draftRepository: drafts,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('F56.1'),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.tap(find.text('F56.1'));
+        await tester.pumpAndSettle();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Initial detail screen overflowed on $size',
+        );
+
+        await tester.ensureVisible(find.text('Gelmedi (0)'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Gelmedi (0)'));
+        await tester.pump();
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Gelmedi (0) card overflowed on $size',
+        );
+
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.scrollUntilVisible(
+          find.text('Yarim Kalan Kabuller'),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Yarim Kalan Kabuller'), findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'List with Yarim Kalan Kabuller overflowed on $size',
+        );
+
+        await tester.scrollUntilVisible(
+          find.text('Taslak 1/1'),
+          120,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(find.text('Taslak 1/1'), findsOneWidget);
+        expect(
+          tester.takeException(),
+          isNull,
+          reason: 'Shipment card with Taslak badge overflowed on $size',
+        );
+
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 }
 
 Future<void> _scan(WidgetTester tester) async {
