@@ -125,7 +125,7 @@ class ApiWarehouseAcceptancesRepository
   }) async {
     final response = await _apiClient.getJsonMap(
       '/api/mal-kabul-islemleri/depo-mal-kabulleri/'
-      '$documentSerie/$documentOrderNo',
+      '${Uri.encodeComponent(documentSerie)}/$documentOrderNo',
       accessToken: accessToken,
       queryParameters: <String, String>{'warehouseNo': warehouseNo},
     );
@@ -142,7 +142,7 @@ class ApiWarehouseAcceptancesRepository
   }) async {
     final response = await _apiClient.postJsonMap(
       '/api/mal-kabul-islemleri/depo-mal-kabulleri/'
-      '$documentSerie/$documentOrderNo/kabul',
+      '${Uri.encodeComponent(documentSerie)}/$documentOrderNo/kabul',
       accessToken: accessToken,
       body: request.toJson(),
     );
@@ -185,15 +185,19 @@ class LocalWarehouseAcceptanceDraftRepository implements CreateDraftRepository {
     required String moduleKey,
     required String userId,
     required String warehouseNo,
-  }) async => (await _database.readTable(storageKey))
-      .map(CreateDraft.fromJson)
-      .where(
-        (d) =>
-            d.moduleKey == moduleKey &&
-            d.userId == userId &&
-            d.warehouseNo == warehouseNo,
-      )
-      .toList();
+  }) => runLocalTableOperation(
+    _database,
+    storageKey,
+    () async => (await _database.readTable(storageKey))
+        .map(CreateDraft.fromJson)
+        .where(
+          (d) =>
+              d.moduleKey == moduleKey &&
+              d.userId == userId &&
+              d.warehouseNo == warehouseNo,
+        )
+        .toList(),
+  );
 
   Future<void> _mutate(List<CreateDraft> Function(List<CreateDraft>) change) =>
       runLocalTableOperation(_database, storageKey, () async {

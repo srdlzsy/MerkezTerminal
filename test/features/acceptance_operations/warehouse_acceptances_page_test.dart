@@ -125,7 +125,7 @@ void main() {
 
         final scanEditable = tester.widget<EditableText>(
           find.descendant(
-            of: find.widgetWithText(TextFormField, 'Stok kodu / barkod okut'),
+            of: find.widgetWithText(TextFormField, 'Barkod okut'),
             matching: find.byType(EditableText),
           ),
         );
@@ -811,11 +811,282 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('opening a shipment without interaction does not save a draft', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository();
+    final drafts = LocalWarehouseAcceptanceDraftRepository(
+      database: MemoryLocalDatabase(),
+    );
+
+    await _open(tester, repository, drafts: drafts);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+
+    final stored = await drafts.fetchDrafts(
+      moduleKey: 'warehouse-acceptances',
+      userId: 'user-1',
+      warehouseNo: '120',
+    );
+    expect(stored, isEmpty);
+    expect(find.text('Yarim Kalan Kabuller'), findsNothing);
+    expect(find.text('Devam: F56.1'), findsNothing);
+  });
+
+  testWidgets(
+    'unsubmitted counting draft shows progress badge and can be deleted, while locked draft cannot be deleted',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository();
+      final drafts = LocalWarehouseAcceptanceDraftRepository(
+        database: MemoryLocalDatabase(),
+      );
+
+      await _open(tester, repository, drafts: drafts);
+      await _scan(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '2');
+      await tester.pump();
+      await tester.tap(find.text('Onayla'));
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yarim Kalan Kabuller'), findsOneWidget);
+      expect(find.text('Devam: F56.1'), findsOneWidget);
+      expect(find.textContaining('Sayim taslagi · 1/1 onayli'), findsOneWidget);
+      expect(find.byTooltip('Taslagi sil'), findsOneWidget);
+      await tester.scrollUntilVisible(
+        find.text('Taslak 1/1'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Taslak 1/1'), findsOneWidget);
+
+      await tester.drag(find.byType(ListView).first, const Offset(0, 300));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Taslagi sil'));
+      await tester.pumpAndSettle();
+      expect(find.text('Taslak Silinsin mi?'), findsOneWidget);
+      await tester.tap(find.text('Sil'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yarim Kalan Kabuller'), findsNothing);
+      expect(
+        await drafts.fetchDrafts(
+          moduleKey: 'warehouse-acceptances',
+          userId: 'user-1',
+          warehouseNo: '120',
+        ),
+        isEmpty,
+      );
+
+      // Now create a locked pending-return draft and verify delete button is hidden.
+      repository.pendingReturn = true;
+      await tester.scrollUntilVisible(
+        find.text('F56.1'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('F56.1'));
+      await tester.pumpAndSettle();
+      await _scan(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '1');
+      await tester.pump();
+      await tester.tap(find.text('Onayla'));
+      await tester.pump();
+      await _send(tester);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Yarim Kalan Kabuller'), findsOneWidget);
+      expect(find.text('Devam: F56.1'), findsOneWidget);
+      expect(find.byTooltip('Taslagi sil'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Sonuc bekliyor'),
+        150,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Sonuc bekliyor'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'scan row exposes verify and camera buttons, emerald Onayla button, and ignores unit casing differences',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository()
+        ..barcodeUnit = ' kg ';
+
+      await _open(tester, repository);
+      expect(find.byTooltip('Barkodu dogrula'), findsOneWidget);
+      expect(find.byTooltip('Kamera ile oku'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Barkod okut'),
+        '8690000000012',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Barkodu dogrula'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('Barkod birimi:'), findsNothing);
+
+      final confirmButtonFinder = find.ancestor(
+        of: find.text('Onayla'),
+        matching: find.byType(FilledButton),
+      );
+      expect(confirmButtonFinder, findsOneWidget);
+      final confirmButton = tester.widget<FilledButton>(confirmButtonFinder);
+      expect(
+        confirmButton.style?.backgroundColor?.resolve(<WidgetState>{}),
+        const Color(0xFF186A3B),
+      );
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'displays full 3-decimal KG shipped and return quantities without 2-decimal truncation',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository(
+        detailQuantity: 3.974,
+      );
+
+      await _open(tester, repository);
+      expect(find.text('Evrak 3,974 KG'), findsOneWidget);
+
+      await _scan(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '3,97');
+      await tester.pump();
+      await tester.tap(find.text('Onayla'));
+      await tester.pump();
+      expect(find.text('Eksik'), findsOneWidget);
+      expect(find.text('Iade: 0,004 KG'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Sayilan'),
+        '3,974',
+      );
+      await tester.pump();
+      await tester.tap(find.text('Onayla'));
+      await tester.pump();
+      expect(find.text('Tam'), findsOneWidget);
+      expect(find.text('Fark: 0 KG'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Gelmedi (0) visibly marks the line as handled and allows undoing back to pending',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 2);
+
+      await _open(tester, repository);
+      expect(find.text('Bekliyor'), findsOneWidget);
+      expect(find.text('Gelmedi (0)'), findsOneWidget);
+
+      await tester.tap(find.text('Gelmedi (0)'));
+      await tester.pump();
+      expect(find.text('1/1 onayli'), findsOneWidget);
+      expect(find.text('Gelmedi (0) islendi · Iade: 2 KG'), findsOneWidget);
+      expect(find.text('Geri Al'), findsOneWidget);
+      expect(find.text('Gelmedi (0)'), findsNothing);
+
+      await tester.tap(find.text('Geri Al'));
+      await tester.pump();
+      expect(find.text('0/1 onayli'), findsOneWidget);
+      expect(find.text('Bekliyor'), findsOneWidget);
+      expect(find.text('Gelmedi (0)'), findsOneWidget);
+
+      await _scan(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '2');
+      await tester.pump();
+      await tester.tap(find.text('Onayla'));
+      await tester.pump();
+      expect(find.text('Onaylandi'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'scan input defaults to numeric keyboard and toggles between ABC and 123 cleanly on 320px PDA',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 480);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final repository = _FakeWarehouseAcceptancesRepository();
+      await _open(tester, repository);
+
+      EditableText scanEditable() => tester.widget<EditableText>(
+        find.descendant(
+          of: find.widgetWithText(TextFormField, 'Barkod okut'),
+          matching: find.byType(EditableText),
+        ),
+      );
+
+      expect(scanEditable().keyboardType, TextInputType.number);
+      expect(find.text('ABC'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('warehouse-acceptance-keyboard-toggle'),
+        ),
+      );
+      await tester.pump();
+      expect(scanEditable().keyboardType, TextInputType.text);
+      expect(find.text('123'), findsOneWidget);
+
+      await tester.tap(
+        find.byKey(
+          const ValueKey<String>('warehouse-acceptance-keyboard-toggle'),
+        ),
+      );
+      await tester.pump();
+      expect(scanEditable().keyboardType, TextInputType.number);
+      expect(find.text('ABC'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'closing detail after acceptance does not flash missing detail message during pop animation',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 2);
+      await _open(tester, repository);
+      await _scan(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '2');
+      await tester.pump();
+      await tester.tap(find.text('Onayla'));
+      await tester.pump();
+
+      await tester.tap(find.text('Kabul Et'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Onayla ve Gonder'));
+      // Pump mid-transition frames of the pop animation where clearSelection runs.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text('Detay bilgisi yuklenemedi.'), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.text('Detay bilgisi yuklenemedi.'), findsNothing);
+    },
+  );
 }
 
 Future<void> _scan(WidgetTester tester) async {
   await tester.enterText(
-    find.widgetWithText(TextFormField, 'Stok kodu / barkod okut'),
+    find.widgetWithText(TextFormField, 'Barkod okut'),
     '8690000000012',
   );
   await tester.testTextInput.receiveAction(TextInputAction.done);

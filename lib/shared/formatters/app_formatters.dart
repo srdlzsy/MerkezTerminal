@@ -59,6 +59,34 @@ abstract final class AppFormatters {
   }
 
   static String quantity(num value) {
-    return number(value);
+    final normalized = value.toDouble();
+    if (!normalized.isFinite || normalized.abs() < 0.0000005) {
+      return '0';
+    }
+
+    final isNegative = normalized < 0;
+    final raw = normalized.abs().toStringAsFixed(6);
+    final parts = raw.split('.');
+    final integerPart = parts.first;
+    final fractionPart = parts.last.replaceFirst(RegExp(r'0+$'), '');
+    final buffer = StringBuffer();
+
+    if (isNegative) {
+      buffer.write('-');
+    }
+
+    for (var index = 0; index < integerPart.length; index += 1) {
+      final reversedIndex = integerPart.length - index;
+      buffer.write(integerPart[index]);
+      if (reversedIndex > 1 && reversedIndex % 3 == 1) {
+        buffer.write('.');
+      }
+    }
+
+    if (fractionPart.isEmpty) {
+      return buffer.toString();
+    }
+
+    return '${buffer.toString()},$fractionPart';
   }
 }

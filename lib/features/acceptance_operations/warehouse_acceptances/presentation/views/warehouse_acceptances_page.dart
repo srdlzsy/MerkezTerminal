@@ -14,6 +14,7 @@ import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart
 import 'package:furpa_merkez_terminal/shared/drafts/create_draft_session.dart';
 import 'package:furpa_merkez_terminal/shared/formatters/app_formatters.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
@@ -166,28 +167,72 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
     unawaited(_applyFilters());
   }
 
+  CreateDraft? _findDraftForItem(WarehouseAcceptanceListItem item) {
+    for (final draft in _savedDrafts) {
+      final snapshot = draft.payload['detail'];
+      if (snapshot is! Map<String, dynamic>) continue;
+      final header = WarehouseAcceptanceDetail.fromJson(snapshot).header;
+      if (header.documentSerie == item.documentSerie &&
+          header.documentOrderNo == item.documentOrderNo &&
+          header.sourceWarehouseNo == item.sourceWarehouseNo &&
+          header.targetWarehouseNo == item.targetWarehouseNo &&
+          header.isReturn == item.isReturn) {
+        return draft;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _deleteDraft(CreateDraft draft) async {
+    if (_isLockedAcceptanceDraft(draft)) {
+      return;
+    }
+
+    final confirmed =
+        await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Taslak Silinsin mi?'),
+            content: Text(
+              '${draft.title} icin yerel sayim taslagi silinecek. '
+              'Evragi listeden tekrar acip sayima bastan baslayabilirsiniz.',
+            ),
+            actions: <Widget>[
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(false),
+                child: const Text('Vazgec'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(dialogContext).pop(true),
+                child: const Text('Sil'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+    if (!confirmed || !mounted) {
+      return;
+    }
+
+    try {
+      await _draftRepository.deleteDraft(draft.id);
+      await _loadDrafts();
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _draftError = 'Yerel kabul taslagi silinemedi.';
+        });
+      }
+    }
+  }
+
   Future<void> _toggleSelection(
     WarehouseAcceptanceListItem item, {
     CreateDraft? saved,
   }) async {
     await _draftsReady;
     if (!mounted) return;
-    _activeDraft = saved;
-    if (_activeDraft == null) {
-      for (final draft in _savedDrafts) {
-        final snapshot = draft.payload['detail'];
-        if (snapshot is! Map<String, dynamic>) continue;
-        final h = WarehouseAcceptanceDetail.fromJson(snapshot).header;
-        if (h.documentSerie == item.documentSerie &&
-            h.documentOrderNo == item.documentOrderNo &&
-            h.sourceWarehouseNo == item.sourceWarehouseNo &&
-            h.targetWarehouseNo == item.targetWarehouseNo &&
-            h.isReturn == item.isReturn) {
-          _activeDraft = draft;
-          break;
-        }
-      }
-    }
+    _activeDraft = saved ?? _findDraftForItem(item);
     final snapshot = _activeDraft?.payload['detail'];
     final Future<void> detailLoad;
     if (snapshot is Map<String, dynamic>) {
@@ -203,12 +248,18 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
       return;
     }
 
+    WarehouseAcceptanceDetail? cachedDetail;
     final navigation = Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (detailContext) {
           return ListenableBuilder(
             listenable: _controller,
             builder: (context, child) {
+              final selectedDetail = _controller.selectedAcceptanceDetail;
+              if (selectedDetail != null) {
+                cachedDetail = selectedDetail;
+              }
+              final effectiveDetail = selectedDetail ?? cachedDetail;
               return Scaffold(
                 appBar: AppBar(title: Text(item.documentNoLabel)),
                 body: SafeArea(
@@ -222,12 +273,9 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
                           child: _AcceptanceDetailBody(
                             key: ValueKey(item.documentNoLabel),
                             isReturn:
-                                _controller
-                                    .selectedAcceptanceDetail
-                                    ?.header
-                                    .isReturn ??
+                                effectiveDetail?.header.isReturn ??
                                 item.isReturn,
-                            detail: _controller.selectedAcceptanceDetail,
+                            detail: effectiveDetail,
                             isLoading: _controller.isLoadingDetail,
                             isSubmitting: _controller.isSubmitting,
                             detailError: _controller.detailError,
@@ -241,10 +289,13 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
                                     ? widget.repository
                                           as BarcodeResolutionRepository
                                     : null),
-                            draft: _draftFor(
-                              _controller.selectedAcceptanceDetail,
-                            ),
+                            draft: _draftFor(effectiveDetail),
                             draftRepository: _draftRepository,
+                            onDraftSaved: () {
+                              if (mounted) {
+                                unawaited(_loadDrafts());
+                              }
+                            },
                             onSubmit: _submitAcceptance,
                           ),
                         ),
@@ -309,6 +360,10 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
     return ListenableBuilder(
       listenable: _controller,
       builder: (context, child) {
+        final validDrafts = _savedDrafts
+            .where((draft) => draft.payload['detail'] is Map<String, dynamic>)
+            .toList(growable: false);
+
         return SafeArea(
           top: false,
           bottom: true,
@@ -316,31 +371,31 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
             padding: terminalPdaListPagePadding(context),
             children: <Widget>[
               _buildHeader(),
-              if (_draftError != null) _ErrorBlock(message: _draftError!),
-              for (final draft in _savedDrafts)
-                if (draft.payload['detail'] is Map<String, dynamic>)
-                  ListTile(
-                    leading: const Icon(Icons.pending_actions),
-                    title: Text('Devam: ${draft.title}'),
-                    subtitle: Text(
-                      draft.payload['request'] != null
-                          ? 'Kayit / fark iadesi sonucu bekliyor'
-                          : 'Sayim taslagi',
-                    ),
-                    onTap: () {
-                      final snapshot =
-                          draft.payload['detail'] as Map<String, dynamic>;
-                      _toggleSelection(
-                        WarehouseAcceptanceListItem.fromJson(
-                          snapshot['header'] as Map<String, dynamic>,
-                        ),
-                        saved: draft,
-                      );
-                    },
-                  ),
+              if (_draftError != null) ...<Widget>[
+                const SizedBox(height: 8),
+                _ErrorBlock(message: _draftError!),
+              ],
+              if (validDrafts.isNotEmpty) ...<Widget>[
+                const SizedBox(height: 8),
+                _SavedAcceptanceDraftsPanel(
+                  drafts: validDrafts,
+                  onResume: (draft) {
+                    final snapshot =
+                        draft.payload['detail'] as Map<String, dynamic>;
+                    _toggleSelection(
+                      WarehouseAcceptanceListItem.fromJson(
+                        snapshot['header'] as Map<String, dynamic>,
+                      ),
+                      saved: draft,
+                    );
+                  },
+                  onDelete: _deleteDraft,
+                ),
+              ],
               const SizedBox(height: 8),
               _AcceptanceAccordionPanel(
                 controller: _controller,
+                draftForItem: _findDraftForItem,
                 onTap: _toggleSelection,
               ),
             ],
@@ -414,10 +469,12 @@ class _WarehouseAcceptanceListButton extends StatelessWidget {
 class _AcceptanceAccordionPanel extends StatelessWidget {
   const _AcceptanceAccordionPanel({
     required this.controller,
+    required this.draftForItem,
     required this.onTap,
   });
 
   final WarehouseAcceptancesController controller;
+  final CreateDraft? Function(WarehouseAcceptanceListItem item) draftForItem;
   final ValueChanged<WarehouseAcceptanceListItem> onTap;
 
   @override
@@ -462,6 +519,7 @@ class _AcceptanceAccordionPanel extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: _AcceptanceAccordionCard(
                         item: item,
+                        draft: draftForItem(item),
                         onTap: () => onTap(item),
                       ),
                     ),
@@ -475,13 +533,20 @@ class _AcceptanceAccordionPanel extends StatelessWidget {
 }
 
 class _AcceptanceAccordionCard extends StatelessWidget {
-  const _AcceptanceAccordionCard({required this.item, required this.onTap});
+  const _AcceptanceAccordionCard({
+    required this.item,
+    required this.draft,
+    required this.onTap,
+  });
 
   final WarehouseAcceptanceListItem item;
+  final CreateDraft? draft;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final activeDraft = draft;
+
     return TerminalPdaRecordCard(
       onTap: onTap,
       child: Column(
@@ -492,6 +557,8 @@ class _AcceptanceAccordionCard extends StatelessWidget {
             subtitle: '${item.sourceWarehouse} -> ${item.targetWarehouse}',
             trailing: TerminalPdaCardTrailing(
               badges: <Widget>[
+                if (activeDraft != null)
+                  _AcceptanceDraftStatusBadge(draft: activeDraft),
                 _DocumentTypeBadge(isReturn: item.isReturn),
                 _StateBadge(state: item.shippingState),
               ],
@@ -572,6 +639,7 @@ class _AcceptanceDetailBody extends StatelessWidget {
     required this.barcodeRepository,
     required this.draft,
     required this.draftRepository,
+    this.onDraftSaved,
   });
 
   final WarehouseAcceptanceDetail? detail;
@@ -586,6 +654,7 @@ class _AcceptanceDetailBody extends StatelessWidget {
   final BarcodeResolutionRepository? barcodeRepository;
   final CreateDraft? draft;
   final CreateDraftRepository draftRepository;
+  final VoidCallback? onDraftSaved;
 
   @override
   Widget build(BuildContext context) {
@@ -615,6 +684,7 @@ class _AcceptanceDetailBody extends StatelessWidget {
       barcodeRepository: barcodeRepository,
       draft: draft,
       draftRepository: draftRepository,
+      onDraftSaved: onDraftSaved,
     );
   }
 }
@@ -631,6 +701,7 @@ class _AcceptanceReadyBody extends StatefulWidget {
     required this.barcodeRepository,
     required this.draft,
     required this.draftRepository,
+    this.onDraftSaved,
   });
 
   final WarehouseAcceptanceDetail detail;
@@ -643,6 +714,7 @@ class _AcceptanceReadyBody extends StatefulWidget {
   final BarcodeResolutionRepository? barcodeRepository;
   final CreateDraft? draft;
   final CreateDraftRepository draftRepository;
+  final VoidCallback? onDraftSaved;
 
   @override
   State<_AcceptanceReadyBody> createState() => _AcceptanceReadyBodyState();
@@ -661,6 +733,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   bool _persistenceFailed = false;
   bool _unversionedRetry = false;
   bool _mayHaveBeenAccepted = false;
+  bool _useNumericScanKeyboard = true;
   String? _selectedGuid;
   String? _unitMessage;
   String? _validationMessage;
@@ -696,8 +769,10 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     }
     _draftSession = CreateDraftSession(
       draft: widget.draft,
-      repository: _unversionedRetry ? null : widget.draftRepository,
-      hasContent: () => true,
+      repository: _unversionedRetry || !widget.canSubmit
+          ? null
+          : widget.draftRepository,
+      hasContent: () => _hasDraftActivity,
       buildTitle: () => widget.detail.header.documentNoLabel,
       buildPayload: () => {
         'schemaVersion': 1,
@@ -731,7 +806,6 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
         if (mounted) setState(() {});
       });
     }
-    _draftSession.scheduleSave();
     _scanController = TextEditingController();
     _scanFocusNode = FocusNode();
     _linesScrollController = ScrollController();
@@ -741,6 +815,14 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
 
   @override
   void dispose() {
+    final onDraftSaved = widget.onDraftSaved;
+    if (onDraftSaved != null) {
+      unawaited(
+        _draftSession.flush().then<void>((_) {
+          onDraftSaved();
+        }, onError: (_, _) {}),
+      );
+    }
     _draftSession.dispose();
     _scanController.removeListener(_handleScanTextChanged);
     _scanController.dispose();
@@ -777,11 +859,61 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     ];
   }
 
+  bool get _hasDraftActivity =>
+      _retryRequest != null ||
+      _unversionedRetry ||
+      _mayHaveBeenAccepted ||
+      _drafts.any(
+        (d) =>
+            d.verified ||
+            d.confirmed ||
+            d.receivedQuantityController.text.trim().isNotEmpty,
+      );
+
   bool get _locked =>
       widget.isSubmitting ||
       _saving ||
       _retryRequest != null ||
       _unversionedRetry;
+
+  void _toggleScanKeyboardMode() {
+    if (_locked || _resolving || !widget.canSubmit) {
+      return;
+    }
+    setState(() {
+      _useNumericScanKeyboard = !_useNumericScanKeyboard;
+    });
+  }
+
+  Future<void> _scanWithCamera() async {
+    if (_locked || _resolving || _choosing || !widget.canSubmit) {
+      return;
+    }
+    if (!supportsCameraBarcodeScanning) {
+      setState(() {
+        _validationMessage =
+            'Bu cihazda kamera ile barkod okutma desteklenmiyor.';
+      });
+      _focusScanField();
+      return;
+    }
+
+    final barcode = await openBarcodeCameraScanner(
+      context,
+      title: 'Mal Kabul Barkod Kamerasi',
+      subtitle: 'Barkodu okutun; eslesen evrak satiri acilacak.',
+    );
+    if (!mounted) {
+      return;
+    }
+    if (barcode == null || barcode.trim().isEmpty) {
+      _focusScanField();
+      return;
+    }
+
+    _scanController.text = barcode.trim();
+    await _resolveScan();
+  }
 
   Future<void> _resolveScan() async {
     final barcode = _scanController.text.trim();
@@ -863,9 +995,13 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       setState(() {
         selected.verified = true;
         _selectedGuid = selected.movementGuid;
+        final normalizedResolvedUnit = resolved.matchedUnitName
+            .trim()
+            .toLowerCase();
+        final normalizedLineUnit = selected.unitName.trim().toLowerCase();
         _unitMessage =
             resolved.matchedUnitPointer != selected.unitPointer ||
-                resolved.matchedUnitName != selected.unitName
+                normalizedResolvedUnit != normalizedLineUnit
             ? 'Barkod birimi: ${resolved.matchedUnitName}. Evrak / sayim birimi: ${selected.unitName}.'
             : null;
       });
@@ -904,6 +1040,17 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     }
     setState(() {
       draft.confirmed = true;
+      _validationMessage = null;
+    });
+    _draftSession.scheduleSave();
+    _focusScanField();
+  }
+
+  void _undoZeroLine(_AcceptanceLineDraft draft) {
+    if (_locked || !widget.canSubmit) return;
+    draft.receivedQuantityController.clear();
+    setState(() {
+      draft.confirmed = false;
       _validationMessage = null;
     });
     _draftSession.scheduleSave();
@@ -1115,28 +1262,106 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        ProductLookupField(
-          controller: _scanController,
-          focusNode: _scanFocusNode,
-          autofocus: true,
-          suppressSoftKeyboard: true,
-          enabled: !_locked && !_resolving && widget.canSubmit,
-          labelText: 'Stok kodu / barkod okut',
-          hintText: 'Kalemi bul',
-          onSubmit: _resolveScan,
-          suffixIcon: _scanQuery.trim().isEmpty
-              ? const Icon(Icons.qr_code_scanner_rounded, size: 18)
-              : IconButton(
-                  onPressed: () {
-                    _scanController.clear();
-                    setState(() {
-                      _scanQuery = '';
-                    });
-                    _focusScanField();
-                  },
-                  tooltip: 'Temizle',
-                  icon: const Icon(Icons.close_rounded, size: 18),
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: ProductLookupField(
+                controller: _scanController,
+                focusNode: _scanFocusNode,
+                autofocus: true,
+                suppressSoftKeyboard: true,
+                enabled: !_locked && !_resolving && widget.canSubmit,
+                keyboardType: _useNumericScanKeyboard
+                    ? TextInputType.number
+                    : TextInputType.text,
+                labelText: 'Barkod okut',
+                hintText: 'Evrak kalemini dogrula',
+                onSubmit: _resolveScan,
+                suffixIcon: _scanQuery.trim().isEmpty
+                    ? const Icon(Icons.qr_code_scanner_rounded, size: 18)
+                    : IconButton(
+                        onPressed: () {
+                          _scanController.clear();
+                          setState(() {
+                            _scanQuery = '';
+                          });
+                          _focusScanField();
+                        },
+                        tooltip: 'Temizle',
+                        icon: const Icon(Icons.close_rounded, size: 18),
+                      ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Tooltip(
+              message: _useNumericScanKeyboard
+                  ? 'Metin klavyesine gec'
+                  : 'Sayisal klavyeye gec',
+              child: OutlinedButton(
+                key: const ValueKey<String>(
+                  'warehouse-acceptance-keyboard-toggle',
                 ),
+                onPressed: !_locked && !_resolving && widget.canSubmit
+                    ? _toggleScanKeyboardMode
+                    : null,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(36, 40),
+                  maximumSize: const Size(44, 40),
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+                child: Text(
+                  _useNumericScanKeyboard ? 'ABC' : '123',
+                  maxLines: 1,
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -0.2,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            IconButton.filled(
+              onPressed:
+                  !_locked &&
+                      !_resolving &&
+                      !_choosing &&
+                      widget.canSubmit &&
+                      _scanQuery.trim().isNotEmpty
+                  ? _resolveScan
+                  : null,
+              tooltip: 'Barkodu dogrula',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 38, height: 40),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              icon: const Icon(Icons.search_rounded, size: 20),
+            ),
+            const SizedBox(width: 4),
+            IconButton.filledTonal(
+              onPressed:
+                  !_locked && !_resolving && !_choosing && widget.canSubmit
+                  ? _scanWithCamera
+                  : null,
+              tooltip: 'Kamera ile oku',
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints.tightFor(width: 38, height: 40),
+              style: IconButton.styleFrom(
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+              ),
+              icon: const Icon(Icons.photo_camera_back_rounded, size: 20),
+            ),
+          ],
         ),
         const SizedBox(height: 5),
         if (_resolving) const LinearProgressIndicator(),
@@ -1168,21 +1393,22 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                   itemCount: visibleDrafts.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 6),
                   itemBuilder: (context, index) {
+                    final lineDraft = visibleDrafts[index];
                     return _AcceptanceLineCard(
-                      key: ValueKey(visibleDrafts[index].movementGuid),
+                      key: ValueKey(lineDraft.movementGuid),
                       lineNo:
                           widget.detail.items.indexWhere(
                             (item) =>
-                                item.movementGuid ==
-                                visibleDrafts[index].movementGuid,
+                                item.movementGuid == lineDraft.movementGuid,
                           ) +
                           1,
-                      draft: visibleDrafts[index],
+                      draft: lineDraft,
                       enabled: widget.canSubmit && !_locked,
                       isReturn: widget.detail.header.isReturn,
-                      onConfirm: () => _confirmLine(visibleDrafts[index]),
-                      onZero: () =>
-                          _confirmLine(visibleDrafts[index], zero: true),
+                      isSelected: lineDraft.movementGuid == _selectedGuid,
+                      onConfirm: () => _confirmLine(lineDraft),
+                      onZero: () => _confirmLine(lineDraft, zero: true),
+                      onUndoZero: () => _undoZeroLine(lineDraft),
                       onChanged: () {
                         setState(() {
                           _validationMessage = null;
@@ -1257,8 +1483,12 @@ class _AcceptanceLineCard extends StatelessWidget {
     required this.enabled,
     required this.onConfirm,
     required this.onZero,
+    required this.onUndoZero,
     required this.isReturn,
+    this.isSelected = false,
   });
+
+  static const Color _confirmButtonBackground = Color(0xFF186A3B);
 
   final int lineNo;
   final _AcceptanceLineDraft draft;
@@ -1266,21 +1496,51 @@ class _AcceptanceLineCard extends StatelessWidget {
   final bool enabled;
   final VoidCallback onConfirm;
   final VoidCallback onZero;
+  final VoidCallback onUndoZero;
   final bool isReturn;
+  final bool isSelected;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final isZeroConfirmed = draft.confirmed && draft.receivedQuantity == 0;
+    final isMissingConfirmed =
+        draft.confirmed && draft.differenceType == 'missing';
+    final isExcessConfirmed =
+        draft.confirmed && draft.differenceType == 'excess';
+    final cardColor = isZeroConfirmed || isMissingConfirmed
+        ? const Color(0xFFFFF8EC)
+        : isExcessConfirmed
+        ? const Color(0xFFFFF3F3)
+        : draft.confirmed
+        ? const Color(0xFFF1F9F4)
+        : isSelected
+        ? const Color(0xFFF3FAF6)
+        : theme.colorScheme.surface;
+    final borderColor = isZeroConfirmed || isMissingConfirmed
+        ? const Color(0xFFE7C582)
+        : isExcessConfirmed
+        ? const Color(0xFFEAA3A3)
+        : draft.confirmed || isSelected
+        ? _confirmButtonBackground
+        : theme.colorScheme.outlineVariant.withAlpha(115);
 
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(8, 6, 8, 6),
       decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
+        color: cardColor,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withAlpha(115),
-        ),
+        border: Border.all(color: borderColor),
+        boxShadow: isSelected
+            ? <BoxShadow>[
+                BoxShadow(
+                  color: _confirmButtonBackground.withAlpha(28),
+                  blurRadius: 6,
+                  offset: const Offset(0, 1),
+                ),
+              ]
+            : null,
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1294,20 +1554,34 @@ class _AcceptanceLineCard extends StatelessWidget {
                 height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHigh,
+                  color: isZeroConfirmed || isMissingConfirmed
+                      ? const Color(0xFF9A5A00)
+                      : draft.confirmed
+                      ? _confirmButtonBackground
+                      : theme.colorScheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.circular(6),
                   border: Border.all(
-                    color: theme.colorScheme.outlineVariant.withAlpha(110),
+                    color: draft.confirmed
+                        ? Colors.transparent
+                        : theme.colorScheme.outlineVariant.withAlpha(110),
                   ),
                 ),
-                child: Text(
-                  lineNo.toString().padLeft(2, '0'),
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    height: 1,
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
+                child: draft.confirmed
+                    ? Icon(
+                        isZeroConfirmed
+                            ? Icons.block_rounded
+                            : Icons.check_rounded,
+                        size: 15,
+                        color: Colors.white,
+                      )
+                    : Text(
+                        lineNo.toString().padLeft(2, '0'),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          height: 1,
+                          color: theme.colorScheme.onSurface,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
               ),
               const SizedBox(width: 6),
               Expanded(
@@ -1388,30 +1662,111 @@ class _AcceptanceLineCard extends StatelessWidget {
             ],
             onChanged: (_) => onChanged(),
           ),
+          const SizedBox(height: 6),
           Row(
-            children: [
+            children: <Widget>[
               Expanded(
-                child: TextButton.icon(
+                flex: 5,
+                child: FilledButton.icon(
                   onPressed: enabled && draft.verified && draft.validQuantity
                       ? onConfirm
                       : null,
-                  icon: const Icon(Icons.check, size: 16),
-                  label: const Text('Onayla'),
+                  icon: Icon(
+                    draft.confirmed && !isZeroConfirmed
+                        ? Icons.check_circle_rounded
+                        : Icons.check_rounded,
+                    size: 16,
+                  ),
+                  label: Text(
+                    draft.confirmed && !isZeroConfirmed
+                        ? 'Onaylandi'
+                        : 'Onayla',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: draft.confirmed && !isZeroConfirmed
+                        ? const Color(0xFFE6F7EE)
+                        : _confirmButtonBackground,
+                    foregroundColor: draft.confirmed && !isZeroConfirmed
+                        ? _confirmButtonBackground
+                        : Colors.white,
+                    minimumSize: const Size(0, 36),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 0,
+                    ),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                  ),
                 ),
               ),
+              const SizedBox(width: 6),
               Expanded(
-                child: TextButton(
-                  onPressed: enabled ? onZero : null,
-                  child: const Text('Gelmedi (0)'),
-                ),
+                flex: 4,
+                child: isZeroConfirmed
+                    ? OutlinedButton.icon(
+                        onPressed: enabled ? onUndoZero : null,
+                        icon: const Icon(Icons.undo_rounded, size: 15),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: const Color(0xFF9A5A00),
+                          side: const BorderSide(color: Color(0xFFE7C582)),
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 0,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        label: const Text(
+                          'Geri Al',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      )
+                    : OutlinedButton(
+                        onPressed: enabled ? onZero : null,
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 0,
+                          ),
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        ),
+                        child: const Text(
+                          'Gelmedi (0)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
               ),
             ],
           ),
-          if (draft.confirmed)
+          if (draft.confirmed) ...<Widget>[
+            const SizedBox(height: 4),
             Text(
-              '${draft.differenceValue < 0 ? (isReturn ? 'Eksik' : 'Iade') : 'Fark'}: ${AppFormatters.quantity(draft.differenceValue.abs())} ${draft.unitName}',
-              style: theme.textTheme.bodySmall,
+              isZeroConfirmed
+                  ? 'Gelmedi (0) islendi · ${isReturn ? 'Eksik' : 'Iade'}: ${AppFormatters.quantity(draft.differenceValue.abs())} ${draft.unitName}'
+                  : '${draft.differenceValue < 0 ? (isReturn ? 'Eksik' : 'Iade') : 'Fark'}: ${AppFormatters.quantity(draft.differenceValue.abs())} ${draft.unitName}',
+              style: theme.textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w700,
+                color: isZeroConfirmed || isMissingConfirmed
+                    ? const Color(0xFF8A4B00)
+                    : isExcessConfirmed
+                    ? const Color(0xFF7A1818)
+                    : _confirmButtonBackground,
+              ),
             ),
+          ],
         ],
       ),
     );
@@ -1751,6 +2106,234 @@ class _EmptyState extends StatelessWidget {
           message,
           textAlign: TextAlign.center,
           style: Theme.of(context).textTheme.bodyLarge,
+        ),
+      ),
+    );
+  }
+}
+
+bool _isLockedAcceptanceDraft(CreateDraft draft) {
+  return draft.payload['request'] != null ||
+      draft.payload['mayHaveBeenAccepted'] == true;
+}
+
+({int confirmed, int total}) _acceptanceDraftProgress(CreateDraft draft) {
+  final detail = draft.payload['detail'];
+  final items = detail is Map<String, dynamic> ? detail['items'] : null;
+  final total = items is List ? items.length : 0;
+  final rows = draft.payload['rows'];
+  var confirmed = 0;
+  if (rows is Map) {
+    for (final value in rows.values) {
+      if (value is Map && value['confirmed'] == true) {
+        confirmed += 1;
+      }
+    }
+  }
+  return (confirmed: confirmed, total: total);
+}
+
+class _SavedAcceptanceDraftsPanel extends StatelessWidget {
+  const _SavedAcceptanceDraftsPanel({
+    required this.drafts,
+    required this.onResume,
+    required this.onDelete,
+  });
+
+  final List<CreateDraft> drafts;
+  final ValueChanged<CreateDraft> onResume;
+  final ValueChanged<CreateDraft> onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return SectionCard(
+      key: const ValueKey<String>('warehouse-acceptance-drafts-panel'),
+      title: 'Yarim Kalan Kabuller',
+      subtitle: '${drafts.length} yerel kayit devam etmeyi bekliyor.',
+      dense: true,
+      child: Column(
+        children: <Widget>[
+          for (var index = 0; index < drafts.length; index += 1)
+            Padding(
+              padding: EdgeInsets.only(top: index == 0 ? 0 : 8),
+              child: _SavedAcceptanceDraftCard(
+                draft: drafts[index],
+                onResume: () => onResume(drafts[index]),
+                onDelete: () => onDelete(drafts[index]),
+                theme: theme,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SavedAcceptanceDraftCard extends StatelessWidget {
+  const _SavedAcceptanceDraftCard({
+    required this.draft,
+    required this.onResume,
+    required this.onDelete,
+    required this.theme,
+  });
+
+  final CreateDraft draft;
+  final VoidCallback onResume;
+  final VoidCallback onDelete;
+  final ThemeData theme;
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = _isLockedAcceptanceDraft(draft);
+    final progress = _acceptanceDraftProgress(draft);
+    final detail = draft.payload['detail'];
+    final headerMap = detail is Map<String, dynamic> ? detail['header'] : null;
+    final header = headerMap is Map<String, dynamic>
+        ? WarehouseAcceptanceListItem.fromJson(headerMap)
+        : null;
+    final routeLabel = header == null
+        ? ''
+        : '${header.sourceWarehouse} -> ${header.targetWarehouse}';
+    final statusLabel = locked
+        ? 'Kayit / fark iadesi sonucu bekliyor'
+        : progress.total > 0
+        ? 'Sayim taslagi · ${progress.confirmed}/${progress.total} onayli'
+        : 'Sayim taslagi';
+
+    return Material(
+      key: ValueKey<String>('warehouse-acceptance-draft-${draft.id}'),
+      color: locked ? const Color(0xFFFFF8EC) : theme.colorScheme.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+        side: BorderSide(
+          color: locked
+              ? const Color(0xFFE7C582)
+              : theme.colorScheme.outlineVariant,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onResume,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(10, 8, 8, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: <Widget>[
+              Icon(
+                locked
+                    ? Icons.pending_actions_rounded
+                    : Icons.edit_note_rounded,
+                color: locked
+                    ? const Color(0xFF9A5B13)
+                    : theme.colorScheme.primary,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      'Devam: ${draft.title}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    if (routeLabel.isNotEmpty) ...<Widget>[
+                      const SizedBox(height: 2),
+                      Text(
+                        routeLabel,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 2),
+                    Text(
+                      '$statusLabel · ${AppFormatters.dateTime(draft.updatedAt)}',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: locked
+                            ? const Color(0xFF8A4B00)
+                            : theme.colorScheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (!locked)
+                IconButton(
+                  key: ValueKey<String>(
+                    'warehouse-acceptance-draft-delete-${draft.id}',
+                  ),
+                  tooltip: 'Taslagi sil',
+                  onPressed: onDelete,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 36,
+                    height: 36,
+                  ),
+                  style: IconButton.styleFrom(
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                )
+              else
+                const Icon(
+                  Icons.chevron_right_rounded,
+                  size: 20,
+                  color: Color(0xFF9A5B13),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AcceptanceDraftStatusBadge extends StatelessWidget {
+  const _AcceptanceDraftStatusBadge({required this.draft});
+
+  final CreateDraft draft;
+
+  @override
+  Widget build(BuildContext context) {
+    final locked = _isLockedAcceptanceDraft(draft);
+    final progress = _acceptanceDraftProgress(draft);
+    final label = locked
+        ? 'Sonuc bekliyor'
+        : progress.total > 0
+        ? 'Taslak ${progress.confirmed}/${progress.total}'
+        : 'Taslak';
+    final background = locked
+        ? const Color(0xFFFFF1D8)
+        : const Color(0xFFE6F7EE);
+    final foreground = locked
+        ? const Color(0xFF9A5A00)
+        : const Color(0xFF186A3B);
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelMedium?.copyWith(
+          color: foreground,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );

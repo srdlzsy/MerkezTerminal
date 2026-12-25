@@ -21,7 +21,7 @@ void main() {
 
     await client.getJsonMap('/api/test');
 
-    expect(receivedVersion, '1.1.119+2119');
+    expect(receivedVersion, '1.1.120+2120');
   });
 
   test(
