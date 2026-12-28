@@ -457,7 +457,7 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
           ..showSnackBar(
             const SnackBar(
               content: Text(
-                'Seri / sira kullaniliyor. Bilgileriniz korundu; form yeniden aciliyor.',
+                'Seri ve sıra kullanımda. Bilgileriniz korundu. Belge kayıtlı değilse yeni bir seri deneyin.',
               ),
             ),
           );

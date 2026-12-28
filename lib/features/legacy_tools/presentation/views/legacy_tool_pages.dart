@@ -56,6 +56,8 @@ class ProductLookupToolPage extends StatefulWidget {
 class _ProductLookupToolPageState extends State<ProductLookupToolPage> {
   final TextEditingController _queryController = TextEditingController();
   final FocusNode _queryFocusNode = FocusNode();
+  final _pendingPrices =
+      <(String, String, bool), Future<List<SearchProductLookupItem>>>{};
   int _searchRequestId = 0;
   bool _isLoading = false;
   bool _isSyncingCatalog = false;
@@ -136,6 +138,33 @@ class _ProductLookupToolPageState extends State<ProductLookupToolPage> {
     });
   }
 
+  Future<List<SearchProductLookupItem>> _searchPrices(
+    String query, {
+    required bool isBarcode,
+  }) {
+    final warehouseNo = widget.defaultWarehouseNo;
+    final includeDelisted = !_hideDelistedProducts;
+    Future<List<SearchProductLookupItem>> lookup() =>
+        widget.repository.searchProducts(
+          accessToken: widget.accessToken,
+          warehouseNo: warehouseNo,
+          query: query,
+          includeDelisted: includeDelisted,
+        );
+
+    if (isBarcode) {
+      return lookup();
+    }
+
+    final key = (query, warehouseNo, includeDelisted);
+    return _pendingPrices.putIfAbsent(
+      key,
+      () => lookup().whenComplete(() {
+        _pendingPrices.remove(key);
+      }),
+    );
+  }
+
   Future<void> _search() async {
     final query = _queryController.text.trim();
 
@@ -158,20 +187,16 @@ class _ProductLookupToolPageState extends State<ProductLookupToolPage> {
       _errorMessage = null;
     });
 
+    final useStockAvailability = widget.useStockAvailabilityEndpoint;
     try {
-      final products = widget.useStockAvailabilityEndpoint
+      final products = useStockAvailability
           ? await widget.repository.searchStockAvailability(
               accessToken: widget.accessToken,
               warehouseNo: widget.defaultWarehouseNo,
               query: query,
               includeDelisted: !_hideDelistedProducts,
             )
-          : await widget.repository.searchProducts(
-              accessToken: widget.accessToken,
-              warehouseNo: widget.defaultWarehouseNo,
-              query: query,
-              includeDelisted: !_hideDelistedProducts,
-            );
+          : await _searchPrices(query, isBarcode: isBarcode);
 
       if (!mounted || requestId != _searchRequestId) {
         return;
@@ -184,6 +209,11 @@ class _ProductLookupToolPageState extends State<ProductLookupToolPage> {
         _isLoading = false;
       });
     } on ApiException catch (error) {
+      if (!useStockAvailability &&
+          !isBarcode &&
+          requestId != _searchRequestId) {
+        return;
+      }
       final catalogProducts = await widget.productCatalogRepository
           .searchProducts(warehouseNo: widget.defaultWarehouseNo, query: query);
 

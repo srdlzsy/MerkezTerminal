@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
@@ -77,6 +79,52 @@ void main() {
     expect(editable.controller.text, isEmpty);
     expect(editable.focusNode.hasFocus, isTrue);
     expect(repository.productQueries, <String>['8690000000001']);
+  });
+
+  testWidgets('fiyat gor shares only matching pending price lookups', (
+    tester,
+  ) async {
+    final pending = Completer<List<SearchProductLookupItem>>();
+    final repository = _FakeLegacyToolsRepository(priceResult: pending.future);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ProductLookupToolPage(
+            repository: repository,
+            accessToken: 'token',
+            defaultWarehouseNo: '110',
+            productCatalogRepository: _productCatalogRepository(),
+            productCatalogSyncService: _productCatalogSyncService(),
+            customerCatalogRepository: _customerCatalogRepository(),
+            customerCatalogSyncService: _customerCatalogSyncService(),
+            warehouseCatalogRepository: _warehouseCatalogRepository(),
+            warehouseCatalogSyncService: _warehouseCatalogSyncService(),
+            title: 'Fiyat Gor',
+            subtitle: 'Test',
+            emptyMessage: 'Bos',
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    Future<void> submit(String query) async {
+      await tester.enterText(find.byType(TextField), query);
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pump();
+    }
+
+    await submit('sut');
+    await submit(' sut ');
+    await submit('015550');
+    await submit('sut');
+    expect(repository.productQueries, ['sut', '015550']);
+
+    pending.complete(const <SearchProductLookupItem>[]);
+    await tester.pumpAndSettle();
+    await submit('sut');
+    await tester.pumpAndSettle();
+    expect(repository.productQueries, ['sut', '015550', 'sut']);
   });
 
   testWidgets('var yok uses stock availability result fields', (tester) async {
@@ -403,11 +451,13 @@ MobileWarehouseCatalogSyncService _warehouseCatalogSyncService() {
 
 class _FakeLegacyToolsRepository implements LegacyToolsRepository {
   _FakeLegacyToolsRepository({
+    this.priceResult,
     this.searchCustomersByBarcodeError,
     this.stockAvailabilityProducts = const <SearchProductLookupItem>[],
     this.customers = const <CustomerLookupItem>[],
   });
 
+  final Future<List<SearchProductLookupItem>>? priceResult;
   final ApiException? searchCustomersByBarcodeError;
   final List<SearchProductLookupItem> stockAvailabilityProducts;
   final List<CustomerLookupItem> customers;
@@ -421,6 +471,9 @@ class _FakeLegacyToolsRepository implements LegacyToolsRepository {
     bool includeDelisted = true,
   }) async {
     productQueries.add(query);
+    if (priceResult != null) {
+      return priceResult!;
+    }
     return const <SearchProductLookupItem>[];
   }
 

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/warehouse_acceptances/data/models/warehouse_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/warehouse_acceptances/data/warehouse_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/warehouse_acceptances/presentation/view_models/warehouse_acceptances_controller.dart';
@@ -27,6 +28,32 @@ void main() {
 
       expect(controller.selectedAcceptance?.documentNoLabel, 'F110.3694');
       expect(controller.selectedAcceptanceDetail?.items, hasLength(1));
+    },
+  );
+
+  test(
+    'pending detail 404 removes only stale item without claiming success',
+    () async {
+      final repository = _FakeWarehouseAcceptancesRepository()
+        ..detailError = const ApiException(statusCode: 404, title: 'Not found');
+      final controller = WarehouseAcceptancesController(
+        repository: repository,
+        accessToken: 'token',
+        defaultWarehouseNo: '110',
+      );
+      addTearDown(controller.dispose);
+      await controller.loadAcceptances();
+      final remaining = controller.acceptances.last;
+      await controller.selectAcceptance(controller.acceptances.first);
+      expect(controller.acceptances, [remaining]);
+      expect(controller.detailError, contains('bekleyenler'));
+      expect(controller.selectedAcceptance, isNull);
+      expect(controller.selectedAcceptanceDetail, isNull);
+      expect(controller.lastAcceptanceResult, isNull);
+      expect(repository.acceptShipmentCallCount, 0);
+      repository.detailError = null;
+      await controller.selectAcceptance(remaining);
+      expect(controller.selectedAcceptanceDetail, isNotNull);
     },
   );
 
@@ -91,6 +118,45 @@ void main() {
 
     submitGate.complete();
     expect(await firstSubmit, isNotNull);
+  });
+
+  test('late legacy conflict does not block a different shipment', () async {
+    final repository = _FakeWarehouseAcceptancesRepository()
+      ..acceptShipmentGate = Completer<void>();
+    final controller = WarehouseAcceptancesController(
+      repository: repository,
+      accessToken: 'token',
+      defaultWarehouseNo: '110',
+    );
+    addTearDown(controller.dispose);
+    await controller.loadAcceptances();
+    await controller.selectAcceptance(controller.acceptances.first);
+    const request = WarehouseAcceptanceRequest(
+      allowDiscrepancy: true,
+      createDifferenceReturn: true,
+      lines: [
+        WarehouseAcceptanceRequestLine(
+          movementGuid: 'movement-guid-1',
+          receivedQuantity: 8,
+        ),
+      ],
+    );
+    final first = controller.acceptShipment(request);
+    final next = controller.acceptances.last;
+    await controller.selectAcceptance(next);
+    repository.acceptShipmentGate!.completeError(
+      const ApiException(
+        statusCode: 409,
+        title: 'Conflict',
+        errorCode: warehouseLegacyDifferenceCode,
+      ),
+    );
+    expect(await first, isNull);
+    expect(controller.acceptances, [next]);
+    expect(controller.submitError, isNull);
+    repository.acceptShipmentGate = null;
+    expect(await controller.acceptShipment(request), isNotNull);
+    expect(repository.acceptShipmentCallCount, 2);
   });
 
   test(
@@ -215,6 +281,7 @@ WarehouseShipmentDetailHeader _buildHeader({
 class _FakeWarehouseAcceptancesRepository
     implements WarehouseAcceptancesRepository {
   Completer<void>? acceptShipmentGate;
+  ApiException? detailError;
   int acceptShipmentCallCount = 0;
   bool pendingReturn = false;
 
@@ -279,6 +346,7 @@ class _FakeWarehouseAcceptancesRepository
     required int documentOrderNo,
     required String warehouseNo,
   }) async {
+    if (detailError != null) throw detailError!;
     return WarehouseShipmentDetail(
       header: WarehouseShipmentDetailHeader(
         documentDate: null,

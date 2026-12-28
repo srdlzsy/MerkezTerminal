@@ -339,9 +339,9 @@ String _safeCreateRetryErrorMessageForKind(
           'yeniden kaydedin.',
     SafeCreateFailureKind.editAndRetry => error.message,
     SafeCreateFailureKind.documentIdentityConflict =>
-      'Bu seri ve sira numarasi Mikro\'da zaten kullaniliyor. Yeni evrak '
-          'yazimi baslamadi ve kayit Offline listesine alinmadi. Seri veya '
-          'sira numarasini degistirip yeniden kaydedin.',
+      'Bu seri ve sıra Mikro’da zaten kullanılıyor. Yeni evrak oluşturulmadı '
+          've kayıt Offline listesine alınmadı. Belge daha önce kaydedilmediyse '
+          'sıra numarasını değiştirmeden yeni bir seri girip tekrar deneyin.',
     SafeCreateFailureKind.officialDocumentAlreadyReceived =>
       'Bu cari ve resmi belge numarasiyla mal kabul zaten kaydedilmis. '
           'Ikinci evrak olusturulmadi ve kayit Offline listesine alinmadi. '

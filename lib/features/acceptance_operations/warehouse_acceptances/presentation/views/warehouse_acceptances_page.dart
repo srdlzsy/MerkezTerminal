@@ -23,7 +23,12 @@ typedef WarehouseAcceptanceSubmitCallback =
       WarehouseAcceptanceRequest request,
     );
 
-enum WarehouseAcceptanceSubmitOutcome { completed, rejected, uncertain }
+enum WarehouseAcceptanceSubmitOutcome {
+  completed,
+  rejected,
+  uncertain,
+  legacyDifference,
+}
 
 const double _warehouseAcceptanceQuantityTolerance = 0.000001;
 
@@ -323,6 +328,10 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
   ) async {
     final result = await _controller.acceptShipment(request);
 
+    if (result == null &&
+        isWarehouseLegacyDifference(_controller.submitApiError)) {
+      return WarehouseAcceptanceSubmitOutcome.legacyDifference;
+    }
     if (!mounted) {
       return WarehouseAcceptanceSubmitOutcome.uncertain;
     }
@@ -738,6 +747,8 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   late final FocusNode _scanFocusNode;
   late final ScrollController _linesScrollController;
   late final CreateDraftSession _draftSession;
+  late Map<String, dynamic> _savedPayload;
+  late bool _legacyDifference;
   WarehouseAcceptanceRequest? _retryRequest;
   bool _saving = false;
   bool _resolving = false;
@@ -775,6 +786,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       }
     }
     final savedRequest = widget.draft?.payload['request'];
+    _legacyDifference = _requiresDifferenceReview(widget.draft);
     _unversionedRetry = savedRequest != null && !trustedVersion;
     if (trustedVersion && savedRequest is Map<String, dynamic>) {
       _retryRequest = WarehouseAcceptanceRequest.fromJson(savedRequest);
@@ -783,13 +795,14 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     }
     _draftSession = CreateDraftSession(
       draft: widget.draft,
-      repository: _unversionedRetry || !widget.canSubmit
+      repository: _legacyDifference || _unversionedRetry || !widget.canSubmit
           ? null
           : widget.draftRepository,
       hasContent: () => _hasDraftActivity,
       buildTitle: () => widget.detail.header.documentNoLabel,
-      buildPayload: () => {
+      buildPayload: () => _savedPayload = {
         'schemaVersion': 1,
+        if (_legacyDifference) 'submitErrorCode': warehouseLegacyDifferenceCode,
         'mayHaveBeenAccepted': _mayHaveBeenAccepted,
         'detail': warehouseAcceptanceSnapshot(widget.detail),
         'rows': {
@@ -885,6 +898,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       );
 
   bool get _locked =>
+      _legacyDifference ||
       widget.isSubmitting ||
       _saving ||
       _retryRequest != null ||
@@ -1159,7 +1173,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   }
 
   Future<void> _submit() async {
-    if (_unversionedRetry) return;
+    if (_legacyDifference || _unversionedRetry) return;
     if (widget.isSubmitting ||
         _saving ||
         _resolving ||
@@ -1246,9 +1260,24 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       _mayHaveBeenAccepted = true;
       _draftSession.scheduleSave();
       await _draftSession.flush();
+      if (!mounted) return;
+      final onDraftSaved = widget.onDraftSaved;
       sent = true;
       final outcome = await widget.onSubmit(_retryRequest!);
-      if (outcome == WarehouseAcceptanceSubmitOutcome.rejected &&
+      if (outcome == WarehouseAcceptanceSubmitOutcome.legacyDifference) {
+        _legacyDifference = true;
+        // Keep the exact pre-POST evidence even if the route closed in flight.
+        await _draftSession.repository!.saveDraft(
+          _draftSession.draft!.copyWith(
+            updatedAt: DateTime.now(),
+            payload: {
+              ..._savedPayload,
+              'submitErrorCode': warehouseLegacyDifferenceCode,
+            },
+          ),
+        );
+        onDraftSaved?.call();
+      } else if (outcome == WarehouseAcceptanceSubmitOutcome.rejected &&
           !previouslyUncertain) {
         _retryRequest = null;
         _mayHaveBeenAccepted = false;
@@ -1260,6 +1289,11 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
         if (mounted) Navigator.of(context).pop();
       }
     } catch (_) {
+      if (_legacyDifference) {
+        _persistenceFailed = true;
+        _draftSession.scheduleSave();
+        return;
+      }
       if (!sent) {
         _mayHaveBeenAccepted = previouslyUncertain;
         _draftSession.scheduleSave();
@@ -1281,7 +1315,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
 
   @override
   Widget build(BuildContext context) {
-    final submitError = widget.submitError;
+    final submitError = _legacyDifference ? null : widget.submitError;
     final hasRequiredEDespatch = _hasRequiredEDespatch;
     final statusMessage =
         _validationMessage ??
@@ -1453,7 +1487,12 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                   },
                 ),
         ),
-        if (_retryRequest != null)
+        if (_legacyDifference)
+          const _InfoBlock(
+            message:
+                'Evrak daha once kabul edilmis. Otomatik fark iadesi yapilamaz. Mal Kabul Farklari raporunu kontrol edin.',
+          )
+        else if (_retryRequest != null)
           const _InfoBlock(
             message:
                 'Kabul / fark iadesi sonucu bekliyor. Ayni istek korunuyor.',
@@ -1464,8 +1503,10 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                 'Eski surumden kalan istek korunuyor. Fark raporundan sunucu kaydiyla yeniden deneyin.',
           ),
         if (_persistenceFailed)
-          const _ErrorBlock(
-            message: 'Yerel taslak kaydedilemedi. Yeniden deneyin.',
+          _ErrorBlock(
+            message: _legacyDifference
+                ? 'Inceleme durumu kaydedilemedi. Evragi tekrar gondermeyin.'
+                : 'Yerel taslak kaydedilemedi. Yeniden deneyin.',
           ),
         if (statusMessage != null) ...<Widget>[
           const SizedBox(height: 4),
@@ -1475,35 +1516,36 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
             _InfoBlock(message: statusMessage),
         ],
         const SizedBox(height: 6),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-            onPressed:
-                widget.canSubmit &&
-                    hasRequiredEDespatch &&
-                    !widget.isSubmitting &&
-                    !_saving &&
-                    !_resolving &&
-                    !_choosing &&
-                    !_unversionedRetry
-                ? _submit
-                : null,
-            icon: widget.isSubmitting
-                ? const SizedBox(
-                    height: 16,
-                    width: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.inventory_2_rounded),
-            label: Text(
-              widget.isSubmitting || _saving
-                  ? 'Kaydediliyor...'
-                  : _retryRequest != null
-                  ? 'Ayni Istegi Tekrar Dene'
-                  : 'Kabul Et',
+        if (!_legacyDifference)
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              onPressed:
+                  widget.canSubmit &&
+                      hasRequiredEDespatch &&
+                      !widget.isSubmitting &&
+                      !_saving &&
+                      !_resolving &&
+                      !_choosing &&
+                      !_unversionedRetry
+                  ? _submit
+                  : null,
+              icon: widget.isSubmitting
+                  ? const SizedBox(
+                      height: 16,
+                      width: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.inventory_2_rounded),
+              label: Text(
+                widget.isSubmitting || _saving
+                    ? 'Kaydediliyor...'
+                    : _retryRequest != null
+                    ? 'Ayni Istegi Tekrar Dene'
+                    : 'Kabul Et',
+              ),
             ),
           ),
-        ),
       ],
     );
   }
@@ -2147,8 +2189,12 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
+bool _requiresDifferenceReview(CreateDraft? draft) =>
+    draft?.payload['submitErrorCode'] == warehouseLegacyDifferenceCode;
+
 bool _isLockedAcceptanceDraft(CreateDraft draft) {
-  return draft.payload['request'] != null ||
+  return _requiresDifferenceReview(draft) ||
+      draft.payload['request'] != null ||
       draft.payload['mayHaveBeenAccepted'] == true;
 }
 
@@ -2231,7 +2277,9 @@ class _SavedAcceptanceDraftCard extends StatelessWidget {
     final routeLabel = header == null
         ? ''
         : '${header.sourceWarehouse} -> ${header.targetWarehouse}';
-    final statusLabel = locked
+    final statusLabel = _requiresDifferenceReview(draft)
+        ? 'Daha once kabul edilmis · Fark kontrolu gerekli'
+        : locked
         ? 'Kayit / fark iadesi sonucu bekliyor'
         : progress.total > 0
         ? 'Sayim taslagi · ${progress.confirmed}/${progress.total} onayli'
@@ -2272,7 +2320,9 @@ class _SavedAcceptanceDraftCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: <Widget>[
                     Text(
-                      'Devam: ${draft.title}',
+                      _requiresDifferenceReview(draft)
+                          ? 'Incele: ${draft.title}'
+                          : 'Devam: ${draft.title}',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.titleSmall?.copyWith(
@@ -2346,7 +2396,9 @@ class _AcceptanceDraftStatusBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final locked = _isLockedAcceptanceDraft(draft);
     final progress = _acceptanceDraftProgress(draft);
-    final label = locked
+    final label = _requiresDifferenceReview(draft)
+        ? 'Fark kontrolu'
+        : locked
         ? 'Sonuc bekliyor'
         : progress.total > 0
         ? 'Taslak ${progress.confirmed}/${progress.total}'

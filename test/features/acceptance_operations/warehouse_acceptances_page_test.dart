@@ -223,6 +223,67 @@ void main() {
   });
 
   testWidgets(
+    'legacy difference 409 retains read-only evidence across reopening',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository()
+        ..acceptanceError = const ApiException(
+          statusCode: 409,
+          title: 'Conflict',
+          errorCode: 'WAREHOUSE_RECEIVING_LEGACY_DIFFERENCE',
+          retryable: false,
+        );
+      final drafts = LocalWarehouseAcceptanceDraftRepository(
+        database: MemoryLocalDatabase(),
+      );
+      await _open(tester, repository, drafts: drafts);
+      await tester.tap(find.text('Gelmedi (0)'));
+      await tester.pump();
+      await _send(tester);
+
+      void checkReview() {
+        expect(find.textContaining('Mal Kabul Farklari'), findsOneWidget);
+        expect(find.text('Kabul Et'), findsNothing);
+        expect(find.text('Ayni Istegi Tekrar Dene'), findsNothing);
+        final field = tester.widget<TextField>(
+          find.widgetWithText(TextField, 'Sayilan'),
+        );
+        expect(field.enabled, isFalse);
+        expect(field.controller!.text, '0');
+        expect(repository.requests, hasLength(1));
+        expect(repository.detailCalls, 1);
+      }
+
+      checkReview();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.text('F56.1'), findsNothing);
+      expect(find.byTooltip('Taslagi sil'), findsNothing);
+      expect(find.text('Incele: F56.1'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+      repository.accepted = true;
+      await _open(tester, repository, drafts: drafts, review: true);
+      checkReview();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      final stored = await drafts.fetchDrafts(
+        moduleKey: 'warehouse-acceptances',
+        userId: 'user-1',
+        warehouseNo: '120',
+      );
+      expect(
+        stored.single.payload['request'],
+        repository.requests.single.toJson(),
+      );
+      expect(stored.single.payload['mayHaveBeenAccepted'], isTrue);
+      expect(
+        stored.single.payload['submitErrorCode'],
+        warehouseLegacyDifferenceCode,
+      );
+    },
+  );
+
+  testWidgets(
     'pending return survives page close and retry without pending-detail reload',
     (tester) async {
       final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 10)
@@ -638,6 +699,7 @@ void main() {
     '500',
     '409',
     'payload-mismatch',
+    'return-pending',
     'already-accepted',
     'edesp-required',
     'safe-validation-rejected',
@@ -659,6 +721,7 @@ void main() {
         if ([
           '409',
           'payload-mismatch',
+          'return-pending',
           'already-accepted',
           'edesp-required',
           'safe-validation-rejected',
@@ -668,6 +731,7 @@ void main() {
             title: 'Conflict',
             errorCode: switch (uncertain) {
               'payload-mismatch' => 'CLIENT_REQUEST_PAYLOAD_MISMATCH',
+              'return-pending' => 'WAREHOUSE_RECEIVING_RETURN_PENDING',
               'already-accepted' => 'MIKRO_OFFICIAL_DOCUMENT_ALREADY_RECEIVED',
               'edesp-required' => 'WAREHOUSE_RECEIVING_EDESPATCH_REQUIRED',
               'safe-validation-rejected' => 'SAFE_WRITE_VALIDATION_REJECTED',
@@ -1205,6 +1269,7 @@ Future<void> _open(
   _FakeWarehouseAcceptancesRepository repository, {
   LocalWarehouseAcceptanceDraftRepository? drafts,
   bool resume = false,
+  bool review = false,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -1226,7 +1291,15 @@ Future<void> _open(
     ),
   );
   await tester.pumpAndSettle();
-  await tester.tap(find.text(resume ? 'Devam: F56.1' : 'F56.1'));
+  await tester.tap(
+    find.text(
+      review
+          ? 'Incele: F56.1'
+          : resume
+          ? 'Devam: F56.1'
+          : 'F56.1',
+    ),
+  );
   await tester.pumpAndSettle();
 }
 

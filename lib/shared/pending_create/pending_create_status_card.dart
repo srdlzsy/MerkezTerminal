@@ -154,7 +154,8 @@ String _failureMessage(SafeCreateFailureKind kind) {
     SafeCreateFailureKind.editAndRetry =>
       'Mikro yazimi baslamadi. Formdaki hatali alanlari duzeltip yeniden kaydedin.',
     SafeCreateFailureKind.documentIdentityConflict =>
-      'Bu seri ve sira Mikro tarafinda kullaniliyor. Formdaki seri veya sirayi duzeltip yeniden kaydedin.',
+      'Bu seri ve sıra Mikro’da kullanılıyor. Belge daha önce kaydedilmediyse '
+          'sıra numarasını değiştirmeden yeni bir seri girip tekrar deneyin.',
     SafeCreateFailureKind.officialDocumentAlreadyReceived =>
       'Bu resmi belge daha once teslim alinmis. Ikinci evrak olusturmayin; listeyi yenileyin.',
     SafeCreateFailureKind.recheckExisting =>

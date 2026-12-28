@@ -33,6 +33,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
   String? _detailError;
   String? _submitError;
   ApiException? _submitApiError;
+  WarehouseAcceptanceListItem? _submitTarget;
   List<WarehouseAcceptanceListItem> _acceptances =
       const <WarehouseAcceptanceListItem>[];
   WarehouseAcceptanceListItem? _selectedAcceptance;
@@ -163,7 +164,14 @@ class WarehouseAcceptancesController extends ChangeNotifier
         return;
       }
       _selectedAcceptanceDetail = null;
-      _detailError = error.message;
+      if (error.statusCode == 404) {
+        _removePending(item);
+        _selectedAcceptance = null;
+        _detailError =
+            'Evrak bekleyenler listesinde bulunamadi. Listeyi yenileyin.';
+      } else {
+        _detailError = error.message;
+      }
       _isLoadingDetail = false;
       notifySafely();
     }
@@ -183,7 +191,9 @@ class WarehouseAcceptancesController extends ChangeNotifier
   Future<WarehouseAcceptanceResult?> acceptShipment(
     WarehouseAcceptanceRequest request,
   ) async {
-    if (_isSubmitting) {
+    if (_isSubmitting ||
+        (_submitTarget == _selectedAcceptance &&
+            isWarehouseLegacyDifference(_submitApiError))) {
       return null;
     }
 
@@ -196,6 +206,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
     }
 
     _isSubmitting = true;
+    _submitTarget = currentSelection;
     _submitError = null;
     _submitApiError = null;
     notifySafely();
@@ -241,7 +252,12 @@ class WarehouseAcceptancesController extends ChangeNotifier
       return result;
     } on ApiException catch (error) {
       _isSubmitting = false;
-      _submitError = error.message;
+      if (isWarehouseLegacyDifference(error)) {
+        _removePending(currentSelection);
+      }
+      _submitError = _selectedAcceptance == currentSelection
+          ? error.message
+          : null;
       _submitApiError = error;
       notifySafely();
       return null;
@@ -251,6 +267,19 @@ class WarehouseAcceptancesController extends ChangeNotifier
         notifySafely();
       }
     }
+  }
+
+  void _removePending(WarehouseAcceptanceListItem item) {
+    _acceptances = _acceptances
+        .where(
+          (other) =>
+              other.documentSerie != item.documentSerie ||
+              other.documentOrderNo != item.documentOrderNo ||
+              other.sourceWarehouseNo != item.sourceWarehouseNo ||
+              other.targetWarehouseNo != item.targetWarehouseNo ||
+              other.isReturn != item.isReturn,
+        )
+        .toList(growable: false);
   }
 
   String get _effectiveWarehouseNo {

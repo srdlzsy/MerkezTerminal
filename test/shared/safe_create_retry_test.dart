@@ -191,6 +191,12 @@ void main() {
     expect(safeCreatePendingActionLabel(kind), 'Seri / Sirayi Duzelt');
     expect(
       safeCreateRetryErrorMessage(conflict),
+      contains(
+        'sıra numarasını değiştirmeden yeni bir seri girip tekrar deneyin',
+      ),
+    );
+    expect(
+      safeCreateRetryErrorMessage(conflict),
       contains('Offline listesine'),
     );
   });

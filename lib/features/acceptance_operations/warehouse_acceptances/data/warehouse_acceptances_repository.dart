@@ -35,6 +35,12 @@ abstract class WarehouseAcceptancesRepository {
   });
 }
 
+const warehouseLegacyDifferenceCode = 'WAREHOUSE_RECEIVING_LEGACY_DIFFERENCE';
+
+bool isWarehouseLegacyDifference(ApiException? error) =>
+    error?.statusCode == 409 &&
+    error?.errorCode?.trim().toUpperCase() == warehouseLegacyDifferenceCode;
+
 bool isDefiniteWarehouseAcceptanceRejection(ApiException error) {
   final code = error.errorCode?.trim().toUpperCase();
   if (error.recoveryState?.trim().isNotEmpty == true ||
@@ -46,7 +52,7 @@ bool isDefiniteWarehouseAcceptanceRejection(ApiException error) {
         'MIKRO_OFFICIAL_DOCUMENT_ALREADY_RECEIVED',
         'MIKRO_DOCUMENT_CONTENT_MISMATCH',
         'CLIENT_REQUEST_PAYLOAD_MISMATCH',
-        'WAREHOUSE_RECEIVING_LEGACY_DIFFERENCE',
+        warehouseLegacyDifferenceCode,
         'WAREHOUSE_RECEIVING_RETURN_PENDING',
         'SAFE_WRITE_REVIEW_CHECKING',
       }.contains(code)) {
