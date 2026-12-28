@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/company_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/company_acceptance_product_rules.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/widgets/similar_receipt_dialog.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/models/offline_company_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/offline_company_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/given_company_orders/data/given_company_orders_repository.dart';
@@ -273,9 +274,17 @@ class _OfflineCompanyAcceptancesPageState
         accessToken: widget.accessToken,
         draft: draft,
         manualRetry: !statusCheckOnly,
+        confirmSeparateDelivery: (detail) => mounted
+            ? confirmSeparateDelivery(
+                context,
+                documentLabel: draft.documentLabel,
+                detail: detail,
+              )
+            : Future.value(false),
         statusCheckOnly: statusCheckOnly,
         recheckExisting: recheckExisting,
       );
+      if (!mounted) return;
       await _loadDrafts();
 
       if (!mounted) {

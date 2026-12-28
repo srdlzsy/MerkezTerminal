@@ -194,11 +194,56 @@ class OfflineSyncService {
     }
   }
 
+  Future<CompanyAcceptanceCreateResult> _postCompanyAcceptance({
+    required String accessToken,
+    required CompanyAcceptanceCreateRequest request,
+    required OfflineCompanyAcceptanceDraft snapshot,
+    OfflineCompanyAcceptanceDraft? offlineDraft,
+    SeparateDeliveryConfirmation? confirmSeparateDelivery,
+  }) {
+    return createWithReceiptCheck(
+      request: request,
+      confirmSeparateDelivery: confirmSeparateDelivery,
+      send: (attempt) async {
+        // An operator may spend longer in the dialog than the reconnect delay.
+        final sending = attempt.checkSimilarReceipt
+            ? snapshot
+            : snapshot.copyWith(
+                lastSyncAttemptAt: DateTime.now(),
+                retryNotBefore: _nextCompanyAcceptanceCheck(snapshot, null),
+                lastError: snapshot.lastError,
+              );
+        await _offlineCompanyAcceptanceRepository.saveDraft(sending);
+        try {
+          return await _companyAcceptanceRepository.createAcceptance(
+            accessToken: accessToken,
+            request: attempt,
+          );
+        } on ApiException catch (error) {
+          if (!isSimilarReceiptWarning(error)) rethrow;
+
+          // No reservation exists. Stop reconnect checks before asking the
+          // operator. Online forms have a separate, already saved form draft.
+          if (offlineDraft == null) {
+            await _offlineCompanyAcceptanceRepository.deleteDraft(snapshot.id);
+          } else {
+            await _storeCompanyAcceptanceForManualRetry(
+              offlineDraft,
+              message: error.message,
+            );
+          }
+          rethrow;
+        }
+      },
+    );
+  }
+
   Future<CompanyAcceptanceSubmissionResult> submitCompanyAcceptance({
     required String accessToken,
     required String userId,
     required String warehouseNo,
     required CompanyAcceptanceCreateRequest request,
+    SeparateDeliveryConfirmation? confirmSeparateDelivery,
     String? customerDisplayName,
     DateTime? createdAt,
   }) async {
@@ -218,12 +263,12 @@ class OfflineSyncService {
       retryable: true,
       retryNotBefore: now.add(const Duration(seconds: 5)),
     );
-    await _offlineCompanyAcceptanceRepository.saveDraft(snapshot);
-
     try {
-      final result = await _companyAcceptanceRepository.createAcceptance(
+      final result = await _postCompanyAcceptance(
         accessToken: accessToken,
         request: request,
+        snapshot: snapshot,
+        confirmSeparateDelivery: confirmSeparateDelivery,
       );
       if (!await _verifyCompanyAcceptanceResult(snapshot, result)) {
         return const CompanyAcceptanceSubmissionResult(
@@ -236,6 +281,7 @@ class OfflineSyncService {
         onlineResult: result,
       );
     } on ApiException catch (error) {
+      if (isSimilarReceiptWarning(error)) rethrow;
       final initialFailureKind = classifySafeCreateException(error);
       if (error.errorCode == 'SAFE_WRITE_RETRY_EXHAUSTED' ||
           error.errorCode == 'SAFE_WRITE_RETRY_DEFERRED') {
@@ -643,6 +689,7 @@ class OfflineSyncService {
   Future<OfflineDraftSyncResult> syncCompanyAcceptanceDraft({
     required String accessToken,
     required OfflineCompanyAcceptanceDraft draft,
+    SeparateDeliveryConfirmation? confirmSeparateDelivery,
     bool manualRetry = false,
     bool statusCheckOnly = false,
     bool recheckExisting = false,
@@ -659,10 +706,9 @@ class OfflineSyncService {
       );
     }
 
-    if (!manualRetry &&
-        !statusCheckOnly &&
-        !draft.hasBeenSubmitted &&
-        draft.errorCode == 'LOCAL_SEND_RETRY_REQUIRED') {
+    if (!draft.hasBeenSubmitted &&
+        (statusCheckOnly ||
+            (!manualRetry && draft.errorCode == 'LOCAL_SEND_RETRY_REQUIRED'))) {
       return OfflineDraftSyncResult(
         status: OfflineDraftSyncResultStatus.deferred,
         message: draft.lastError,
@@ -795,12 +841,13 @@ class OfflineSyncService {
       retryable: true,
       retryNotBefore: _nextCompanyAcceptanceCheck(draftToSubmit, null),
     );
-    await _offlineCompanyAcceptanceRepository.saveDraft(syncingDraft);
-
     try {
-      final result = await _companyAcceptanceRepository.createAcceptance(
+      final result = await _postCompanyAcceptance(
         accessToken: accessToken,
         request: draftToSubmit.toCreateRequest(),
+        snapshot: syncingDraft,
+        offlineDraft: draftToSubmit,
+        confirmSeparateDelivery: manualRetry ? confirmSeparateDelivery : null,
       );
       if (!await _verifyCompanyAcceptanceResult(syncingDraft, result)) {
         return const OfflineDraftSyncResult(
@@ -813,6 +860,12 @@ class OfflineSyncService {
         status: OfflineDraftSyncResultStatus.synced,
       );
     } on ApiException catch (error) {
+      if (isSimilarReceiptWarning(error)) {
+        return const OfflineDraftSyncResult(
+          status: OfflineDraftSyncResultStatus.deferred,
+          message: 'Mal kabul kaydedilmedi. Taslak cihazda korundu.',
+        );
+      }
       if (error.statusCode == 400) {
         final editableDraft = syncingDraft.copyWith(
           status: OfflineRecordStatus.pending,

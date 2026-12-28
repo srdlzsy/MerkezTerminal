@@ -7,6 +7,7 @@ import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acc
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/models/company_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/view_models/company_acceptances_controller.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/widgets/company_acceptance_create_sheet.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/widgets/similar_receipt_dialog.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/models/offline_company_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/offline_company_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/presentation/views/offline_company_acceptances_page.dart';
@@ -312,13 +313,7 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
         return;
       }
 
-      final submission = await widget.offlineSyncService
-          .submitCompanyAcceptance(
-            accessToken: widget.accessToken,
-            userId: widget.currentUserId,
-            warehouseNo: widget.defaultWarehouseNo,
-            request: request,
-          );
+      final submission = await _submitWithConfirmation(request);
 
       unawaited(
         RememberedFormValuesRepository().rememberAll(
@@ -445,6 +440,15 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
         return;
       }
 
+      if (isSimilarReceiptWarning(error)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Mal kabul kaydedilmedi. Taslak korundu.'),
+          ),
+        );
+        return;
+      }
+
       final failureKind = classifySafeCreateException(error);
       if (failureKind == SafeCreateFailureKind.documentIdentityConflict) {
         final editableDraft = await _loadLatestCreateDraft(draft);
@@ -511,6 +515,25 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
     }
   }
 
+  Future<CompanyAcceptanceSubmissionResult> _submitWithConfirmation(
+    CompanyAcceptanceCreateRequest request,
+  ) {
+    return widget.offlineSyncService.submitCompanyAcceptance(
+      accessToken: widget.accessToken,
+      userId: widget.currentUserId,
+      warehouseNo: widget.defaultWarehouseNo,
+      request: request,
+      confirmSeparateDelivery: (detail) => mounted
+          ? confirmSeparateDelivery(
+              context,
+              documentLabel:
+                  '${request.documentSerie}.${request.documentOrderNo}',
+              detail: detail,
+            )
+          : Future.value(false),
+    );
+  }
+
   Future<CompanyAcceptanceSubmitDecision> _submitCompanyAcceptanceInline(
     CompanyAcceptanceCreateRequest request,
     CreateDraft? draft,
@@ -536,13 +559,7 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
         );
       }
 
-      final submission = await widget.offlineSyncService
-          .submitCompanyAcceptance(
-            accessToken: widget.accessToken,
-            userId: widget.currentUserId,
-            warehouseNo: widget.defaultWarehouseNo,
-            request: request,
-          );
+      final submission = await _submitWithConfirmation(request);
       unawaited(
         RememberedFormValuesRepository().rememberAll(
           warehouseNo: widget.defaultWarehouseNo,
@@ -636,6 +653,13 @@ class _CompanyAcceptancesPageState extends State<CompanyAcceptancesPage> {
           );
       }
     } on ApiException catch (error) {
+      if (isSimilarReceiptWarning(error)) {
+        return const CompanyAcceptanceSubmitDecision(
+          closeForm: false,
+          allowRetry: true,
+          message: 'Mal kabul kaydedilmedi. Belgeyi kontrol edin.',
+        );
+      }
       final failureKind = classifySafeCreateException(error);
       if (failureKind ==
           SafeCreateFailureKind.officialDocumentAlreadyReceived) {

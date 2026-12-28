@@ -11,6 +11,7 @@ import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart
 import 'package:furpa_merkez_terminal/shared/drafts/create_draft_session.dart';
 import 'package:furpa_merkez_terminal/shared/formatters/app_formatters.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
+import 'package:furpa_merkez_terminal/shared/utils/client_request_id.dart';
 import 'package:furpa_merkez_terminal/shared/utils/completed_create_cleanup.dart';
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
@@ -47,6 +48,7 @@ class LabelDocumentsPage extends StatefulWidget {
 class _LabelDocumentsPageState extends State<LabelDocumentsPage> {
   _LabelDocumentsMode _mode = _LabelDocumentsMode.recent;
   bool _isLoading = false;
+  bool _createSheetOpen = false;
   bool _isCreating = false;
   String? _errorMessage;
   List<LabelDocumentListItem> _documents = const <LabelDocumentListItem>[];
@@ -176,6 +178,16 @@ class _LabelDocumentsPageState extends State<LabelDocumentsPage> {
   }
 
   Future<void> _openCreateSheet() async {
+    if (_createSheetOpen) return;
+    _createSheetOpen = true;
+    try {
+      await _pickDraftAndOpenCreateSheet();
+    } finally {
+      _createSheetOpen = false;
+    }
+  }
+
+  Future<void> _pickDraftAndOpenCreateSheet() async {
     CreateDraft? draft;
     if (widget.draftRepository != null) {
       final launch = await showCreateDraftPicker(
@@ -543,12 +555,19 @@ class LabelDocumentCreateSheet extends StatefulWidget {
 
 class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
   late final List<_LabelDocumentLineDraft> _lines;
+  late final String _clientRequestId;
+  bool _isSubmitting = false;
   String? _errorMessage;
   late final CreateDraftSession _draftSession;
 
   @override
   void initState() {
     super.initState();
+    // A retry, including one after reopening the draft, is still this document.
+    // Only a new form gets a fresh ID, even if its rows are identical.
+    _clientRequestId = resolveDraftClientRequestId(
+      widget.draft?.payload ?? const <String, dynamic>{},
+    );
     _draftSession = CreateDraftSession(
       onPersistenceChanged: (error) {
         if (mounted) {
@@ -598,6 +617,7 @@ class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
 
   Map<String, dynamic> _buildDraftPayload() {
     return <String, dynamic>{
+      'clientRequestId': _clientRequestId,
       'lines': _lines
           .where((line) => line.hasContent)
           .map((line) => line.toDraftJson())
@@ -781,6 +801,8 @@ class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
   }
 
   Future<void> _submit() async {
+    if (_isSubmitting) return;
+
     final activeLines = _lines
         .where((line) => !_isBlankLine(line))
         .toList(growable: false)
@@ -802,6 +824,7 @@ class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
     }
 
     final request = CreateLabelDocumentRequest(
+      clientRequestId: _clientRequestId,
       lines: activeLines
           .map(
             (line) => CreateLabelDocumentLine(
@@ -811,13 +834,19 @@ class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
           .toList(growable: false),
     );
 
-    final completed = await TerminalCreateSubmitScope.submit(
-      context,
-      request,
-      prepare: _draftSession.complete,
-    );
-    if (!completed) {
-      _draftSession.resumeAfterFailedSubmit();
+    _isSubmitting = true;
+    var completed = false;
+    try {
+      completed = await TerminalCreateSubmitScope.submit(
+        context,
+        request,
+        prepare: _draftSession.complete,
+      );
+    } finally {
+      if (!completed) {
+        _isSubmitting = false;
+        _draftSession.resumeAfterFailedSubmit();
+      }
     }
   }
 

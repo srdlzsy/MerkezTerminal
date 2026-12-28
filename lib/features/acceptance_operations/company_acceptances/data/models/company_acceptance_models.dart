@@ -14,6 +14,7 @@ class CompanyAcceptanceCreateRequest {
     required this.lines,
     this.autoCreateReturnForPartialAcceptance = true,
     this.clientRequestId,
+    this.checkSimilarReceipt = true,
     this.forceCreateNew = false,
     this.officialDocumentKind,
     this.officialDocumentNo,
@@ -33,11 +34,36 @@ class CompanyAcceptanceCreateRequest {
   final bool autoCreateReturnForPartialAcceptance;
   final List<CompanyAcceptanceCreateLine> lines;
   final String? clientRequestId;
+  final bool checkSimilarReceipt;
   final bool forceCreateNew;
   final String? officialDocumentKind;
   final String? officialDocumentNo;
   final DateTime? officialDocumentDate;
   final String? officialDocumentEttn;
+
+  // Approval belongs only to this POST. Drafts always start with the check on.
+  CompanyAcceptanceCreateRequest forConfirmedSeparateDelivery() {
+    return CompanyAcceptanceCreateRequest(
+      customerCode: customerCode,
+      movementDate: movementDate,
+      documentDate: documentDate,
+      documentSerie: documentSerie,
+      documentOrderNo: documentOrderNo,
+      deliverer: deliverer,
+      receiver: receiver,
+      description: description,
+      allowOrderOverReceiving: allowOrderOverReceiving,
+      autoCreateReturnForPartialAcceptance:
+          autoCreateReturnForPartialAcceptance,
+      lines: lines,
+      clientRequestId: clientRequestId,
+      officialDocumentKind: officialDocumentKind,
+      officialDocumentNo: officialDocumentNo,
+      officialDocumentDate: officialDocumentDate,
+      officialDocumentEttn: officialDocumentEttn,
+      checkSimilarReceipt: false,
+    );
+  }
 
   JsonMap toJson() {
     return <String, dynamic>{
@@ -48,6 +74,7 @@ class CompanyAcceptanceCreateRequest {
       'documentOrderNo': documentOrderNo,
       if (clientRequestId != null && clientRequestId!.trim().isNotEmpty)
         'clientRequestId': clientRequestId!.trim(),
+      'checkSimilarReceipt': checkSimilarReceipt,
       if (forceCreateNew) 'forceCreateNew': true,
       if (officialDocumentKind != null &&
           officialDocumentKind!.trim().isNotEmpty)

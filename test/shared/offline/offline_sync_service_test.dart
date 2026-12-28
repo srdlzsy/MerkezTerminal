@@ -1005,6 +1005,169 @@ void main() {
     },
   );
 
+  group('similar receipt', () {
+    const warning = ApiException(
+      statusCode: 409,
+      title: 'Benzer mal kabul',
+      detail: 'Önceki belge ABC.1001',
+      errorCode: 'COMPANY_RECEIVING_SIMILAR_RECEIPT',
+      recommendedAction: 'EditAndRetry',
+      retryable: false,
+    );
+    final request = _buildCompanyAcceptanceRequest(clientRequestId: 'same-id');
+
+    Future<CompanyAcceptanceSubmissionResult> submit(
+      SeparateDeliveryConfirmation confirm,
+    ) => service.submitCompanyAcceptance(
+      accessToken: 'token',
+      userId: 'user-1',
+      warehouseNo: '110',
+      request: request,
+      confirmSeparateDelivery: confirm,
+    );
+
+    test(
+      'only confirmation changes the flag, keeping all document fields',
+      () async {
+        companyAcceptanceRepository.createError = warning;
+        final result = await submit((detail) async {
+          expect(detail, warning.detail);
+          expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
+          expect(companyAcceptanceRepository.createCallCount, 1);
+          companyAcceptanceRepository.createError = null;
+          return true;
+        });
+        expect(result.status, OfflineSubmissionStatus.synced);
+        final posts = companyAcceptanceRepository.posts;
+        expect(posts.first['checkSimilarReceipt'], isTrue);
+        expect(posts.first.containsKey('forceCreateNew'), isFalse);
+        expect(posts, [
+          request.toJson(),
+          {...request.toJson(), 'checkSimilarReceipt': false},
+        ]);
+        expect(companyAcceptanceRepository.fetchOfflineSyncStatusCallCount, 0);
+        expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
+      },
+    );
+
+    test('cancel and repeated warnings never poll or loop', () async {
+      companyAcceptanceRepository.createError = warning;
+      var confirmations = 0;
+      for (final answer in [false, true]) {
+        await expectLater(
+          submit((_) async {
+            confirmations++;
+            return answer;
+          }),
+          throwsA(same(warning)),
+        );
+      }
+      expect(confirmations, 2);
+      expect(
+        companyAcceptanceRepository.posts.map((p) => p['checkSimilarReceipt']),
+        [true, true, false],
+      );
+      expect(companyAcceptanceRepository.fetchOfflineSyncStatusCallCount, 0);
+      expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
+    });
+
+    test(
+      'official document conflicts still stop the confirmed attempt',
+      () async {
+        const conflict = ApiException(
+          statusCode: 409,
+          title: 'Belge daha önce kaydedildi',
+          errorCode: 'MIKRO_OFFICIAL_DOCUMENT_ALREADY_RECEIVED',
+          recommendedAction: 'RefreshList',
+          retryable: false,
+        );
+        companyAcceptanceRepository.createError = warning;
+        await expectLater(
+          submit((_) async {
+            companyAcceptanceRepository.createError = conflict;
+            return true;
+          }),
+          throwsA(same(conflict)),
+        );
+        await expectLater(
+          submit((_) => fail('Unexpected confirmation')),
+          throwsA(same(conflict)),
+        );
+        expect(companyAcceptanceRepository.createCallCount, 3);
+        expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
+      },
+    );
+
+    test(
+      'offline warning stays unsent on reconnect until manual confirmation',
+      () async {
+        companyAcceptanceRepository.createError = warning;
+        final draft = _buildCompanyAcceptanceDraft(
+          clientRequestId: 'offline-id',
+        );
+        final result = await service.syncCompanyAcceptanceDraft(
+          accessToken: 'token',
+          draft: draft,
+          confirmSeparateDelivery: (_) => fail('Background confirmation'),
+        );
+        expect(result.status, OfflineDraftSyncResultStatus.deferred);
+        final saved = OfflineCompanyAcceptanceDraft.fromJson(
+          offlineCompanyAcceptanceRepository.savedDrafts.single.toJson(),
+        );
+        expect(saved.hasBeenSubmitted, isFalse);
+        expect(saved.status, OfflineRecordStatus.pending);
+        expect(saved.lastError, contains(warning.detail!));
+        expect(saved.retryNotBefore, isNull);
+        expect(
+          saved.toCreateRequest().toJson(),
+          draft.toCreateRequest().toJson(),
+        );
+        await service.syncPending(
+          accessToken: 'token',
+          userId: 'user-1',
+          warehouseNo: '110',
+        );
+        await service.syncCompanyAcceptanceDraft(
+          accessToken: 'token',
+          draft: saved,
+          statusCheckOnly: true,
+        );
+        await service.syncCompanyAcceptanceDraft(
+          accessToken: 'token',
+          draft: saved,
+        );
+        expect(companyAcceptanceRepository.createCallCount, 1);
+        expect(companyAcceptanceRepository.fetchOfflineSyncStatusCallCount, 0);
+
+        final retry = await service.syncCompanyAcceptanceDraft(
+          accessToken: 'token',
+          draft: saved,
+          manualRetry: true,
+          confirmSeparateDelivery: (detail) async {
+            expect(detail, warning.detail);
+            expect(
+              offlineCompanyAcceptanceRepository
+                  .savedDrafts
+                  .single
+                  .hasBeenSubmitted,
+              isFalse,
+            );
+            companyAcceptanceRepository.createError = null;
+            return true;
+          },
+        );
+        expect(retry.status, OfflineDraftSyncResultStatus.synced);
+        final body = draft.toCreateRequest().toJson();
+        expect(companyAcceptanceRepository.posts, [
+          body,
+          body,
+          {...body, 'checkSimilarReceipt': false},
+        ]);
+        expect(offlineCompanyAcceptanceRepository.savedDrafts, isEmpty);
+      },
+    );
+  });
+
   test('submitCompanyAcceptance persists snapshot before POST', () async {
     var snapshotWasPresentDuringCreate = false;
     companyAcceptanceRepository.onCreate = () {
@@ -1696,6 +1859,7 @@ class _FakeOfflineInventoryCountsRepository
 class _FakeCompanyAcceptancesRepository
     implements CompanyAcceptancesRepository {
   ApiException? createError;
+  final posts = <Map<String, dynamic>>[];
   CompanyAcceptanceCreateResult? createResult;
   ApiException? offlineSyncError;
   CompanyAcceptanceOfflineSyncStatus? offlineSyncStatus;
@@ -1711,6 +1875,7 @@ class _FakeCompanyAcceptancesRepository
     required String accessToken,
     required CompanyAcceptanceCreateRequest request,
   }) async {
+    posts.add(request.toJson());
     createCallCount += 1;
     lastCreateClientRequestId = request.clientRequestId;
     onCreate?.call();

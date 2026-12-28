@@ -155,8 +155,9 @@ class CompanyAcceptancesController extends ChangeNotifier
   }
 
   Future<CompanyAcceptanceCreateResult?> createAcceptance(
-    CompanyAcceptanceCreateRequest request,
-  ) async {
+    CompanyAcceptanceCreateRequest request, {
+    SeparateDeliveryConfirmation? confirmSeparateDelivery,
+  }) async {
     if (_isCreating) {
       return null;
     }
@@ -166,9 +167,13 @@ class CompanyAcceptancesController extends ChangeNotifier
     notifySafely();
 
     try {
-      final result = await _repository.createAcceptance(
-        accessToken: _accessToken,
+      final result = await createWithReceiptCheck(
         request: request,
+        confirmSeparateDelivery: confirmSeparateDelivery,
+        send: (attempt) => _repository.createAcceptance(
+          accessToken: _accessToken,
+          request: attempt,
+        ),
       );
 
       _isCreating = false;

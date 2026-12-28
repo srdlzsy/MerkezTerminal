@@ -1,4 +1,5 @@
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
+import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/models/company_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/company_movements/shared/data/models/company_movement_models.dart';
 import 'package:furpa_merkez_terminal/features/order_operations/given_company_orders/data/models/given_company_order_models.dart';
@@ -7,6 +8,12 @@ import 'package:furpa_merkez_terminal/shared/data/barcode_resolution_repository.
 import 'package:furpa_merkez_terminal/shared/data/search_lookup_models.dart';
 import 'package:furpa_merkez_terminal/shared/offline/mobile_safe_write_recheck.dart';
 import 'package:furpa_merkez_terminal/shared/offline/offline_sync_status.dart';
+
+typedef SeparateDeliveryConfirmation = Future<bool> Function(String detail);
+
+bool isSimilarReceiptWarning(ApiException error) =>
+    error.statusCode == 409 &&
+    error.errorCode == 'COMPANY_RECEIVING_SIMILAR_RECEIPT';
 
 abstract class CompanyAcceptancesRepository {
   Future<List<CompanyMovementListItem>> fetchAcceptances({
@@ -54,6 +61,29 @@ abstract class CompanyAcceptancesRepository {
     required String accessToken,
     required BarcodeResolutionRequest request,
   });
+}
+
+Future<CompanyAcceptanceCreateResult> createWithReceiptCheck({
+  required CompanyAcceptanceCreateRequest request,
+  required Future<CompanyAcceptanceCreateResult> Function(
+    CompanyAcceptanceCreateRequest request,
+  )
+  send,
+  SeparateDeliveryConfirmation? confirmSeparateDelivery,
+}) async {
+  try {
+    return await send(request);
+  } on ApiException catch (error) {
+    if (!isSimilarReceiptWarning(error) ||
+        !request.checkSimilarReceipt ||
+        confirmSeparateDelivery == null) {
+      rethrow;
+    }
+    final detail = ApiException.userFacingDetail(409, error.detail);
+    if (!await confirmSeparateDelivery(detail ?? error.message)) rethrow;
+
+    return send(request.forConfirmedSeparateDelivery());
+  }
 }
 
 class ApiCompanyAcceptancesRepository

@@ -673,6 +673,91 @@ void main() {
     expect(find.text('Mikro Kaydini Dogrula'), findsNothing);
   });
 
+  testWidgets(
+    'similar receipt requires explicit confirmation after offline cancel',
+    (tester) async {
+      final local = _FakeOfflineCompanyAcceptancesRepository();
+      final remote = _SimilarReceiptRepository();
+      final request = _buildCompanyAcceptanceRequest();
+      local.drafts.add(
+        OfflineCompanyAcceptanceDraft.fromCreateRequest(
+          request,
+          userId: 'u1',
+          warehouseNo: '110',
+          customerDisplayName: 'Test Cari',
+          createdAt: DateTime(2026, 10, 20),
+          status: OfflineRecordStatus.pending,
+          lastSyncAttemptAt: null,
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: OfflineCompanyAcceptancesPage(
+              offlineRepository: local,
+              onlineRepository: remote,
+              ordersRepository: _FakeGivenCompanyOrdersRepository(),
+              accessToken: 'token',
+              offlineSyncService: OfflineSyncService(
+                inventoryRepository: _FakeInventoryCountsRepository(),
+                companyAcceptanceRepository: remote,
+                offlineInventoryRepository:
+                    _FakeOfflineInventoryCountsRepository(),
+                offlineCompanyAcceptanceRepository: local,
+              ),
+              mobileCustomerCatalogRepository:
+                  MobileCustomerCatalogLocalRepository(
+                    database: MemoryLocalDatabase(),
+                  ),
+              mobileProductCatalogRepository:
+                  MobileProductCatalogLocalRepository(
+                    database: MemoryLocalDatabase(),
+                  ),
+              currentUserId: 'u1',
+              defaultWarehouseNo: '110',
+              userWarehouseName: 'TEST DEPO',
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> send() async {
+        final button = find.text('Sunucuya Gonder');
+        await tester.ensureVisible(button);
+        await tester.pumpAndSettle();
+        await tester.tap(button);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(
+          find.descendant(
+            of: find.byType(AlertDialog),
+            matching: find.textContaining('Önceki belge F53.6005'),
+          ),
+          findsOneWidget,
+        );
+        expect(local.drafts.single.hasBeenSubmitted, isFalse);
+      }
+
+      await send();
+      await tester.tap(find.text('Vazgeç'));
+      await tester.pumpAndSettle();
+      expect(remote.posts, [request.toJson()]);
+      expect(local.drafts.single.toCreateRequest().toJson(), request.toJson());
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      await send();
+      await tester.tap(find.text('Ayrı teslimat, kaydet'));
+      await tester.pumpAndSettle();
+      expect(remote.posts, [
+        request.toJson(),
+        request.toJson(),
+        {...request.toJson(), 'checkSimilarReceipt': false},
+      ]);
+      expect(local.drafts, isEmpty);
+    },
+  );
+
   testWidgets('shows normal save when server never received the draft', (
     tester,
   ) async {
@@ -1181,6 +1266,29 @@ class _FakeOfflineCompanyAcceptancesRepository
     drafts
       ..removeWhere((item) => item.id == draft.id)
       ..add(draft);
+  }
+}
+
+class _SimilarReceiptRepository extends _FakeCompanyAcceptancesRepository {
+  final posts = <Map<String, dynamic>>[];
+
+  @override
+  Future<CompanyAcceptanceCreateResult> createAcceptance({
+    required String accessToken,
+    required CompanyAcceptanceCreateRequest request,
+  }) async {
+    posts.add(request.toJson());
+    if (request.checkSimilarReceipt) {
+      throw const ApiException(
+        statusCode: 409,
+        title: 'Benzer mal kabul',
+        detail: 'Önceki belge F53.6005',
+        errorCode: 'COMPANY_RECEIVING_SIMILAR_RECEIPT',
+        recommendedAction: 'EditAndRetry',
+        retryable: false,
+      );
+    }
+    return CompanyAcceptanceCreateResult.fromJson(request.toJson());
   }
 }
 

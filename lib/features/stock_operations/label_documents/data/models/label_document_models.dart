@@ -1,12 +1,15 @@
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
 
 class CreateLabelDocumentRequest {
-  const CreateLabelDocumentRequest({required this.lines});
+  const CreateLabelDocumentRequest({required this.lines, this.clientRequestId});
 
   final List<CreateLabelDocumentLine> lines;
+  final String? clientRequestId;
 
   JsonMap toJson() {
     return <String, dynamic>{
+      if (clientRequestId?.trim().isNotEmpty == true)
+        'clientRequestId': clientRequestId!.trim(),
       'lines': lines.map((item) => item.toJson()).toList(growable: false),
     };
   }

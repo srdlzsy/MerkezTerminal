@@ -24,6 +24,7 @@ Bu dokuman, mevcut backend durumuna gore frontend/UI tasarimi ve entegrasyonu ic
 Son hedefli kontrol: 2026-11-11. Kayitli 810 method/route ve 770 JSON modeli koddan uretilen sozlesmeyle; auth, CORS, dogrudan IIS barindirma, Mikro create/readback, firma e-irsaliye, guvenli retry, terminal sozlesme kopyalari, worker heartbeat/backlog ve veritabani izleme anlatimlari kaynak kod ve Production ayarlariyla karsilastirildi.
 Tum kayitli endpointlerin route, method, request/response ve yetki metadata referansi: [API Sozlesme Referansi](API_SOZLESME_REFERANSI.md). Makine formati: [OpenAPI Sozlesmesi](API_SOZLESMESI.json). Bu referans test ile koddan uretilir; anlatimdaki orneklerin yerine tam alan/alias listesi icin kullanilir.
 Kasa, POS/PAV, banka katalogu ve icmal ekraninin veri kaynaklari icin: [Kasa, POS, Banka ve Icmal Veri Akisi](KASA_POS_BANKA_ICMAL_VERI_AKISI.md).
+Et parcalama icin depo/birim kapsamli fiyat secimi, iskontolu maliyet, kalici hesap plani ve eski kayit uyumlulugu: [Et Parcalama Maliyet ve Tekrar Deneme Kurallari](ET_PARCALAMA_MALIYET_VE_TEKRAR_DENEME.md).
 Bu kontrol tum endpointlerin uctan uca canli onayi degildir. Yayin oncesi migration, acik riskler ve smoke testleri icin [Canliya Gecis Kontrol Listesi](CANLIYA_GECIS_KONTROL_LISTESI.md) kullanilmalidir.
 
 ## Firma Siparisi Onay Listesi
@@ -17336,7 +17337,10 @@ Liste davranisi:
   - `Status` -> `status`, `statusCode`, `envelopeStatusCode` icinde contains
   - `InvoiceType`, `EnvelopeIdentifier`, `OrderDocumentId`, `Message` -> contains
   - `Any` veya bos `SearchField` -> temel metin alanlari + tarih/toplam yakalarsa exact karsilastirma
-- paging limiti kaldirilmistir; endpoint tarih/processed/printed/search sonucunun tamamini doner, response'ta `pageNumber=1` ve `pageSize=totalCount` gelir
+- `paginate` verilmezse veya `false` ise sonuçların tamamı döner. Bu modda `pageNumber=1` ve `pageSize=totalCount` olur.
+- `paginate=true&page=1&pageSize=200` ile sunucu yalnız istenen sayfayı döner. Sayfalar 1'den başlar. Sayfa boyutu 1–500 arasındadır ve varsayılanı 50'dir. `totalCount` tüm eşleşmeleri sayar.
+- Angular ilk istekte 200 kayıt getirir. Tutarlar, tablo içi filtreler, sıralama ve toplu seçim o sayfa için geçerlidir. **Tümünü getir** aynı sorguyu sayfalama olmadan çalıştırır.
+- `checkMikroStatus=true` olduğunda UUID, belge no ve seri/sıra eşleşmeleri korunur. Sayfalar aynı tarih aralığını kullanır.
 - bu, WinUI'daki `invoiceList` / `filteredList` mantiginin API karsiligidir
 - eski WinUI'daki Excel export davranisi bu endpoint grubuna server-side olarak tasinmamistir; export ihtiyaci varsa UI kendi yukledigi veriyi kullanmali veya ayrica export endpoint'i tasarlanmalidir
 
@@ -26105,6 +26109,20 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | PUT | `/api/ayar-islemleri/yeni-kasa-yonetimi/odeme-yontemleri` | JWT + ayar-islemleri.yeni-kasa-yonetimi.odeme-yontemleri + ayar-islemleri.yeni-kasa-yonetimi.update | body: request / UpdateYeniKasaPaymentMethodRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
 | GET | `/api/ayar-islemleri/yeni-kasa-yonetimi/odeme-yontemleri/lookups` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.odeme-yontemleri |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: YeniKasaPaymentMethodLookupsDto |
 | PUT | `/api/ayar-islemleri/yeni-kasa-yonetimi/odeme-yontemleri/siralama` | JWT + ayar-islemleri.yeni-kasa-yonetimi.odeme-yontemleri + ayar-islemleri.yeni-kasa-yonetimi.update | body: request / UpdatePaymentMethodsOrderRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
+| GET | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: PromotionCatalog |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-create + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list | body: request / PromotionInput (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: PromotionItem |
+| PUT | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/haric` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-haric + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list | body: request / PromotionBlockChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/musteri-gruplari` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.musteri-gruplari + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list | query: id / integer (int32)<br>body: request / PromotionGroupChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: Int32 |
+| GET | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/musteri-gruplari/{id}` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.musteri-gruplari + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list | path: id / integer (int32) (zorunlu)<br>query: q / string<br>query: offset / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: List&lt;PromotionMember&gt; |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/musteri-gruplari/{id}/arsivle` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.musteri-gruplari + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list | path: id / integer (int32) (zorunlu)<br>body: request / PromotionChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/urun-gruplari` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list + ayar-islemleri.yeni-kasa-yonetimi.urun-gruplari | query: id / integer (int32)<br>body: request / PromotionGroupChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: Int32 |
+| GET | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/urun-gruplari/{id}` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list + ayar-islemleri.yeni-kasa-yonetimi.urun-gruplari | path: id / integer (int32) (zorunlu)<br>query: q / string<br>query: offset / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: List&lt;PromotionMember&gt; |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/urun-gruplari/{id}/arsivle` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list + ayar-islemleri.yeni-kasa-yonetimi.urun-gruplari | path: id / integer (int32) (zorunlu)<br>body: request / PromotionChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
+| GET | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/urunler` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list | query: q / string<br>query: blocked / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: List&lt;PromotionProduct&gt; |
+| PUT | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/{id}` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-update | path: id / integer (int32) (zorunlu)<br>body: request / PromotionInput (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: PromotionItem |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/{id}/arsivle` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-delete + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list | path: id / integer (int32) (zorunlu)<br>body: request / PromotionChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/{id}/durdur` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-publish | path: id / integer (int32) (zorunlu)<br>body: request / PromotionChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
+| POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/promosyonlar/{id}/yayinla` | JWT + ayar-islemleri.yeni-kasa-yonetimi.list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-list + ayar-islemleri.yeni-kasa-yonetimi.promosyon-publish | path: id / integer (int32) (zorunlu)<br>body: request / PromotionChange (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>204: bildirilmemis |
 | GET | `/api/ayar-islemleri/yeni-kasa-yonetimi/stok-ara` | JWT + ayar-islemleri.yeni-kasa-yonetimi.hizli-tuslar + ayar-islemleri.yeni-kasa-yonetimi.list | query: q / string<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyList&lt;YeniKasaStockLookupDto&gt; |
 | POST | `/api/ayar-islemleri/yeni-kasa-yonetimi/sync-push` | JWT + ayar-islemleri.yeni-kasa-yonetimi.genel-ayarlar + ayar-islemleri.yeni-kasa-yonetimi.update |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: SyncPushResultDto |
 | GET | `/api/ayar-islemleri/yeni-kasa-yonetimi/urun-gorsel/{inventoryCode}` | Anonim | path: inventoryCode / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: bildirilmemis<br>404: ProblemDetails |
@@ -26137,6 +26155,10 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/firma-siparisleri` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.company-order-view | query: DocumentSerie / string (zorunlu)<br>query: DocumentOrderNo / integer (int32)<br>query: OrderType / integer (int32)<br>query: OrderKind / integer (int32)<br>query: WarehouseNo / integer (int32)<br>query: CustomerCode / string<br>query: HardDelete / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyOrderDocumentDto<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/firma-siparisleri` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.company-order-manage | body: request / UpdateCompanyOrderDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyOrderDocumentUpdateResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/firma-siparisleri/eslesmeler` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.company-order-view | query: DocumentSerie / string (zorunlu)<br>query: DocumentOrderNo / integer (int32)<br>query: OrderType / integer (int32)<br>query: OrderKind / integer (int32)<br>query: WarehouseNo / integer (int32)<br>query: CustomerCode / string<br>query: HardDelete / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;CompanyOrderDocumentDto&gt;<br>400: ProblemDetails |
+| POST | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/fiyat-degisiklikleri` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-manage + duzeltme-islemleri.mikro-evrak-duzenleme.price-view | body: request / PriceChangeRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: PriceChangeResult<br>400: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/fiyat-degisiklikleri/gecmis/{stockCode}` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-history-view + duzeltme-islemleri.mikro-evrak-duzenleme.price-view | path: stockCode / string (zorunlu)<br>query: warehouseNo / integer (int32)<br>query: priceListNo / integer (int32)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: PriceHistoryItem[]<br>400: ProblemDetails |
+| POST | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/fiyat-degisiklikleri/onizleme` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-manage + duzeltme-islemleri.mikro-evrak-duzenleme.price-view | body: request / PriceChangeRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: PriceChangeResult<br>400: ProblemDetails |
+| GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/fiyat-degisiklikleri/secenekler` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-view |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: PriceOptions<br>400: ProblemDetails |
 | GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/sayim-sonuclari` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.inventory-count-view | query: WarehouseNo / integer (int32)<br>query: DocumentNo / integer (int32)<br>query: DocumentDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: InventoryCountDocumentDto<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/sayim-sonuclari` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.inventory-count-manage | body: request / UpdateInventoryCountDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: InventoryCountDocumentUpdateResponse<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/sayim-sonuclari/eslesmeler` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.inventory-count-view | query: WarehouseNo / integer (int32)<br>query: DocumentNo / integer (int32) (zorunlu)<br>query: DocumentDate / string (date-time) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;InventoryCountDocumentDto&gt;<br>400: ProblemDetails |
@@ -26151,10 +26173,10 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/depolar/toplu` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.stock-card-manage | path: stockCode / string (zorunlu)<br>body: request / StockCardWarehouseBulkPatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: StockCardWarehouseBulkUpdateResponse<br>400: ProblemDetails<br>404: ProblemDetails |
 | DELETE | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/depolar/{warehouseNo}` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.stock-card-manage | path: stockCode / string (zorunlu)<br>path: warehouseNo / integer (int32) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MikroDocumentDeleteResponse<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/depolar/{warehouseNo}` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.stock-card-manage | path: stockCode / string (zorunlu)<br>path: warehouseNo / integer (int32) (zorunlu)<br>body: request / StockCardWarehousePatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: StockCardWarehouseUpdateResponse<br>400: ProblemDetails<br>404: ProblemDetails |
-| GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.stock-card-view | path: stockCode / string (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;StockSalesPriceDto&gt;<br>400: ProblemDetails<br>404: ProblemDetails |
-| PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari/toplu` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.stock-card-manage | path: stockCode / string (zorunlu)<br>body: request / StockSalesPriceBulkUpsertHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: StockSalesPriceBulkUpsertResponse<br>400: ProblemDetails<br>404: ProblemDetails |
-| DELETE | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari/{warehouseNo}` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.stock-card-manage | path: stockCode / string (zorunlu)<br>path: warehouseNo / integer (int32) (zorunlu)<br>query: PriceListNo / integer (int32)<br>query: PaymentPlanNo / integer (int32)<br>query: UnitPointer / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MikroDocumentDeleteResponse<br>400: ProblemDetails<br>404: ProblemDetails |
-| PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari/{warehouseNo}` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.stock-card-manage | path: stockCode / string (zorunlu)<br>path: warehouseNo / integer (int32) (zorunlu)<br>body: request / StockSalesPriceUpsertHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: StockSalesPriceUpsertResponse<br>400: ProblemDetails<br>404: ProblemDetails |
+| GET | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-view | path: stockCode / string (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;StockSalesPriceDto&gt;<br>400: ProblemDetails<br>404: ProblemDetails |
+| PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari/toplu` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-bulk-manage + duzeltme-islemleri.mikro-evrak-duzenleme.price-manage + duzeltme-islemleri.mikro-evrak-duzenleme.price-view | path: stockCode / string (zorunlu)<br>body: request / StockSalesPriceBulkUpsertHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: StockSalesPriceBulkUpsertResponse<br>400: ProblemDetails<br>404: ProblemDetails |
+| DELETE | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari/{warehouseNo}` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-delete + duzeltme-islemleri.mikro-evrak-duzenleme.price-view | path: stockCode / string (zorunlu)<br>path: warehouseNo / integer (int32) (zorunlu)<br>query: ExpectedGuid / string (uuid)<br>query: ExpectedUpdatedAt / string (date-time)<br>query: PriceListNo / integer (int32)<br>query: PaymentPlanNo / integer (int32)<br>query: UnitPointer / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MikroDocumentDeleteResponse<br>400: ProblemDetails<br>404: ProblemDetails |
+| PUT | `/api/duzeltme-islemleri/mikro-evrak-duzenleme/stok-kartlari/{stockCode}/satis-fiyatlari/{warehouseNo}` | JWT + duzeltme-islemleri.mikro-evrak-duzenleme.price-manage + duzeltme-islemleri.mikro-evrak-duzenleme.price-view | path: stockCode / string (zorunlu)<br>path: warehouseNo / integer (int32) (zorunlu)<br>body: request / StockSalesPriceUpsertHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: StockSalesPriceUpsertResponse<br>400: ProblemDetails<br>404: ProblemDetails |
 | GET | `/api/entegrasyon-islemleri/hks/operations` | JWT + entegrasyon-islemleri.hks.page |  | 200: IReadOnlyCollection&lt;HksOperationDto&gt; |
 | POST | `/api/entegrasyon-islemleri/hks/operations/{code}` | JWT + entegrasyon-islemleri.hks.page | path: code / string (zorunlu)<br>body: request / JsonElement (zorunlu) |  |
 | GET | `/api/entegrasyon-islemleri/pos-muhasebe-aktarimi` | JWT + entegrasyon-islemleri.pos-muhasebe-aktarimi.list | query: StartDate / string (date-time)<br>query: EndDate / string (date-time)<br>query: WarehouseNo / integer (int32)<br>query: OnlyPending / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: PosAccountingOverviewDto<br>400: ProblemDetails |
@@ -26180,6 +26202,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/entegrasyon-islemleri/pos-muhasebe-aktarimi/z-raporlari/{totalId}` | JWT + entegrasyon-islemleri.pos-muhasebe-aktarimi.detail | path: totalId / integer (int32) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ZReportDetailDto<br>404: ProblemDetails |
 | GET | `/api/entegrasyon-islemleri/trendyol-go` | JWT + entegrasyon-islemleri.trendyol-go.page |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoConnectionStatusDto |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/batch-workflows` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.workflows-view | query: take / integer (int32)<br>query: historySkip / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoBatchWorkflowDto&gt; |
+| POST | `/api/entegrasyon-islemleri/trendyol-go/branch-connection-checks` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.management-view | body: request / TrendyolGoBranchConnectionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoBranchConnectionResult&gt; |
 | POST | `/api/entegrasyon-islemleri/trendyol-go/branch-pos-sync-tasks/{taskId}/retry` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.workflows-manage | path: taskId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoBranchPosSyncTaskDto |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/brands` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.catalog-view | query: page / integer (int32)<br>query: size / integer (int32)<br>query: name / string | 401: ProblemDetails<br>403: ProblemDetails |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/bulk-dispatch-stores` | JWT + entegrasyon-islemleri.trendyol-go.page |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoStoreMappingDto&gt; |
@@ -26222,7 +26245,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | PUT | `/api/entegrasyon-islemleri/trendyol-go/packages/{packageId}/mark-alternative` | JWT + entegrasyon-islemleri.trendyol-go.orders-manage | path: packageId / string (zorunlu)<br>body: payload / JsonElement (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails |
 | PUT | `/api/entegrasyon-islemleri/trendyol-go/packages/{packageId}/picked` | JWT + entegrasyon-islemleri.trendyol-go.orders-manage | path: packageId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: JsonElement<br>204: bildirilmemis |
 | POST | `/api/entegrasyon-islemleri/trendyol-go/price-stock/direct-dispatch` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.price-stock-manage | body: request / TrendyolGoDirectPriceStockDispatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoDirectPriceStockDispatchResult |
-| GET | `/api/entegrasyon-islemleri/trendyol-go/price-stock/direct-preview` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.price-stock-view | query: storeId / integer (int64)<br>query: mode / string<br>query: sinceDate / string (date-time)<br>query: onlyFlaggedChanged / boolean<br>query: search / string<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoDirectPriceStockPreview |
+| GET | `/api/entegrasyon-islemleri/trendyol-go/price-stock/direct-preview` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.price-stock-view | query: storeId / integer (int64)<br>query: mode / string<br>query: sinceDate / string (date-time)<br>query: onlyFlaggedChanged / boolean<br>query: search / string<br>query: take / integer (int32)<br>query: syncWebProductPrices / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoDirectPriceStockPreview |
 | POST | `/api/entegrasyon-islemleri/trendyol-go/price-stock/dispatch` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.price-stock-manage | body: request / TrendyolGoPriceStockDispatchHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoPriceStockDispatch |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/price-stock/preview` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.price-stock-view | query: storeId / integer (int64)<br>query: view / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoPriceStockPreview |
 | POST | `/api/entegrasyon-islemleri/trendyol-go/price-stock/preview/refresh` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.price-stock-view | query: storeId / integer (int64) | 401: ProblemDetails<br>403: ProblemDetails<br>202: TrendyolGoPriceStockRefreshStatus |
@@ -26284,7 +26307,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | POST | `/api/fatura-islemleri/fatura-gonderimi/{documentSerie}/{documentOrderNo}/render` | JWT + fatura-islemleri.fatura-gonderimi.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>body: request / InvoiceSendingRenderHttpRequest | 401: ProblemDetails<br>403: ProblemDetails<br>200: InvoiceSendingDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/fatura-islemleri/fatura-gonderimi/{documentSerie}/{documentOrderNo}/return-reference` | JWT + fatura-islemleri.fatura-gonderimi.create | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>body: request / UpdateInvoiceReturnReferenceHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: UpdateInvoiceReturnReferenceResponse<br>400: ProblemDetails<br>404: ProblemDetails |
 | GET | `/api/fatura-islemleri/fatura-gonderimi/{documentSerie}/{documentOrderNo}/return-reference-candidates` | JWT + fatura-islemleri.fatura-gonderimi.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: scenario / FurpaMerkezApi.Application.Modules.FaturaIslemleri.FaturaGonderimi.InvoiceSendingScenario | 401: ProblemDetails<br>403: ProblemDetails<br>200: InvoiceReturnReferenceCandidatesResponse<br>400: ProblemDetails<br>404: ProblemDetails |
-| GET | `/api/fatura-islemleri/fatura-goruntuleme` | JWT + fatura-islemleri.fatura-goruntuleme.list | query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: ProcessedState / integer (int32)<br>query: isProcessed / integer (int32)<br>query: PrintedState / integer (int32)<br>query: isPrinted / integer (int32)<br>query: SearchField / FurpaMerkezApi.Application.Modules.FaturaIslemleri.FaturaGoruntuleme.InvoiceViewingSearchField<br>query: SearchText / string<br>query: ApplyDateFilterWithSearch / boolean<br>query: useDateFilterWithSearch / boolean<br>query: CheckMikroStatus / boolean<br>query: InvoiceId / string<br>query: invoiceNo / string<br>query: DespatchId / string<br>query: despatchNo / string<br>query: CustomerTitle / string<br>query: CustomerTcknVkn / string<br>query: tcknVkn / string<br>query: DocumentId / string<br>query: ettn / string<br>query: OrderDocumentId / string<br>query: Status / string<br>query: InvoiceType / string<br>query: MinInvoiceTotal / number (double)<br>query: MaxInvoiceTotal / number (double)<br>query: HasDespatchId / boolean<br>query: PageNumber / integer (int32)<br>query: page / integer (int32)<br>query: PageSize / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: InvoiceViewingListResponse<br>400: ProblemDetails |
+| GET | `/api/fatura-islemleri/fatura-goruntuleme` | JWT + fatura-islemleri.fatura-goruntuleme.list | query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: ProcessedState / integer (int32)<br>query: isProcessed / integer (int32)<br>query: PrintedState / integer (int32)<br>query: isPrinted / integer (int32)<br>query: SearchField / FurpaMerkezApi.Application.Modules.FaturaIslemleri.FaturaGoruntuleme.InvoiceViewingSearchField<br>query: SearchText / string<br>query: ApplyDateFilterWithSearch / boolean<br>query: useDateFilterWithSearch / boolean<br>query: CheckMikroStatus / boolean<br>query: Paginate / boolean<br>query: InvoiceId / string<br>query: invoiceNo / string<br>query: DespatchId / string<br>query: despatchNo / string<br>query: CustomerTitle / string<br>query: CustomerTcknVkn / string<br>query: tcknVkn / string<br>query: DocumentId / string<br>query: ettn / string<br>query: OrderDocumentId / string<br>query: Status / string<br>query: InvoiceType / string<br>query: MinInvoiceTotal / number (double)<br>query: MaxInvoiceTotal / number (double)<br>query: HasDespatchId / boolean<br>query: PageNumber / integer (int32)<br>query: page / integer (int32)<br>query: PageSize / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: InvoiceViewingListResponse<br>400: ProblemDetails |
 | POST | `/api/fatura-islemleri/fatura-goruntuleme/senkronize` | JWT + fatura-islemleri.fatura-goruntuleme.list | body: request / InvoiceViewingSynchronizationHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>202: InvoiceViewingSynchronizationProgressResponse<br>400: ProblemDetails<br>409: ProblemDetails |
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/senkronize/progress` | JWT + fatura-islemleri.fatura-goruntuleme.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: InvoiceViewingSynchronizationProgressResponse |
 | GET | `/api/fatura-islemleri/fatura-goruntuleme/{documentId}` | JWT + fatura-islemleri.fatura-goruntuleme.detail | path: documentId / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: FileContentResult<br>400: ProblemDetails<br>502: ProblemDetails<br>504: ProblemDetails |
@@ -26487,7 +26510,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | POST | `/api/kasa-islemleri/birlik-kart-sorgulama/guncelle` | JWT + kasa-islemleri.birlik-kart-sorgulama.update | body: request / BirlikKartSorgulamaGuncelleRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: BirlikKartGuncelleResponse<br>400: ProblemDetails |
 | POST | `/api/kasa-islemleri/birlik-kart-sorgulama/sorgula` | JWT + kasa-islemleri.birlik-kart-sorgulama.list | body: request / BirlikKartSorgulamaRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: BirlikKartSorgulamaResponse<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri` | JWT + kasa-islemleri.etiket-belgeleri.list | query: warehouseNo / integer (int32)<br>query: take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelDocumentListItemDto&gt;<br>400: ProblemDetails |
-| POST | `/api/kasa-islemleri/etiket-belgeleri` | JWT + kasa-islemleri.etiket-belgeleri.create | body: request / CreateLabelDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>201: CreateLabelDocumentResponse<br>400: ProblemDetails |
+| POST | `/api/kasa-islemleri/etiket-belgeleri` | JWT + kasa-islemleri.etiket-belgeleri.create | body: request / CreateLabelDocumentHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>201: CreateLabelDocumentResponse<br>409: ProblemDetails<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/aktif-promosyonlu-urunler` | JWT + kasa-islemleri.etiket-belgeleri.list | query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelActivePromotionProductDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/etiketler` | JWT + kasa-islemleri.etiket-belgeleri.list | query: WarehouseNo / integer (int32)<br>query: DateToGet / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelTagDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/etiket-belgeleri/fiyati-degisen-urunler` | JWT + kasa-islemleri.etiket-belgeleri.list | query: WarehouseNo / integer (int32)<br>query: DateTimeFilter / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;LabelPriceChangedProductDto&gt;<br>400: ProblemDetails |
@@ -26607,13 +26630,14 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/kasa-islemleri/manav-mal-kabul-etiket/stocks/{stockCode}` | JWT + kasa-islemleri.manav-mal-kabul-etiket.list | path: stockCode / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ManavMalKabulVeEtiketStockSuggestionDto<br>404: ProblemDetails |
 | GET | `/api/kasa-islemleri/manav-mal-kabul-etiket/suppliers` | JWT + kasa-islemleri.manav-mal-kabul-etiket.list | query: Query / string (zorunlu)<br>query: Take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;ManavMalKabulVeEtiketSupplierSuggestionDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/manav-mal-kabul-etiket/suppliers/by-name` | JWT + kasa-islemleri.manav-mal-kabul-etiket.list | query: name / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ManavMalKabulVeEtiketSupplierSuggestionDto<br>404: ProblemDetails |
-| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/anomaliler` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaAnomalyItemDto&gt;<br>400: ProblemDetails |
-| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/ciro-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaCiroOzetItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/anomaliler` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaAnomalyItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/ciro-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaCiroOzetItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/fis-detay` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: Uuid / string<br>query: BusinessDate / string (date-time)<br>query: WarehouseNo / integer (int32)<br>query: CashRegisterNo / string<br>query: ReceiptNumber / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: YeniKasaFisDetayDto<br>400: ProblemDetails<br>404: ProblemDetails |
-| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/fis-mutabakat` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaFisMutabakatItemDto&gt;<br>400: ProblemDetails |
-| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/kasa-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaKasaOzetItemDto&gt;<br>400: ProblemDetails |
-| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/odeme-tipleri` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaPaymentMethodItemDto&gt;<br>400: ProblemDetails |
-| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/saglik-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaSaglikOzetItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/fis-mutabakat` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaFisMutabakatItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/kasa-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaKasaOzetItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/odeme-tipleri` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaPaymentMethodItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/promosyon-analizi` | JWT + kasa-islemleri.yeni-kasa-analizleri.list + kasa-islemleri.yeni-kasa-analizleri.promosyon-analizi | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: List&lt;PromotionSales&gt; |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/saglik-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaSaglikOzetItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kullanici-islemleri/kullanicilar` | JWT + kullanici-islemleri.kullanicilar.manage |  | 200: IReadOnlyCollection&lt;UserDto&gt; |
 | GET | `/api/kullanici-islemleri/kullanicilar/{id}` | JWT + kullanici-islemleri.kullanicilar.manage | path: id / string (uuid) (zorunlu) | 200: UserDto<br>404: ProblemDetails |
 | PUT | `/api/kullanici-islemleri/kullanicilar/{id}` | JWT + kullanici-islemleri.kullanicilar.manage | path: id / string (uuid) (zorunlu)<br>body: request / UpdateUserBody (zorunlu) | 200: UserDto<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
@@ -26872,6 +26896,13 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | POST | `/api/siparis-islemleri/verilen-firma-siparisleri/onayla` | JWT + siparis-islemleri.verilen-firma-siparisleri.update | body: request / BatchApproveCompanyOrdersHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: BatchApproveCompanyOrdersResultDto<br>400: ProblemDetails |
 | GET | `/api/siparis-islemleri/verilen-firma-siparisleri/{documentSerie}/{documentOrderNo}` | JWT + siparis-islemleri.verilen-firma-siparisleri.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: CompanyOrderDetailDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | PUT | `/api/siparis-islemleri/verilen-firma-siparisleri/{id}` | JWT + siparis-islemleri.verilen-firma-siparisleri.update | path: id / string (zorunlu)<br>body: request / ModuleActionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>501: ModuleActionScaffoldResponse |
+| GET | `/api/stok-islemleri/et-parcalama` | JWT + stok-islemleri.et-parcalama.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time)<br>query: EndDate / string (date-time)<br>query: SourceStockCode / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: MeatBreakdownReportDto<br>400: ProblemDetails |
+| POST | `/api/stok-islemleri/et-parcalama` | JWT + stok-islemleri.et-parcalama.create | body: request / CreateMeatBreakdownHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>201: MeatBreakdownDocumentDetailDto<br>400: ProblemDetails<br>409: ProblemDetails |
+| GET | `/api/stok-islemleri/et-parcalama/kaynak-ozet` | JWT + stok-islemleri.et-parcalama.create | query: sourceStockCode / string (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MeatBreakdownSourceSummaryDto<br>400: ProblemDetails<br>404: ProblemDetails |
+| POST | `/api/stok-islemleri/et-parcalama/onizleme` | JWT + stok-islemleri.et-parcalama.create | body: request / MeatBreakdownPreviewHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MeatBreakdownPreviewDto<br>400: ProblemDetails |
+| GET | `/api/stok-islemleri/et-parcalama/sablonlar` | JWT + stok-islemleri.et-parcalama.list | query: warehouseNo / integer (int32)<br>query: includeInactive / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;MeatBreakdownTemplateDto&gt; |
+| POST | `/api/stok-islemleri/et-parcalama/sablonlar` | JWT + stok-islemleri.et-parcalama.update | body: request / SaveMeatBreakdownTemplateHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MeatBreakdownTemplateDto<br>400: ProblemDetails |
+| GET | `/api/stok-islemleri/et-parcalama/{documentSerie}/{documentOrderNo}` | JWT + stok-islemleri.et-parcalama.detail | path: documentSerie / string (zorunlu)<br>path: documentOrderNo / integer (int32) (zorunlu)<br>query: warehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: MeatBreakdownDocumentDetailDto<br>404: ProblemDetails |
 | GET | `/api/stok-islemleri/masraf-fisleri` | JWT + stok-islemleri.masraf-fisleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;StockReceiptListItemDto&gt;<br>400: ProblemDetails |
 | POST | `/api/stok-islemleri/masraf-fisleri` | JWT + stok-islemleri.masraf-fisleri.create | body: request / CreateStockReceiptHttpRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>201: CreateStockReceiptResponse<br>400: ProblemDetails |
 | GET | `/api/stok-islemleri/masraf-fisleri/offline-sync/{clientRequestId}` | JWT + stok-islemleri.masraf-fisleri.create | path: clientRequestId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: OfflineSyncStatusDto&lt;CreateStockReceiptResponse&gt;<br>404: ProblemDetails<br>409: ProblemDetails |
@@ -28023,6 +28054,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `failedCycleCount` | integer (int64) | Hayir |  |
 | `hasUnresolvedFailure` | boolean | Hayir |  |
 | `heartbeatAgeSeconds` | integer (int64) | Hayir | nullable |
+| `historicalFailureCount` | integer (int32) | Hayir |  |
 | `isCritical` | boolean | Hayir |  |
 | `isEnabled` | boolean | Hayir |  |
 | `lastAffectedRecordCount` | integer (int32) | Hayir | nullable |
@@ -28039,6 +28071,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `oldestQueuedAgeSeconds` | integer (int64) | Hayir | nullable |
 | `oldestQueuedAtUtc` | string (date-time) | Hayir | nullable |
 | `pollIntervalSeconds` | integer (int32) | Hayir | nullable |
+| `productRejectionCount` | integer (int32) | Hayir |  |
 | `queueMetricsAvailable` | boolean | Hayir |  |
 | `queuedCount` | integer (int32) | Hayir |  |
 | `recommendation` | string | Hayir | nullable |
@@ -28356,6 +28389,142 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `stockCode` | string | Hayir | nullable |
 | `stockName` | string | Hayir | nullable |
 | `unit` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.ProductOffer
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `discountType` | string | Hayir | nullable |
+| `discountedInventoryCode` | string | Hayir | nullable |
+| `discountedInventoryName` | string | Hayir | nullable |
+| `discountedQuantity` | number (double) | Hayir |  |
+| `requiredInventoryCode` | string | Hayir | nullable |
+| `requiredInventoryName` | string | Hayir | nullable |
+| `requiredQuantity` | number (double) | Hayir |  |
+| `value` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionBlockChange
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `code` | string | Hayir | nullable |
+| `listed` | boolean | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionBranch
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `id` | integer (int32) | Hayir |  |
+| `name` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionCatalog
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `branches` | FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionBranch[] | Hayir | nullable |
+| `groups` | FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionGroup[] | Hayir | nullable |
+| `items` | FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionItem[] | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionChange
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `version` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionGroup
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `id` | integer (int32) | Hayir |  |
+| `memberCount` | integer (int32) | Hayir |  |
+| `name` | string | Hayir | nullable |
+| `type` | string | Hayir | nullable |
+| `version` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionGroupChange
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `add` | string[] | Hayir | nullable |
+| `name` | string | Hayir | nullable |
+| `remove` | string[] | Hayir | nullable |
+| `type` | string | Hayir | nullable |
+| `version` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionInput
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `allBranches` | boolean | Hayir |  |
+| `branchIds` | integer (int32)[] | Hayir | nullable |
+| `code` | string | Hayir | nullable |
+| `endDate` | string (date-time) | Hayir |  |
+| `name` | string | Hayir | nullable |
+| `rule` | FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionRule | Hayir |  |
+| `startDate` | string (date-time) | Hayir |  |
+| `version` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionItem
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `campaign` | FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionInput | Hayir |  |
+| `enabled` | boolean | Hayir |  |
+| `id` | integer (int32) | Hayir |  |
+| `readOnlyReason` | string | Hayir | nullable |
+| `status` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionMember
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `code` | string | Hayir | nullable |
+| `id` | integer (int32) | Hayir |  |
+| `name` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionProduct
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `blocked` | boolean | Hayir |  |
+| `code` | string | Hayir | nullable |
+| `inventoryBlocked` | boolean | Hayir |  |
+| `listed` | boolean | Hayir |  |
+| `name` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionRule
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `discountType` | string | Hayir | nullable |
+| `discountedGroupQuantity` | number (double) | Hayir |  |
+| `discountedGroups` | integer (int32)[] | Hayir | nullable |
+| `discountedInventoryName` | string | Hayir | nullable |
+| `discountedProductCode` | string | Hayir | nullable |
+| `groups` | integer (int32)[] | Hayir | nullable |
+| `maxDiscountedQuantity` | number (double) | Hayir |  |
+| `minPurchasePrice` | number (double) | Hayir |  |
+| `minPurchaseQuantity` | number (double) | Hayir |  |
+| `minRequiredPrice` | number (double) | Hayir |  |
+| `productDiscounts` | FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.ProductOffer[] | Hayir | nullable |
+| `requiredGroupQuantity` | number (double) | Hayir |  |
+| `requiredGroups` | integer (int32)[] | Hayir | nullable |
+| `value` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.AyarIslemleri.YeniKasaYonetimi.PromotionSales
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `averageBasket` | number (double) | Hayir |  |
+| `code` | string | Hayir | nullable |
+| `discount` | number (double) | Hayir |  |
+| `gross` | number (double) | Hayir |  |
+| `name` | string | Hayir | nullable |
+| `net` | number (double) | Hayir |  |
+| `promotionId` | integer (int32) | Hayir |  |
+| `receiptCount` | integer (int32) | Hayir |  |
+| `warehouseNo` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.Common.CompanyMovements.CompanyMovementDetailDto
 
@@ -29104,6 +29273,92 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `updatedAt` | string (date-time) | Hayir |  |
 | `updatedRowCount` | integer (int32) | Hayir |  |
 
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceChangeLine
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `blockedReason` | string | Hayir | nullable |
+| `changed` | boolean | Hayir |  |
+| `created` | boolean | Hayir |  |
+| `previousCurrency` | integer (int32) | Hayir | nullable |
+| `previousPrice` | number (double) | Hayir | nullable |
+| `salesPrice` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.StockSalesPriceDto | Hayir |  |
+| `stockName` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceChangeRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `changeReason` | integer (int32) | Hayir |  |
+| `currencyType` | integer (int32) | Hayir |  |
+| `paymentPlanNo` | integer (int32) | Hayir |  |
+| `previewVersion` | string | Hayir | nullable |
+| `priceListNo` | integer (int32) | Hayir |  |
+| `products` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceInput[] | Hayir | nullable |
+| `reason` | string | Hayir | nullable |
+| `unitPointer` | integer (int32) | Hayir |  |
+| `warehouseNos` | integer (int32)[] | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceChangeResult
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `changedCount` | integer (int32) | Hayir |  |
+| `items` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceChangeLine[] | Hayir | nullable |
+| `orderNo` | integer (int32) | Hayir | nullable |
+| `previewVersion` | string | Hayir | nullable |
+| `serie` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceHistoryItem
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `applied` | boolean | Hayir |  |
+| `cancelled` | boolean | Hayir |  |
+| `changeReason` | integer (int32) | Hayir | nullable |
+| `createdAt` | string (date-time) | Hayir |  |
+| `createdBy` | integer (int32) | Hayir | nullable |
+| `currencyType` | integer (int32) | Hayir | nullable |
+| `lineNo` | integer (int32) | Hayir |  |
+| `newPrice` | number (double) | Hayir | nullable |
+| `oldCurrencyType` | integer (int32) | Hayir | nullable |
+| `oldPrice` | number (double) | Hayir | nullable |
+| `orderNo` | integer (int32) | Hayir |  |
+| `paymentPlanNo` | integer (int32) | Hayir |  |
+| `priceListNo` | integer (int32) | Hayir |  |
+| `serie` | string | Hayir | nullable |
+| `unitPointer` | integer (int32) | Hayir |  |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceInput
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `price` | number (double) | Hayir |  |
+| `stockCode` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceListOption
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `name` | string | Hayir | nullable |
+| `priceListNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceOptions
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `lists` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceListOption[] | Hayir | nullable |
+| `warehouses` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceWarehouse[] | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.PriceWarehouse
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `name` | string | Hayir | nullable |
+| `region` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
 ### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.StockCardDetailDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -29324,7 +29579,9 @@ Enum degerleri JSON sozlesmesinde bulunur.
 |---|---|---|---|
 | `failedCount` | integer (int32) | Hayir |  |
 | `items` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.StockSalesPriceBulkUpsertItemDto[] | Hayir | nullable |
+| `orderNo` | integer (int32) | Hayir | nullable |
 | `requestedCount` | integer (int32) | Hayir |  |
+| `serie` | string | Hayir | nullable |
 | `succeededCount` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.StockSalesPriceDto
@@ -29351,8 +29608,10 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
 | `created` | boolean | Hayir |  |
+| `orderNo` | integer (int32) | Hayir | nullable |
 | `previousPrice` | number (double) | Hayir | nullable |
 | `salesPrice` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.StockSalesPriceDto | Hayir |  |
+| `serie` | string | Hayir | nullable |
 | `summary` | FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.MikroDocumentUpdateSummary | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.DuzeltmeIslemleri.MikroEvrakDuzenleme.WarehouseCardDetailDto
@@ -30833,6 +31092,29 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `succeededItemCount` | integer (int32) | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
 
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBranchConnectionRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `scope` | string | Evet | minLength=1; pattern=^(trendyol\|all)$ |
+| `warehouseNos` | integer (int32)[] | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBranchConnectionResult
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `branchHost` | string | Hayir | nullable |
+| `branchName` | string | Hayir | nullable |
+| `checkedAtUtc` | string (date-time) | Hayir |  |
+| `pingMs` | integer (int64) | Hayir | nullable |
+| `pingStatus` | string | Hayir | nullable |
+| `posHost` | string | Hayir | nullable |
+| `posPort` | integer (int32) | Hayir |  |
+| `posSource` | string | Hayir | nullable |
+| `tcpMs` | integer (int64) | Hayir | nullable |
+| `tcpStatus` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBranchPosSyncTaskDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -30973,6 +31255,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `credentialsConfigured` | boolean | Hayir |  |
 | `enabled` | boolean | Hayir |  |
 | `environment` | string | Hayir | nullable |
+| `executionMode` | string | Hayir | nullable |
 | `integrationReferenceCode` | string | Hayir | nullable |
 | `managementStorageEnabled` | boolean | Hayir |  |
 | `message` | string | Hayir | nullable |
@@ -30980,6 +31263,30 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `storageModeWarning` | string | Hayir | nullable |
 | `supplierId` | integer (int64) | Hayir |  |
 | `upstreamStatusCode` | integer (int32) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoDirectOutcome
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `confirmedCount` | integer (int32) | Hayir |  |
+| `packages` | FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoDirectPackageResult[] | Hayir | nullable |
+| `posError` | string | Hayir | nullable |
+| `posRequiredCount` | integer (int32) | Hayir |  |
+| `posWrittenCount` | integer (int32) | Hayir |  |
+| `rejectedCount` | integer (int32) | Hayir |  |
+| `success` | boolean | Hayir |  |
+| `unconfirmedCount` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoDirectPackageResult
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `batchRequestId` | string | Hayir | nullable |
+| `confirmedCount` | integer (int32) | Hayir |  |
+| `error` | string | Hayir | nullable |
+| `kind` | string | Hayir | nullable |
+| `rejectedCount` | integer (int32) | Hayir |  |
+| `unconfirmedCount` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoDirectPriceStockDispatchResult
 
@@ -31034,6 +31341,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `batchRequestIds` | string[] | Hayir | nullable |
 | `catalogBatchRequestIds` | string[] | Hayir | nullable |
 | `catalogCreatedCount` | integer (int32) | Hayir |  |
+| `directOutcome` | FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoDirectOutcome | Hayir |  |
 | `errorMessage` | string | Hayir | nullable |
 | `followUpTaskIds` | string (uuid)[] | Hayir | nullable |
 | `itemCount` | integer (int32) | Hayir |  |
@@ -31078,6 +31386,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
 | `batchCount` | integer (int32) | Hayir |  |
+| `directOutcome` | FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoDirectOutcome | Hayir |  |
 | `mode` | string | Hayir | nullable |
 | `sentCount` | integer (int32) | Hayir |  |
 | `storeId` | integer (int64) | Hayir |  |
@@ -31210,9 +31519,11 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `code` | string | Hayir | nullable |
 | `countIsExact` | boolean | Hayir |  |
 | `impact` | string | Hayir | nullable |
+| `productHint` | string | Hayir | nullable |
 | `rawMessage` | string | Hayir | nullable |
 | `rawMessages` | string[] | Hayir | nullable |
 | `recommendedAction` | string | Hayir | nullable |
+| `source` | string | Hayir | nullable |
 | `title` | string | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoWorkflowStatusDto
@@ -34036,8 +34347,11 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `payments` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisOdemeSatiriDto[] | Hayir | nullable |
 | `productLineTotal` | number (double) | Hayir |  |
 | `productLines` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisUrunSatiriDto[] | Hayir | nullable |
+| `promotionDiscount` | number (double) | Hayir |  |
+| `promotionId` | integer (int32) | Hayir | nullable |
 | `receiptNumber` | string | Hayir | nullable |
 | `reconciliationItems` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisMutabakatItemDto[] | Hayir | nullable |
+| `refunds` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisIadeDto[] | Hayir | nullable |
 | `saleLineDifference` | number (double) | Hayir |  |
 | `salePaymentDifference` | number (double) | Hayir |  |
 | `saleRows` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisSatisSatiriDto[] | Hayir | nullable |
@@ -34046,6 +34360,15 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `uuid` | string | Hayir | nullable |
 | `warehouseName` | string | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisIadeDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `amount` | number (double) | Hayir |  |
+| `receiptNumber` | string | Hayir | nullable |
+| `receivedAt` | string (date-time) | Hayir | nullable |
+| `uuid` | string | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisMutabakatItemDto
 
@@ -34057,9 +34380,13 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `cashierName` | string | Hayir | nullable |
 | `issues` | string[] | Hayir | nullable |
 | `paymentLineCount` | integer (int32) | Hayir |  |
+| `paymentMethodCount` | integer (int32) | Hayir |  |
+| `paymentSummary` | string | Hayir | nullable |
 | `paymentTotal` | number (double) | Hayir |  |
 | `productLineCount` | integer (int32) | Hayir |  |
 | `productLineTotal` | number (double) | Hayir |  |
+| `promotionDiscount` | number (double) | Hayir |  |
+| `promotionId` | integer (int32) | Hayir | nullable |
 | `receiptNumber` | string | Hayir | nullable |
 | `receivedAt` | string (date-time) | Hayir | nullable |
 | `saleLineDifference` | number (double) | Hayir |  |
@@ -34092,7 +34419,10 @@ Enum degerleri JSON sozlesmesinde bulunur.
 |---|---|---|---|
 | `cashRegisterNo` | string | Hayir | nullable |
 | `cashierCode` | string | Hayir | nullable |
+| `deviceSerialNo` | string | Hayir | nullable |
+| `documentNo` | string | Hayir | nullable |
 | `id` | integer (int32) | Hayir |  |
+| `invoiceNo` | string | Hayir | nullable |
 | `marketId` | string | Hayir | nullable |
 | `receiptNumber` | string | Hayir | nullable |
 | `receivedAt` | string (date-time) | Hayir |  |
@@ -34107,10 +34437,14 @@ Enum degerleri JSON sozlesmesinde bulunur.
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
+| `barcode` | string | Hayir | nullable |
 | `id` | integer (int32) | Hayir |  |
+| `inventoryCode` | string | Hayir | nullable |
+| `inventoryName` | string | Hayir | nullable |
 | `quantity` | number (double) | Hayir |  |
 | `saleUuid` | string | Hayir | nullable |
 | `totalPrice` | number (double) | Hayir |  |
+| `unitPrice` | number (double) | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaKasaOzetItemDto
 
@@ -34125,11 +34459,13 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `giftCardTotal` | number (double) | Hayir |  |
 | `lastSaleAt` | string (date-time) | Hayir | nullable |
 | `nonCollectionPaymentTotal` | number (double) | Hayir |  |
+| `onlineTotal` | number (double) | Hayir |  |
 | `otherPaymentTotal` | number (double) | Hayir |  |
 | `paymentTotal` | number (double) | Hayir |  |
 | `receiptCount` | integer (int32) | Hayir |  |
 | `saleRowCount` | integer (int32) | Hayir |  |
 | `saleTotal` | number (double) | Hayir |  |
+| `storeCardTotal` | number (double) | Hayir |  |
 | `unknownPaymentTotal` | number (double) | Hayir |  |
 | `warehouseName` | string | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
@@ -34140,6 +34476,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 |---|---|---|---|
 | `amount` | number (double) | Hayir |  |
 | `category` | string | Hayir | nullable |
+| `collectionAmount` | number (double) | Hayir |  |
 | `isKnown` | boolean | Hayir |  |
 | `pavoMediator` | integer (int32) | Hayir | nullable |
 | `pavoType` | integer (int32) | Hayir | nullable |
@@ -34147,6 +34484,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `paymentMethodCode` | string | Hayir | nullable |
 | `paymentMethodId` | integer (int32) | Hayir | nullable |
 | `paymentMethodName` | string | Hayir | nullable |
+| `receiptCount` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaSaglikOzetItemDto
 
@@ -37715,6 +38053,218 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `warehouseNo` | integer (int32) | Hayir |  |
 | `workOrderExpenseCode` | string | Hayir | nullable |
 
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownDocumentDetailDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `byProductOutputKg` | number (double) | Hayir |  |
+| `byProductYieldPercent` | number (double) | Hayir |  |
+| `cuttingLossKg` | number (double) | Hayir |  |
+| `cuttingLossPercent` | number (double) | Hayir |  |
+| `description` | string | Hayir | nullable |
+| `documentDate` | string (date-time) | Hayir |  |
+| `documentNo` | string | Hayir | nullable |
+| `documentOrderNo` | integer (int32) | Hayir |  |
+| `documentSerie` | string | Hayir | nullable |
+| `isLowYieldWarning` | boolean | Hayir |  |
+| `lines` | FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownDocumentLineDto[] | Hayir | nullable |
+| `mainMeatOutputKg` | number (double) | Hayir |  |
+| `mainMeatYieldPercent` | number (double) | Hayir |  |
+| `movementDate` | string (date-time) | Hayir |  |
+| `sourceQuantityKg` | number (double) | Hayir |  |
+| `sourceStockCode` | string | Hayir | nullable |
+| `sourceStockName` | string | Hayir | nullable |
+| `sourceTotalCost` | number (double) | Hayir |  |
+| `sourceUnitCost` | number (double) | Hayir |  |
+| `totalOutputKg` | number (double) | Hayir |  |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+| `writeConnectionName` | string | Hayir | nullable |
+| `yieldPercent` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownDocumentLineDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `allocatedTotalCost` | number (double) | Hayir |  |
+| `allocatedUnitCost` | number (double) | Hayir |  |
+| `description` | string | Hayir | nullable |
+| `lineCategory` | string | Hayir | nullable |
+| `lineNo` | integer (int32) | Hayir |  |
+| `outputStockCode` | string | Hayir | nullable |
+| `outputStockName` | string | Hayir | nullable |
+| `quantityKg` | number (double) | Hayir |  |
+| `ratioPercent` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownListItemDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `byProductOutputKg` | number (double) | Hayir |  |
+| `cuttingLossKg` | number (double) | Hayir |  |
+| `cuttingLossPercent` | number (double) | Hayir |  |
+| `description` | string | Hayir | nullable |
+| `documentNo` | string | Hayir | nullable |
+| `documentOrderNo` | integer (int32) | Hayir |  |
+| `documentSerie` | string | Hayir | nullable |
+| `isLowYieldWarning` | boolean | Hayir |  |
+| `mainMeatOutputKg` | number (double) | Hayir |  |
+| `mainMeatYieldPercent` | number (double) | Hayir |  |
+| `movementDate` | string (date-time) | Hayir |  |
+| `outputLineCount` | integer (int32) | Hayir |  |
+| `sourceQuantityKg` | number (double) | Hayir |  |
+| `sourceStockCode` | string | Hayir | nullable |
+| `sourceStockName` | string | Hayir | nullable |
+| `sourceTotalCost` | number (double) | Hayir |  |
+| `sourceUnitCost` | number (double) | Hayir |  |
+| `totalOutputKg` | number (double) | Hayir |  |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+| `yieldPercent` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownPreviewDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `allocationMethod` | string | Hayir | nullable |
+| `byProductOutputKg` | number (double) | Hayir |  |
+| `byProductYieldPercent` | number (double) | Hayir |  |
+| `costSource` | string | Hayir | nullable |
+| `cuttingLossKg` | number (double) | Hayir |  |
+| `cuttingLossPercent` | number (double) | Hayir |  |
+| `estimatedGrossMarginPercent` | number (double) | Hayir |  |
+| `estimatedGrossProfit` | number (double) | Hayir |  |
+| `isInsufficientStockWarning` | boolean | Hayir |  |
+| `isLowYieldWarning` | boolean | Hayir |  |
+| `lines` | FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownPreviewLineDto[] | Hayir | nullable |
+| `mainMeatOutputKg` | number (double) | Hayir |  |
+| `mainMeatYieldPercent` | number (double) | Hayir |  |
+| `minExpectedYieldPercent` | number (double) | Hayir |  |
+| `requiresDescriptionForLowYield` | boolean | Hayir |  |
+| `sourceQuantityKg` | number (double) | Hayir |  |
+| `sourceStockCode` | string | Hayir | nullable |
+| `sourceStockName` | string | Hayir | nullable |
+| `sourceStockOnHandKg` | number (double) | Hayir |  |
+| `sourceTotalCost` | number (double) | Hayir |  |
+| `sourceUnitCost` | number (double) | Hayir |  |
+| `totalOutputKg` | number (double) | Hayir |  |
+| `totalSalesValue` | number (double) | Hayir |  |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+| `yieldPercent` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownPreviewLineDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `allocatedTotalCost` | number (double) | Hayir |  |
+| `allocatedUnitCost` | number (double) | Hayir |  |
+| `costSharePercent` | number (double) | Hayir |  |
+| `lineCategory` | string | Hayir | nullable |
+| `outputStockCode` | string | Hayir | nullable |
+| `outputStockName` | string | Hayir | nullable |
+| `quantityKg` | number (double) | Hayir |  |
+| `ratioPercent` | number (double) | Hayir |  |
+| `salesTotalValue` | number (double) | Hayir |  |
+| `salesUnitPrice` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownReportDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `bySourceStock` | FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownSourceYieldSummaryDto[] | Hayir | nullable |
+| `byWarehouse` | FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownWarehouseYieldSummaryDto[] | Hayir | nullable |
+| `endDate` | string (date-time) | Hayir |  |
+| `items` | FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownListItemDto[] | Hayir | nullable |
+| `lowYieldDocumentCount` | integer (int32) | Hayir |  |
+| `overallCuttingLossPercent` | number (double) | Hayir |  |
+| `overallMainMeatYieldPercent` | number (double) | Hayir |  |
+| `overallYieldPercent` | number (double) | Hayir |  |
+| `startDate` | string (date-time) | Hayir |  |
+| `totalByProductOutputKg` | number (double) | Hayir |  |
+| `totalCuttingLossKg` | number (double) | Hayir |  |
+| `totalDocumentCount` | integer (int32) | Hayir |  |
+| `totalMainMeatOutputKg` | number (double) | Hayir |  |
+| `totalOutputKg` | number (double) | Hayir |  |
+| `totalSourceCost` | number (double) | Hayir |  |
+| `totalSourceKg` | number (double) | Hayir |  |
+| `warehouseNo` | integer (int32) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownSourceSummaryDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `costSource` | string | Hayir | nullable |
+| `latestPurchaseDate` | string (date-time) | Hayir | nullable |
+| `latestPurchaseUnitCost` | number (double) | Hayir |  |
+| `sourceStockCode` | string | Hayir | nullable |
+| `sourceStockName` | string | Hayir | nullable |
+| `stockOnHandKg` | number (double) | Hayir |  |
+| `template` | FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownTemplateDto | Hayir |  |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownSourceYieldSummaryDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `averageCuttingLossPercent` | number (double) | Hayir |  |
+| `averageYieldPercent` | number (double) | Hayir |  |
+| `documentCount` | integer (int32) | Hayir |  |
+| `sourceStockCode` | string | Hayir | nullable |
+| `sourceStockName` | string | Hayir | nullable |
+| `totalCuttingLossKg` | number (double) | Hayir |  |
+| `totalOutputKg` | number (double) | Hayir |  |
+| `totalSourceCost` | number (double) | Hayir |  |
+| `totalSourceKg` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownTemplateDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `isActive` | boolean | Hayir |  |
+| `latestPurchaseDate` | string (date-time) | Hayir | nullable |
+| `latestPurchaseUnitCost` | number (double) | Hayir | nullable |
+| `lines` | FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownTemplateLineDto[] | Hayir | nullable |
+| `maxExpectedYieldPercent` | number (double) | Hayir |  |
+| `minExpectedYieldPercent` | number (double) | Hayir |  |
+| `name` | string | Hayir | nullable |
+| `notes` | string | Hayir | nullable |
+| `sourceStockCode` | string | Hayir | nullable |
+| `sourceStockName` | string | Hayir | nullable |
+| `sourceStockOnHandKg` | number (double) | Hayir | nullable |
+| `templateId` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownTemplateLineDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `currentSalesPrice` | number (double) | Hayir |  |
+| `expectedRatioPercent` | number (double) | Hayir | nullable |
+| `isActive` | boolean | Hayir |  |
+| `lineCategory` | string | Hayir | nullable |
+| `outputStockCode` | string | Hayir | nullable |
+| `outputStockName` | string | Hayir | nullable |
+| `sortOrder` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.StokIslemleri.EtParcalama.MeatBreakdownWarehouseYieldSummaryDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `averageCuttingLossPercent` | number (double) | Hayir |  |
+| `averageMainMeatYieldPercent` | number (double) | Hayir |  |
+| `averageYieldPercent` | number (double) | Hayir |  |
+| `byProductOutputKg` | number (double) | Hayir |  |
+| `documentCount` | integer (int32) | Hayir |  |
+| `lowYieldCount` | integer (int32) | Hayir |  |
+| `mainMeatOutputKg` | number (double) | Hayir |  |
+| `totalCuttingLossKg` | number (double) | Hayir |  |
+| `totalOutputKg` | number (double) | Hayir |  |
+| `totalSourceCost` | number (double) | Hayir |  |
+| `totalSourceKg` | number (double) | Hayir |  |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
 ### FurpaMerkezApi.Application.Modules.StokIslemleri.SayimSonuclari.CreateInventoryCountResponse
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -38968,6 +39518,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `changeReason` | integer (int32) | Hayir | min=0; max=255 |
 | `currencyType` | integer (int32) | Hayir | min=0; max=255 |
 | `paymentPlanNo` | integer (int32) | Hayir | min=0; max=2147483647 |
+| `previewVersion` | string | Hayir | nullable |
 | `price` | number (double) | Hayir |  |
 | `priceListNo` | integer (int32) | Hayir | min=1; max=2147483647 |
 | `unitPointer` | integer (int32) | Hayir | min=1; max=4 |
@@ -38980,6 +39531,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `changeReason` | integer (int32) | Hayir | min=0; max=255 |
 | `currencyType` | integer (int32) | Hayir | min=0; max=255 |
 | `paymentPlanNo` | integer (int32) | Hayir | min=0; max=2147483647 |
+| `previewVersion` | string | Hayir | nullable |
 | `price` | number (double) | Hayir |  |
 | `priceListNo` | integer (int32) | Hayir | min=1; max=2147483647 |
 | `unitPointer` | integer (int32) | Hayir | min=1; max=4 |
@@ -39501,6 +40053,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `search` | string | Hayir | maxLength=100; nullable |
 | `sinceDate` | string (date-time) | Hayir | nullable |
 | `storeIds` | integer (int64)[] | Hayir | nullable |
+| `syncWebProductPrices` | boolean | Hayir |  |
 | `syncWebProductStocks` | boolean | Hayir |  |
 
 ### FurpaMerkezApi.WebApi.Controllers.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoInvoiceHttpRequest
@@ -39753,6 +40306,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
+| `clientRequestId` | string (uuid) | Hayir | nullable |
 | `lines` | FurpaMerkezApi.WebApi.Controllers.Modules.KasaIslemleri.EtiketBelgeleri.CreateLabelDocumentLineHttpRequest[] | Evet |  |
 | `warehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
 
@@ -40098,6 +40652,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 |---|---|---|---|
 | `allowOrderOverReceiving` | boolean | Hayir |  |
 | `autoCreateReturnForPartialAcceptance` | boolean | Hayir |  |
+| `checkSimilarReceipt` | boolean | Hayir |  |
 | `clientRequestId` | string (uuid) | Hayir | nullable |
 | `customerCode` | string | Evet | minLength=0; maxLength=25 |
 | `deliverer` | string | Hayir | minLength=0; maxLength=25; nullable |
@@ -40458,6 +41013,64 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `stockCode` | string | Evet | minLength=0; maxLength=25 |
 | `unitPointer` | integer (int32) | Hayir | min=1; max=255 |
 | `unitPrice` | number (double) | Hayir | min=0 |
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.CreateMeatBreakdownHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `clientRequestId` | string (uuid) | Hayir | nullable |
+| `description` | string | Hayir | maxLength=50; nullable |
+| `documentDate` | string (date-time) | Hayir | nullable |
+| `documentNo` | string | Hayir | maxLength=50; nullable |
+| `forceCreateNew` | boolean | Hayir |  |
+| `movementDate` | string (date-time) | Hayir | nullable |
+| `outputLines` | FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.MeatBreakdownInputLineHttpRequest[] | Evet |  |
+| `sourceQuantityKg` | number (double) | Evet | min=0.001; max=100000 |
+| `sourceStockCode` | string | Evet | minLength=1; maxLength=25 |
+| `sourceUnitCostOverride` | number (double) | Hayir | min=0; max=1000000; nullable |
+| `warehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.MeatBreakdownInputLineHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `lineCategory` | string | Hayir | maxLength=30; nullable |
+| `outputStockCode` | string | Evet | minLength=1; maxLength=25 |
+| `quantityKg` | number (double) | Evet | min=0.001; max=100000 |
+| `salesUnitPriceOverride` | number (double) | Hayir | min=0; max=1000000; nullable |
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.MeatBreakdownPreviewHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `outputLines` | FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.MeatBreakdownInputLineHttpRequest[] | Evet |  |
+| `sourceQuantityKg` | number (double) | Evet | min=0.001; max=100000 |
+| `sourceStockCode` | string | Evet | minLength=1; maxLength=25 |
+| `sourceUnitCostOverride` | number (double) | Hayir | min=0; max=1000000; nullable |
+| `warehouseNo` | integer (int32) | Hayir | min=1; max=2147483647; nullable |
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.SaveMeatBreakdownTemplateHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `isActive` | boolean | Hayir |  |
+| `lines` | FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.SaveMeatBreakdownTemplateLineHttpRequest[] | Evet |  |
+| `maxExpectedYieldPercent` | number (double) | Hayir | min=1; max=100 |
+| `minExpectedYieldPercent` | number (double) | Hayir | min=0; max=100 |
+| `name` | string | Evet | minLength=1; maxLength=120 |
+| `notes` | string | Hayir | maxLength=500; nullable |
+| `sourceStockCode` | string | Evet | minLength=1; maxLength=25 |
+| `templateId` | string | Hayir | maxLength=64; nullable |
+
+### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.EtParcalama.SaveMeatBreakdownTemplateLineHttpRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `expectedRatioPercent` | number (double) | Hayir | min=0; max=100; nullable |
+| `isActive` | boolean | Hayir |  |
+| `lineCategory` | string | Hayir | maxLength=30; nullable |
+| `outputStockCode` | string | Evet | minLength=1; maxLength=25 |
+| `sortOrder` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.WebApi.Controllers.Modules.StokIslemleri.SktRafKontrolu.ExpiryShelfActionHttpRequest
 
