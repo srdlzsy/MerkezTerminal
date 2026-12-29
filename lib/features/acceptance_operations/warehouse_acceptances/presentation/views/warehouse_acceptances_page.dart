@@ -813,9 +813,8 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
             ? normalized
             : raw;
         draft.verified = trustedVersion && saved['verified'] == true;
-        draft.suggestionUsed =
-            saved['suggestionUsed'] == true ||
-            (saved['suggestionUsed'] == null && draft.verified);
+        // Older drafts could be verified without ever receiving a suggestion.
+        draft.suggestionUsed = saved['suggestionUsed'] == true;
         draft.confirmed =
             trustedVersion &&
             !changed &&
@@ -1098,18 +1097,24 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
               ),
             );
       if (!mounted || selected == null || _locked || !widget.canSubmit) return;
-      final sameUnit = selected.matchesBarcodeUnit(resolved);
-      if (sameUnit && !widget.detail.header.isReturn) {
+      // The scan identifies the movement. Its quantity always comes from the
+      // shipment, not from the label weight, case multiplier or lookup unit.
+      if (!widget.detail.header.isReturn) {
         selected.suggestShippedQuantity();
       }
+      final labelUnit = resolved.matchedUnitName.trim();
       setState(() {
         selected.verified = true;
         _selectedGuid = selected.movementGuid;
         if (!_matchesFilter(selected)) _filter = null;
         _scanSoftKeyboardRequested = false;
-        _unitMessage = sameUnit
-            ? null
-            : 'Barkod birimi: ${resolved.matchedUnitName}. Evrak / sayim birimi: ${selected.unitName}. Miktarı elle girin.';
+        _unitMessage =
+            labelUnit.isNotEmpty &&
+                resolved.resolutionSource != 'stock-code' &&
+                _AcceptanceLineDraft._unitKey(labelUnit) !=
+                    _AcceptanceLineDraft._unitKey(selected.unitName)
+            ? 'Barkod birimi: $labelUnit. Evrak / sayim birimi: ${selected.unitName}.'
+            : null;
       });
       _draftSession.scheduleSave();
       _scanController.clear();
@@ -2107,30 +2112,6 @@ class _AcceptanceLineDraft {
       'KG.' || 'KILO' || 'KILOGRAM' || 'KGR' => 'KG',
       _ => key,
     };
-  }
-
-  bool matchesBarcodeUnit(BarcodeResolutionResult result) {
-    final document = _unitKey(unitName);
-    final matched = _unitKey(result.matchedUnitName);
-    if (document.isEmpty || unitPointer <= 0) return false;
-    if (result.isCaseBarcode && unitPointer == 1) return false;
-    if (result.matchedUnitPointer == unitPointer && matched == document) {
-      return true;
-    }
-    // Some KG barcodes omit the pointer or matched name. Require independent
-    // evidence of the primary unit; never convert a different unit.
-    if (document != 'KG' ||
-        unitPointer != 1 ||
-        (result.matchedUnitPointer != 0 && result.matchedUnitPointer != 1) ||
-        (matched.isNotEmpty && matched != 'KG')) {
-      return false;
-    }
-    final primary = _unitKey(result.primaryUnitName);
-    if (primary.isNotEmpty && primary != 'KG') return false;
-    if (result.isVariableWeightBarcode) {
-      return _unitKey(result.embeddedQuantityUnit) == 'KG';
-    }
-    return matched == 'KG' && primary == 'KG';
   }
 
   void suggestShippedQuantity() {

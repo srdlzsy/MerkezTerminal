@@ -33,6 +33,8 @@ enum _GreenGrocerShipmentSeverity { normal, warning, critical }
 
 enum _LinkedShipmentFilter { all, pending, scanned, exceeded }
 
+const _allProductsScanned = 'Tüm ürünler okutuldu';
+
 const double _maxShipmentLineQuantity = 10000;
 const List<TextInputFormatter> _shipmentQuantityInputFormatters =
     <TextInputFormatter>[_ShipmentQuantityInputFormatter()];
@@ -85,7 +87,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
   List<_LinkedShipmentLineDraft> _linkedLines = <_LinkedShipmentLineDraft>[];
   WarehouseLookupItem? _selectedTargetWarehouse;
   _SelectedWarehouseOrder? _selectedOrder;
-  _LinkedShipmentFilter _linkedFilter = _LinkedShipmentFilter.all;
+  _LinkedShipmentFilter _linkedFilter = _LinkedShipmentFilter.pending;
   String? _validationMessage;
   final ScrollController _scrollController = ScrollController();
   late final CreateDraftSession _draftSession;
@@ -412,7 +414,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
         line.dispose();
       }
       _selectedOrder = selectedOrder;
-      _linkedFilter = _LinkedShipmentFilter.all;
+      _linkedFilter = _LinkedShipmentFilter.pending;
       _linkedLines = linkedLines;
       _ensureFreshLinkedEntryLine();
       _validationMessage = isTargetSameAsSource
@@ -961,11 +963,14 @@ class _OutgoingWarehouseShipmentCreateSheetState
   void _notifySuccessfulProductAdd({
     required ProductLookupItem product,
     required bool mergedIntoExisting,
+    bool lastPendingAdded = false,
   }) {
     _rememberAddedProduct(product);
     unawaited(TerminalFeedback.success());
     _showFeedback(
-      mergedIntoExisting
+      lastPendingAdded
+          ? _allProductsScanned
+          : mergedIntoExisting
           ? 'Mevcut kalemin miktari artirildi: ${product.stockName}.'
           : 'Kaleme eklendi: ${product.stockName}.',
       tone: TerminalFeedbackTone.success,
@@ -1232,6 +1237,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       return;
     }
 
+    final wasPending = mergeTarget != null && mergeTarget.actualQuantity <= 0;
     var mergedIntoExisting = false;
     _LinkedShipmentLineDraft? updatedLine;
     setState(() {
@@ -1241,8 +1247,8 @@ class _OutgoingWarehouseShipmentCreateSheetState
         syncQuantityStep: true,
       );
       mergedIntoExisting = updatedLine != null && !identical(updatedLine, line);
-      if (!_matchesLinkedFilter(updatedLine ?? line)) {
-        _linkedFilter = _LinkedShipmentFilter.all;
+      if (_accordionController.value == ObjectKey(updatedLine ?? line)) {
+        _accordionController.collapse();
       }
       _ensureFreshLinkedEntryLine();
       _validationMessage = null;
@@ -1253,6 +1259,11 @@ class _OutgoingWarehouseShipmentCreateSheetState
       _notifySuccessfulProductAdd(
         product: product,
         mergedIntoExisting: mergedIntoExisting,
+        // The pending tab already shows this message in its empty state.
+        lastPendingAdded:
+            wasPending &&
+            _linkedFilter != _LinkedShipmentFilter.pending &&
+            _linkedLines.skip(1).every((item) => item.actualQuantity > 0),
       );
     }
   }
@@ -1890,6 +1901,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
   void _removeLinkedLine(_LinkedShipmentLineDraft line) {
     if (line.isOrderLinked) {
       setState(() {
+        _accordionController.collapse();
         line.clearShipmentQuantity();
         line.clearLookupStatus();
         _validationMessage = null;
@@ -2691,8 +2703,9 @@ class _OutgoingWarehouseShipmentCreateSheetState
               _LinkedShipmentFilter.exceeded: 'Aşan ($exceeded)',
           },
           onChanged: (value) {
+            if (value == null) return;
             _accordionController.collapse();
-            setState(() => _linkedFilter = value ?? _LinkedShipmentFilter.all);
+            setState(() => _linkedFilter = value);
             if (_scrollController.hasClients) _scrollController.jumpTo(0);
           },
         );
@@ -2808,13 +2821,17 @@ class _OutgoingWarehouseShipmentCreateSheetState
             ),
             child: Row(
               children: <Widget>[
-                const Expanded(
-                  child: Text('Secili filtrede gosterilecek satir yok.'),
+                Expanded(
+                  child: Text(
+                    _linkedFilter == _LinkedShipmentFilter.pending
+                        ? _allProductsScanned
+                        : 'Seçili filtrede gösterilecek satır yok.',
+                  ),
                 ),
                 TextButton(
                   onPressed: () =>
                       setState(() => _linkedFilter = _LinkedShipmentFilter.all),
-                  child: const Text('Tumunu Goster'),
+                  child: const Text('Tümünü Göster'),
                 ),
               ],
             ),

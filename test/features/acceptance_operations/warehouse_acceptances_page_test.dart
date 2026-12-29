@@ -141,6 +141,72 @@ void main() {
     },
   );
 
+  for (final (unit, pointer, quantity, expected) in [
+    ('ADET', 1, 2500.0, '2500'),
+    ('KG', 1, 0.32, '0,32'),
+    ('KOLI', 2, 12.0, '12'),
+  ]) {
+    testWidgets('stock code suggests the shipment quantity in $unit', (
+      tester,
+    ) async {
+      final repository =
+          _FakeWarehouseAcceptancesRepository(detailQuantity: quantity)
+            ..documentUnit = unit
+            ..documentUnitPointer = pointer
+            ..omitReturn = true
+            ..barcodeResult = BarcodeResolutionResult.fromJson({
+              'isFound': true,
+              'stockCode': '016129',
+              'resolutionSource': 'stock-code',
+              if (pointer == 2) ...{
+                'matchedUnitPointer': 1,
+                'matchedUnitName': 'AD',
+                'unitMultiplier': 10,
+              },
+            });
+      await _open(tester, repository);
+      final field = find.widgetWithText(TextField, 'Sayilan');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Barkod okut'),
+        '016129',
+      );
+      await tester.pump();
+      await tester.tap(find.byTooltip('Barkodu dogrula'));
+      await tester.pumpAndSettle();
+      expect(repository.barcodeRequest!.barcode, '016129');
+      expect(tester.widget<TextField>(field).controller!.text, expected);
+      expect(find.text('0/1 onayli'), findsOneWidget);
+      expect(find.textContaining('Miktarı elle girin'), findsNothing);
+      await tester.tap(find.text('Tam Kabul'));
+      await tester.pumpAndSettle();
+      await _send(tester);
+      expect(
+        repository.requests.single.lines.single.receivedQuantity,
+        quantity,
+      );
+      expect(repository.requests.single.allowDiscrepancy, isFalse);
+    });
+  }
+
+  testWidgets('exact stock code keeps manual edits and cleared quantities', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 8)
+      ..barcodeResult = BarcodeResolutionResult.fromJson({
+        'isFound': true,
+        'stockCode': '016129',
+      });
+    await _open(tester, repository);
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    await _scan(tester, code: '016129');
+    expect(tester.widget<TextField>(field).controller!.text, '8');
+    for (final input in ['6,5', '']) {
+      await tester.enterText(field, input);
+      await _scan(tester, code: '016129');
+      expect(tester.widget<TextField>(field).controller!.text, input);
+    }
+  });
+
   testWidgets('grouped ADET never creates a fractional difference return', (
     tester,
   ) async {
@@ -183,10 +249,10 @@ void main() {
     }
   });
 
-  for (final (unit, pointer, quantity, text) in [
-    ('KG', 1, 2.5, '2,5'),
-    ('Kilogram', 1, 0.32, '0,32'),
-    ('', 0, 3.974, '3,974'),
+  for (final (barcode, unit, pointer, quantity, text) in [
+    ('2700126001254', 'KG', 1, 2.5, '2,5'),
+    ('2900126001258', 'Kilogram', 1, 0.32, '0,32'),
+    ('2700126001254', '', 0, 3.974, '3,974'),
   ]) {
     testWidgets('KG autofill uses shipped weight not label ($unit/$pointer)', (
       tester,
@@ -196,6 +262,8 @@ void main() {
             ..omitReturn = true
             ..barcodeResult = BarcodeResolutionResult.fromJson({
               'isFound': true,
+              'barcode': barcode,
+              'resolutionSource': 'variable-weight',
               'stockCode': '016129',
               'matchedUnitPointer': pointer,
               'matchedUnitName': unit,
@@ -205,12 +273,16 @@ void main() {
               'embeddedQuantityUnit': 'KG',
             });
       await _open(tester, repository);
-      await _scan(tester);
+      await _scan(tester, code: barcode);
+      expect(repository.barcodeRequest!.barcode, barcode);
+      expect(repository.barcodeRequest!.screenCode, 'depo-mal-kabulleri');
       final field = find.widgetWithText(TextField, 'Sayilan');
       expect(tester.widget<TextField>(field).controller!.text, text);
       expect(find.text('0/1 onayli'), findsOneWidget);
-      await tester.enterText(field, quantity.toStringAsFixed(3));
-      await tester.pump();
+      if (pointer == 1) {
+        await tester.enterText(field, quantity.toStringAsFixed(3));
+        await tester.pump();
+      }
       await tester.tap(find.text('Tam Kabul'));
       await tester.pumpAndSettle();
       expect(find.text('Fark: 0 KG'), findsOneWidget);
@@ -223,30 +295,34 @@ void main() {
     });
   }
 
-  testWidgets('KG without pointer requires corroborating primary unit', (
-    tester,
-  ) async {
-    final repository = _FakeWarehouseAcceptancesRepository(
-      detailQuantity: 12.5,
-    );
-    await _open(tester, repository);
-    final field = find.widgetWithText(TextField, 'Sayilan');
-    for (final (primary, isCase, expected) in [
-      ('ADET', false, ''),
-      ('KG', true, ''),
-      ('KG', false, '12,5'),
-    ]) {
-      repository.barcodeResult = BarcodeResolutionResult.fromJson({
-        'isFound': true,
-        'stockCode': '016129',
-        'matchedUnitName': 'KG',
-        'isCaseBarcode': isCase,
-        'primaryUnitName': primary,
-      });
+  testWidgets(
+    'case barcode uses document KG without multiplying or converting',
+    (tester) async {
+      final repository =
+          _FakeWarehouseAcceptancesRepository(detailQuantity: 12.5)
+            ..omitReturn = true
+            ..barcodeResult = BarcodeResolutionResult.fromJson({
+              'isFound': true,
+              'stockCode': '016129',
+              'matchedUnitName': 'KOLI',
+              'matchedUnitPointer': 2,
+              'isCaseBarcode': true,
+              'matchedUnitsPerCase': 24,
+              'primaryUnitName': 'ADET',
+            });
+      await _open(tester, repository);
       await _scan(tester);
-      expect(tester.widget<TextField>(field).controller!.text, expected);
-    }
-  });
+      final field = find.widgetWithText(TextField, 'Sayilan');
+      expect(tester.widget<TextField>(field).controller!.text, '12,5');
+      expect(find.textContaining('Miktarı elle girin'), findsNothing);
+      expect(find.text('0/1 onayli'), findsOneWidget);
+      await tester.tap(find.text('Tam Kabul'));
+      await tester.pumpAndSettle();
+      await _send(tester);
+      expect(repository.requests.single.lines.single.receivedQuantity, 12.5);
+      expect(repository.requests.single.allowDiscrepancy, isFalse);
+    },
+  );
 
   testWidgets(
     'first matching scan suggests quantity but requires confirmation and preserves edits',
@@ -323,6 +399,44 @@ void main() {
     },
   );
 
+  testWidgets('legacy verified empty line gets the shipment amount on rescan', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 6.25)
+      ..barcodeUnit = 'KOLI';
+    final drafts = LocalWarehouseAcceptanceDraftRepository(
+      database: MemoryLocalDatabase(),
+    );
+    final draft = CreateDraft.empty(
+      moduleKey: 'warehouse-acceptances',
+      userId: 'user-1',
+      warehouseNo: '120',
+      title: 'F56.1',
+    );
+    await drafts.saveDraft(
+      draft.copyWith(
+        payload: {
+          'schemaVersion': 1,
+          'detail': warehouseAcceptanceSnapshot(await repository._detail()),
+          'rows': {
+            '11111111-1111-1111-1111-111111111111': {
+              'verified': true,
+              'confirmed': false,
+              'quantity': '',
+            },
+          },
+        },
+      ),
+    );
+    await _open(tester, repository, drafts: drafts, resume: true);
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    await _scan(tester);
+    expect(tester.widget<TextField>(field).controller!.text, '6,25');
+    expect(find.text('0/1 onayli'), findsOneWidget);
+    expect(repository.requests, isEmpty);
+  });
+
   testWidgets(
     'resuming a pending count and rescanning never overwrite manual edits',
     (tester) async {
@@ -360,7 +474,7 @@ void main() {
   );
 
   testWidgets(
-    'case barcode only verifies document unit; unknown product cannot add rows',
+    'different barcode unit suggests shipped count; unknown product cannot add rows',
     (tester) async {
       final repository = _FakeWarehouseAcceptancesRepository()
         ..barcodeUnit = 'KOLI';
@@ -372,7 +486,7 @@ void main() {
             .widget<TextField>(find.widgetWithText(TextField, 'Sayilan'))
             .controller!
             .text,
-        isEmpty,
+        '2',
       );
       repository.barcodeStockCode = 'FOREIGN';
       await _scan(tester);
@@ -387,25 +501,28 @@ void main() {
     },
   );
 
-  testWidgets('a later matching KG scan can suggest after a case mismatch', (
-    tester,
-  ) async {
-    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 0.32)
-      ..barcodeUnit = 'KOLI';
-    await _open(tester, repository);
-    final field = find.widgetWithText(TextField, 'Sayilan');
-    await _scan(tester);
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-    repository.barcodeUnit = 'KG';
-    await _scan(tester);
-    expect(tester.widget<TextField>(field).controller!.text, '0,32');
-    await tester.enterText(field, '');
-    await _scan(tester);
-    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
-  });
+  testWidgets(
+    'case and KG scans share one suggestion and respect manual clearing',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository(
+        detailQuantity: 0.32,
+      )..barcodeUnit = 'KOLI';
+      await _open(tester, repository);
+      final field = find.widgetWithText(TextField, 'Sayilan');
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, '0,32');
+      await tester.enterText(field, '0,25');
+      repository.barcodeUnit = 'KG';
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, '0,25');
+      await tester.enterText(field, '');
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    },
+  );
 
   testWidgets(
-    'same unit label with a different unit pointer requires manual entry',
+    'different unit pointer still suggests the selected document quantity',
     (tester) async {
       final repository = _FakeWarehouseAcceptancesRepository()
         ..documentUnitPointer = 2;
@@ -414,9 +531,9 @@ void main() {
       final field = tester.widget<TextField>(
         find.widgetWithText(TextField, 'Sayilan'),
       );
-      expect(field.controller!.text, isEmpty);
+      expect(field.controller!.text, '2');
       expect(field.enabled, isTrue);
-      expect(find.text('Tam Kabul'), findsNothing);
+      expect(find.text('Tam Kabul'), findsOneWidget);
     },
   );
 
@@ -1598,10 +1715,10 @@ void main() {
   );
 }
 
-Future<void> _scan(WidgetTester tester) async {
+Future<void> _scan(WidgetTester tester, {String code = '8690000000012'}) async {
   await tester.enterText(
     find.widgetWithText(TextFormField, 'Barkod okut'),
-    '8690000000012',
+    code,
   );
   await tester.testTextInput.receiveAction(TextInputAction.done);
   await tester.pumpAndSettle();

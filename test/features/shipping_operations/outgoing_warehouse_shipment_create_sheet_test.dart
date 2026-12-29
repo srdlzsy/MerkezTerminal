@@ -570,6 +570,9 @@ void main() {
 
     await _enterShipmentBarcode(tester);
 
+    expect(find.text('Test Urun'), findsNothing);
+    await tester.tap(find.text('Okutulan (1)'));
+    await tester.pumpAndSettle();
     expect(find.text('Test Urun'), findsOneWidget);
     expect(find.text('015792'), findsOneWidget);
 
@@ -671,8 +674,14 @@ void main() {
       await tester.tap(find.text('MNV.1001'));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.text('Tümü (1)'));
+      await tester.pumpAndSettle();
       await _enterShipmentBarcode(tester, barcode: '2700000002350');
+      expect(find.text('Tüm ürünler okutuldu'), findsOneWidget);
+      expect(find.text('MNV Test Urun'), findsOneWidget);
       await _enterShipmentBarcode(tester, barcode: '2700000001150');
+      expect(find.text('Tüm ürünler okutuldu'), findsNothing);
+      expect(find.text('Okutulan (1)'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Kaydet'),
@@ -778,6 +787,8 @@ void main() {
 
       await _enterShipmentBarcode(tester, barcode: '2700000010000');
       await _enterShipmentBarcode(tester, barcode: '2700000010000');
+      await tester.tap(find.text('Okutulan (1)'));
+      await tester.pumpAndSettle();
 
       final productLineCard = find.ancestor(
         of: find.text('MNV Test Urun').first,
@@ -887,12 +898,16 @@ void main() {
       await tester.tap(find.text('MNV.3001'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Talep 2 kasa | Okutulan 0'), findsOneWidget);
+      expect(find.text('Talep 5 kasa | Okutulan 0'), findsOneWidget);
+      expect(find.text('Tüm ürünler okutuldu'), findsNothing);
 
       await _scanPendingShipmentBarcode(tester, barcode: '2700000004250');
       await _scanPendingShipmentBarcode(tester, barcode: '2700000004250');
       await _confirmPendingShipmentLine(tester, settleAfterSubmit: true);
 
+      expect(find.text('Tüm ürünler okutuldu'), findsOneWidget);
+      await tester.tap(find.text('Okutulan (1)'));
+      await tester.pumpAndSettle();
       expect(find.textContaining('Okutulan 2'), findsWidgets);
 
       await tester.tap(find.text('MNV Test Urun').first);
@@ -900,11 +915,20 @@ void main() {
       await tester.tap(find.widgetWithText(FilledButton, 'Sifirla').first);
       await tester.pumpAndSettle();
 
-      expect(find.text('Talep 2 kasa | Okutulan 0'), findsOneWidget);
+      expect(find.text('MNV Test Urun'), findsNothing);
+      await tester.tap(find.text('Bekleyen (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Talep 5 kasa | Okutulan 0'), findsOneWidget);
+      expect(find.text('Tüm ürünler okutuldu'), findsNothing);
 
       await _enterShipmentBarcode(tester, barcode: '2700000004250');
 
-      expect(find.textContaining('Okutulan 1'), findsWidgets);
+      expect(find.text('Bekleyen (0)'), findsOneWidget);
+      expect(find.text('Tüm ürünler okutuldu'), findsOneWidget);
+      expect(find.text('MNV Test Urun'), findsNothing);
+      await tester.tap(find.text('Okutulan (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Talep 5 kasa | Okutulan 1'), findsOneWidget);
 
       await tester.scrollUntilVisible(
         find.text('Kaydet'),
@@ -1019,7 +1043,7 @@ void main() {
       await _enterShipmentBarcode(tester, barcode: '2700000020000');
       expect(find.text('Bekleyen (1)'), findsOneWidget);
       expect(find.text('Okutulan (1)'), findsOneWidget);
-      expect(find.text('Uyari'), findsOneWidget);
+      expect(find.text('Tüm ürünler okutuldu'), findsNothing);
       expect(
         find.textContaining('toplam 30 KG (+%20). Kayit engellenmedi.'),
         findsOneWidget,
@@ -1027,14 +1051,13 @@ void main() {
 
       // Filtering must keep the original order line number so the operator can
       // reconcile the screen with the selected order without paper.
-      await tester.tap(find.text('Bekleyen (1)'));
-      await tester.pumpAndSettle();
       expect(find.text('MNV Ikinci Urun'), findsOneWidget);
       expect(find.text('MNV Test Urun'), findsNothing);
       expect(find.text('02'), findsOneWidget);
 
       await tester.tap(find.text('Okutulan (1)'));
       await tester.pumpAndSettle();
+      expect(find.text('Uyari'), findsOneWidget);
       expect(find.text('MNV Test Urun'), findsOneWidget);
       expect(find.text('MNV Ikinci Urun'), findsNothing);
       expect(find.text('01'), findsOneWidget);
@@ -1241,18 +1264,23 @@ void main() {
       // Scan SIP001 barcode twice -> must increment the SAME order-linked line (0 -> 1 -> 2),
       // never creating a second unlinked row!
       await _enterShipmentBarcode(tester, barcode: '8690000000012');
-      expect(find.text('Siparis Urun'), findsOneWidget);
+      expect(find.text('Siparis Urun'), findsNothing);
+      expect(find.text('Tüm ürünler okutuldu'), findsOneWidget);
       expect(find.textContaining('D172.2044 · 1/1 satir'), findsOneWidget);
-      expect(find.textContaining('Kalan 3 | Sevk 1 AD'), findsOneWidget);
       expect(find.text('Okutulan (1)'), findsOneWidget);
       await tester.tap(find.text('Okutulan (1)'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('Kalan 3 | Sevk 1 AD'), findsOneWidget);
       expect(find.text('Siparis Urun'), findsOneWidget);
       await tester.tap(find.text('Bekleyen (0)'));
       await tester.pumpAndSettle();
       expect(find.text('Siparis Urun'), findsNothing);
 
       await _enterShipmentBarcode(tester, barcode: '8690000000012');
+      expect(find.text('Siparis Urun'), findsNothing);
+      expect(find.text('Tüm ürünler okutuldu'), findsOneWidget);
+      await tester.tap(find.text('Tümünü Göster'));
+      await tester.pumpAndSettle();
       expect(find.text('Siparis Urun'), findsOneWidget);
       expect(find.textContaining('Kalan 2 | Sevk 2 AD'), findsOneWidget);
       expect(find.text('Okutulan (1)'), findsOneWidget);
@@ -2033,7 +2061,7 @@ class _GreenGrocerRequestReceivedWarehouseOrdersRepository
       outWarehouseNo: 50,
       outWarehouseName: 'MERKEZ DEPO',
       lineCount: 1,
-      totalQuantity: 2,
+      totalQuantity: 5,
       totalDeliveredQuantity: 0,
       totalRemainingQuantity: 0,
       totalAmount: 0,
@@ -2046,7 +2074,7 @@ class _GreenGrocerRequestReceivedWarehouseOrdersRepository
         stockName: 'MNV Test Urun',
         unitName: 'KG',
         unitPointer: 1,
-        quantity: 2,
+        quantity: 5,
         deliveredQuantity: 0,
         remainingQuantity: 0,
         unitPrice: 0,
@@ -2059,7 +2087,7 @@ class _GreenGrocerRequestReceivedWarehouseOrdersRepository
         lineGuid: 'manav-request-line-guid',
         greenGrocerRequest: WarehouseOrderLineGreenGrocerRequest(
           mode: 'CaseRequest',
-          requestedCaseCount: 2,
+          requestedCaseCount: 5,
           displayUnit: 'Kasa',
           isReferenceOnly: true,
         ),
@@ -2087,7 +2115,7 @@ class _GreenGrocerRequestReceivedWarehouseOrdersRepository
       outWarehouseNo: 50,
       outWarehouseName: 'MERKEZ DEPO',
       lineCount: 1,
-      totalQuantity: 2,
+      totalQuantity: 5,
       totalAmount: 0,
       deliveryDate: null,
     ),
