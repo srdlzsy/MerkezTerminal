@@ -11,6 +11,9 @@ class TerminalDeviceInfo {
     this.manufacturer,
     this.deviceModel,
     this.androidVersion,
+    this.totalStorageBytes,
+    this.availableStorageBytes,
+    this.allocatableStorageBytes,
     this.androidSdk,
   });
 
@@ -19,6 +22,9 @@ class TerminalDeviceInfo {
   final String? manufacturer;
   final String? deviceModel;
   final String? androidVersion;
+  final int? totalStorageBytes;
+  final int? availableStorageBytes;
+  final int? allocatableStorageBytes;
   final int? androidSdk;
   final List<String> supportedAbis;
 
@@ -28,6 +34,9 @@ class TerminalDeviceInfo {
     'manufacturer': manufacturer,
     'deviceModel': deviceModel,
     'androidVersion': androidVersion,
+    if (totalStorageBytes != null) 'totalStorageBytes': totalStorageBytes,
+    if (availableStorageBytes != null) 'availableStorageBytes': availableStorageBytes,
+    if (allocatableStorageBytes != null) 'allocatableStorageBytes': allocatableStorageBytes,
     'androidSdk': androidSdk,
     'supportedAbis': supportedAbis,
   };
@@ -65,6 +74,9 @@ class AndroidTerminalDeviceInfoProvider implements TerminalDeviceInfoProvider {
       manufacturer: _asText(raw?['manufacturer']),
       deviceModel: _asText(raw?['deviceModel']),
       androidVersion: _asText(raw?['androidVersion']),
+      totalStorageBytes: _asInt(raw?['totalStorageBytes']),
+      availableStorageBytes: _asInt(raw?['availableStorageBytes']),
+      allocatableStorageBytes: _asInt(raw?['allocatableStorageBytes']),
       androidSdk: _asInt(raw?['androidSdk']),
       supportedAbis: switch (raw?['supportedAbis']) {
         final List<Object?> values =>

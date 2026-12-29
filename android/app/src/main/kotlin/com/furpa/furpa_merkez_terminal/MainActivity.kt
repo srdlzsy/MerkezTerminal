@@ -6,6 +6,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.storage.StorageManager
 import android.provider.Settings
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -17,6 +18,7 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.concurrent.Executors
 import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
@@ -40,17 +42,28 @@ class MainActivity : FlutterActivity() {
                     ),
                 )
                 "getSupportedAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
-                "getTerminalDeviceInfo" -> result.success(
-                    mapOf(
-                        "appVersion" to appVersionName(),
-                        "buildNumber" to appVersionCode(),
-                        "manufacturer" to Build.MANUFACTURER,
-                        "deviceModel" to Build.MODEL,
-                        "androidVersion" to Build.VERSION.RELEASE,
-                        "androidSdk" to Build.VERSION.SDK_INT,
-                        "supportedAbis" to Build.SUPPORTED_ABIS.toList(),
-                    ),
-                )
+                "getTerminalDeviceInfo" -> updateWorker.execute {
+                    try {
+                        val dir = cacheDir
+                        val total = runCatching { dir.totalSpace }.getOrNull()?.takeIf { it > 0 }
+                        val free = total?.let { runCatching { dir.usableSpace }.getOrNull() }
+                        val info = mapOf(
+                            "appVersion" to appVersionName(),
+                            "buildNumber" to appVersionCode(),
+                            "manufacturer" to Build.MANUFACTURER,
+                            "deviceModel" to Build.MODEL,
+                            "androidVersion" to Build.VERSION.RELEASE,
+                            "androidSdk" to Build.VERSION.SDK_INT,
+                            "supportedAbis" to Build.SUPPORTED_ABIS.toList(),
+                            "totalStorageBytes" to total,
+                            "availableStorageBytes" to free,
+                            "allocatableStorageBytes" to allocatableBytes(dir),
+                        )
+                        runOnUiThread { result.success(info) }
+                    } catch (_: Exception) {
+                        runOnUiThread { result.error("DEVICE_INFO_FAILED", "Cihaz bilgisi okunamadı.", null) }
+                    }
+                }
                 "downloadAndInstallApk" -> {
                     val url = call.argument<String>("url")
                     val fileName = call.argument<String>("fileName")
@@ -481,6 +494,14 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun allocatableBytes(dir: File): Long? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val storage = getSystemService(StorageManager::class.java) ?: return@runCatching null
+                storage.getAllocatableBytes(storage.getUuidForPath(dir))
+            }.getOrNull()
+        } else null
+
     private fun canInstallApks(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             packageManager.canRequestPackageInstalls()
@@ -492,6 +513,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
+        val updateWorker = Executors.newSingleThreadExecutor { Thread(it, "furpa-apk-update") }
         const val UPDATE_CHANNEL = "furpa_merkez_terminal/update"
         const val DEFAULT_APK_FILE_NAME = "furpa-terminal-update.apk"
         const val UPDATE_CACHE_DIR = "updates"
