@@ -122,6 +122,7 @@ class TerminalHeartbeatService {
   static const String _lastSentAtKey = 'installation.heartbeat.lastSentAtUtc';
   static const String _lastBuildKey = 'installation.heartbeat.lastBuildNumber';
   static const String _lastVersionKey = 'installation.heartbeat.lastVersion';
+  static const String _lastScopeKey = 'installation.heartbeat.lastScope';
 
   final Future<Map<String, Object?>> Function(TerminalDeviceInfo)?
   readDiagnostics;
@@ -131,27 +132,38 @@ class TerminalHeartbeatService {
   final SharedPreferencesAsync _preferences;
   final DateTime Function() _utcNow;
   Future<bool>? _activeRequest;
+  String? _activeScope;
 
   Future<bool> sendIfDue({bool force = false}) {
+    final scope = currentScope?.call();
+    if (currentScope != null && scope == null) return Future.value(false);
     final activeRequest = _activeRequest;
-    if (activeRequest != null) {
+    if (activeRequest != null && _activeScope == scope) {
       return activeRequest;
     }
 
-    final request = _sendIfDue(force: force);
+    // Serialize account changes so a late response cannot replace the new session.
+    final request = _sendIfDue(scope, activeRequest, force: force);
+    _activeScope = scope;
     _activeRequest = request;
     return request.whenComplete(() {
       if (identical(_activeRequest, request)) {
         _activeRequest = null;
+        _activeScope = null;
       }
     });
   }
 
-  Future<bool> _sendIfDue({required bool force}) async {
+  Future<bool> _sendIfDue(
+    String? scope,
+    Future<bool>? previous, {
+    required bool force,
+  }) async {
     try {
-      final scope = currentScope?.call();
+      if (previous != null) await previous;
+      if (scope != currentScope?.call()) return false;
       final info = await _deviceInfoProvider.read();
-      if (info == null) {
+      if (info == null || scope != currentScope?.call()) {
         return false;
       }
 
@@ -160,7 +172,12 @@ class TerminalHeartbeatService {
           (await _preferences.getString(_lastVersionKey))?.trim() ?? '';
       final versionChanged =
           lastBuild != info.buildNumber || lastVersion != info.appVersion;
-      if (!force && !versionChanged && !await _intervalElapsed()) {
+      final scopeChanged =
+          scope != null && scope != await _preferences.getString(_lastScopeKey);
+      if (!force &&
+          !versionChanged &&
+          !scopeChanged &&
+          !await _intervalElapsed()) {
         return false;
       }
 
@@ -184,6 +201,7 @@ class TerminalHeartbeatService {
       await _preferences.setString(_lastSentAtKey, now.toIso8601String());
       await _preferences.setInt(_lastBuildKey, info.buildNumber);
       await _preferences.setString(_lastVersionKey, info.appVersion);
+      if (scope != null) await _preferences.setString(_lastScopeKey, scope);
       return true;
     } on Object {
       // Telemetry must never block login, offline mode, or business operations.

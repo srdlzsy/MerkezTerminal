@@ -86,9 +86,9 @@ void main() {
     final quantityField = find.widgetWithText(TextField, 'Sayilan');
     expect(quantityField, findsOneWidget);
     await _scan(tester);
-    await tester.enterText(quantityField, '0.32');
+    expect(tester.widget<TextField>(quantityField).controller!.text, '0,32');
     await tester.pump();
-    await tester.tap(find.text('Onayla'));
+    await tester.tap(find.text('Tam Kabul'));
     await tester.pump();
 
     expect(find.text('Tam'), findsOneWidget);
@@ -142,7 +142,7 @@ void main() {
   );
 
   testWidgets(
-    'starts blank and pending; scan identifies without counting and edits invalidate confirmation',
+    'first matching scan suggests quantity but requires confirmation and preserves edits',
     (tester) async {
       final repository = _FakeWarehouseAcceptancesRepository(
         detailQuantity: 10,
@@ -155,10 +155,15 @@ void main() {
       await tester.pump();
       expect(repository.requests, isEmpty);
       await _scan(tester);
-      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(tester.widget<TextField>(field).controller!.text, '10');
+      expect(find.text('0/1 onayli'), findsOneWidget);
+      await tester.tap(find.text('Kabul Et'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Her satiri onaylayin'), findsOneWidget);
+      expect(repository.requests, isEmpty);
       await tester.enterText(field, '8');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('2 Eksik'));
       await tester.pump();
       expect(find.text('1/1 onayli'), findsOneWidget);
       expect(find.text('Iade: 2 KG'), findsOneWidget);
@@ -169,6 +174,79 @@ void main() {
       expect(find.text('0/1 onayli'), findsOneWidget);
       expect(repository.barcodeRequest!.screenCode, 'depo-mal-kabulleri');
       expect(repository.barcodeRequest!.warehouseNo, '120');
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'full receipt takes one tap, keeps scan focus and posts exactly once',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository(
+        detailQuantity: 1234.567,
+      )..omitReturn = true;
+      await _open(tester, repository);
+      final field = find.widgetWithText(TextField, 'Sayilan');
+      await _scan(tester);
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, '1234,567');
+      await tester.tap(find.text('Tam Kabul'));
+      await tester.pumpAndSettle();
+      expect(find.text('1/1 onayli'), findsOneWidget);
+      expect(repository.requests, isEmpty);
+      final scan = find.widgetWithText(TextFormField, 'Barkod okut');
+      expect(
+        tester
+            .widget<EditableText>(
+              find.descendant(of: scan, matching: find.byType(EditableText)),
+            )
+            .focusNode
+            .hasFocus,
+        isTrue,
+      );
+      await _scan(tester);
+      expect(find.text('1/1 onayli'), findsOneWidget);
+      await _send(tester);
+      expect(
+        repository.requests.single.lines.single.receivedQuantity,
+        1234.567,
+      );
+      expect(repository.requests.single.createDifferenceReturn, isTrue);
+      expect(repository.requests.single.allowDiscrepancy, isFalse);
+    },
+  );
+
+  testWidgets(
+    'resuming a pending count and rescanning never overwrite manual edits',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository(
+        detailQuantity: 24,
+      );
+      final drafts = LocalWarehouseAcceptanceDraftRepository(
+        database: MemoryLocalDatabase(),
+      );
+      await _open(tester, repository, drafts: drafts);
+      final field = find.widgetWithText(TextField, 'Sayilan');
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, '24');
+      await tester.enterText(field, '20');
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Devam: F56.1'));
+      await tester.pumpAndSettle();
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, '20');
+      expect(find.text('4 Eksik'), findsOneWidget);
+      expect(find.text('0/1 onayli'), findsOneWidget);
+      await tester.enterText(field, '');
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      await tester.tap(find.text('Gelmedi (0)'));
+      await tester.pumpAndSettle();
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, '0');
+      expect(find.text('1/1 onayli'), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
     },
@@ -202,6 +280,22 @@ void main() {
     },
   );
 
+  testWidgets(
+    'same unit label with a different unit pointer requires manual entry',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository()
+        ..documentUnitPointer = 2;
+      await _open(tester, repository);
+      await _scan(tester);
+      final field = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Sayilan'),
+      );
+      expect(field.controller!.text, isEmpty);
+      expect(field.enabled, isTrue);
+      expect(find.text('Tam Kabul'), findsNothing);
+    },
+  );
+
   testWidgets('multiple stock rows require party and lot selection', (
     tester,
   ) async {
@@ -217,7 +311,11 @@ void main() {
         .widgetList<TextField>(find.widgetWithText(TextField, 'Sayilan'))
         .toList();
     expect(fields.where((f) => f.enabled == true), hasLength(1));
-    expect(fields.where((f) => f.controller!.text.isNotEmpty), isEmpty);
+    expect(fields.singleWhere((f) => f.enabled == true).controller!.text, '2');
+    expect(
+      fields.singleWhere((f) => f.enabled == false).controller!.text,
+      isEmpty,
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
@@ -295,7 +393,7 @@ void main() {
       await _scan(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '8');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('2 Eksik'));
       await tester.pump();
       await _send(tester);
       expect(repository.requests.single.createDifferenceReturn, isTrue);
@@ -437,7 +535,9 @@ void main() {
     'unversioned positive and zero counts require fresh explicit confirmation',
     (tester) async {
       for (final quantity in ['8', '0']) {
-        final repository = _FakeWarehouseAcceptancesRepository();
+        final repository = _FakeWarehouseAcceptancesRepository(
+          detailQuantity: 10,
+        );
         final drafts = LocalWarehouseAcceptanceDraftRepository(
           database: MemoryLocalDatabase(),
         );
@@ -473,7 +573,7 @@ void main() {
           await tester.tap(find.text('Gelmedi (0)'));
         } else {
           await _scan(tester);
-          await tester.tap(find.text('Onayla'));
+          await tester.tap(find.text('2 Eksik'));
         }
         await tester.pump();
         expect(find.text('1/1 onayli'), findsOneWidget);
@@ -511,7 +611,15 @@ void main() {
     final field = find.widgetWithText(TextField, 'Sayilan');
     await tester.enterText(field, '11');
     await tester.pump();
-    await tester.tap(find.text('Onayla'));
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, 'Fazla Miktar'),
+          )
+          .onPressed,
+      isNull,
+    );
+    expect(find.text('0/1 onayli'), findsOneWidget);
     await tester.pump();
     await _send(tester);
     expect(repository.requests, isEmpty);
@@ -523,7 +631,7 @@ void main() {
     expect(tester.widget<TextField>(field).enabled, isTrue);
     await tester.enterText(field, '10');
     await tester.pump();
-    await tester.tap(find.text('Onayla'));
+    await tester.tap(find.text('Tam Kabul'));
     await tester.pump();
     await _send(tester);
     expect(repository.requests.single.lines.single.receivedQuantity, 10);
@@ -537,6 +645,13 @@ void main() {
       ..incomingReturn = true;
     await _open(tester, repository);
     await _scan(tester);
+    expect(
+      tester
+          .widget<TextField>(find.widgetWithText(TextField, 'Sayilan'))
+          .controller!
+          .text,
+      isEmpty,
+    );
     await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '11');
     await tester.pump();
     await tester.tap(find.text('Onayla'));
@@ -548,36 +663,81 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('small PDA keeps quantity editing visible above the keyboard', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 480);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetViewInsets);
-    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 10);
-    await _open(tester, repository);
-    await _scan(tester);
-    final field = find.widgetWithText(TextField, 'Sayilan');
-    await tester.tap(field);
-    tester.view.viewInsets = const FakeViewPadding(bottom: 200);
-    await tester.pumpAndSettle();
-    await tester.ensureVisible(field);
-    await tester.pumpAndSettle();
-    final list = find.byKey(
-      const ValueKey<String>('warehouse-acceptance-lines'),
+  for (final (size, scale, inset) in const [
+    (Size(240, 400), 1.0, 160.0),
+    (Size(240, 400), 1.3, 160.0),
+    (Size(320, 480), 1.0, 200.0),
+    (Size(320, 480), 1.3, 200.0),
+  ]) {
+    testWidgets(
+      'small PDA keeps quantity editing visible above keyboard $size x$scale',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetViewInsets);
+        final repository = _FakeWarehouseAcceptancesRepository(
+          detailQuantity: 10,
+        );
+        await _open(tester, repository);
+        await _scan(tester);
+        final field = find.widgetWithText(TextField, 'Sayilan');
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        await tester.tap(field);
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(field);
+        await tester.pumpAndSettle();
+        final list = find.byKey(
+          const ValueKey<String>('warehouse-acceptance-lines'),
+        );
+        expect(
+          tester.getRect(field).intersect(tester.getRect(list)).height,
+          greaterThanOrEqualTo(44),
+        );
+        expect(find.text('Kabul Et').hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        tester.view.resetViewInsets();
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
     );
-    expect(
-      tester.getRect(field).intersect(tester.getRect(list)).height,
-      greaterThanOrEqualTo(44),
-    );
-    expect(find.text('Kabul Et').hitTestable(), findsOneWidget);
-    expect(tester.takeException(), isNull);
-    tester.view.resetViewInsets();
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-  });
+  }
+
+  testWidgets(
+    '500 rows: filters never restrict scan matches or submit validation',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository()..extraRows = 499;
+      await _open(tester, repository);
+      await tester.tap(find.text('Kalan 500'));
+      await tester.pumpAndSettle();
+      await _scan(tester);
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Sayilan').first,
+        '1',
+      );
+      await tester.pump();
+      await tester.tap(find.text('1 Eksik').first);
+      await tester.pumpAndSettle();
+      expect(find.text('Kalan 499'), findsOneWidget);
+      await tester.tap(find.text('Fark 1'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Sayilan'), findsOneWidget);
+      repository.barcodeStockCode = 'STOCK-498';
+      await _scan(tester);
+      expect(find.text('Product 498').hitTestable(), findsOneWidget);
+      await tester.tap(find.text('Onaylı 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Kabul Et'));
+      await tester.pumpAndSettle();
+      expect(repository.requests, isEmpty);
+      expect(find.textContaining('Her satiri onaylayin'), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'shortage approval remains usable on a small PDA with larger text',
@@ -620,7 +780,7 @@ void main() {
       await _scan(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '8');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('2 Eksik'));
       await tester.pump();
       await tester.tap(find.text('Kabul Et'));
       await tester.pumpAndSettle();
@@ -665,7 +825,7 @@ void main() {
         final field = find.widgetWithText(TextField, 'Sayilan');
         await tester.enterText(field, '8');
         await tester.pump();
-        await tester.tap(find.text('Onayla'));
+        await tester.tap(find.text('2 Eksik'));
         await tester.pump();
         await _send(tester);
         expect(find.text('Ayni Istegi Tekrar Dene'), findsNothing);
@@ -680,7 +840,7 @@ void main() {
         await tester.enterText(field, '7');
         await tester.pump();
         expect(find.text('0/1 onayli'), findsOneWidget);
-        await tester.tap(find.text('Onayla'));
+        await tester.tap(find.text('3 Eksik'));
         await tester.pump();
         repository.acceptanceError = null;
         await _send(tester);
@@ -818,7 +978,7 @@ void main() {
             )
             .controller!
             .text,
-        isEmpty,
+        '2',
       );
       await tester.pumpWidget(const SizedBox());
       await tester.pumpAndSettle();
@@ -844,9 +1004,15 @@ void main() {
       await _open(tester, repository);
       await _scan(tester);
       expect(find.textContaining('Barkod birimi:'), findsNothing);
-      await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '10');
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Sayilan'))
+            .controller!
+            .text,
+        '10',
+      );
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('Tam Kabul'));
       await tester.pump();
       expect(find.text('Tam'), findsOneWidget);
       await _send(tester);
@@ -910,7 +1076,7 @@ void main() {
       await _scan(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '2');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('Tam Kabul'));
       await tester.pump();
       await tester.pageBack();
       await tester.pumpAndSettle();
@@ -956,7 +1122,7 @@ void main() {
       await _scan(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '1');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('1 Eksik'));
       await tester.pump();
       await _send(tester);
       await tester.pageBack();
@@ -995,7 +1161,7 @@ void main() {
       expect(find.textContaining('Barkod birimi:'), findsNothing);
 
       final confirmButtonFinder = find.ancestor(
-        of: find.text('Onayla'),
+        of: find.text('Tam Kabul'),
         matching: find.byType(FilledButton),
       );
       expect(confirmButtonFinder, findsOneWidget);
@@ -1023,7 +1189,7 @@ void main() {
       await _scan(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '3,97');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('0,004 Eksik'));
       await tester.pump();
       expect(find.text('Eksik'), findsOneWidget);
       expect(find.text('Iade: 0,004 KG'), findsOneWidget);
@@ -1033,7 +1199,7 @@ void main() {
         '3,974',
       );
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('Tam Kabul'));
       await tester.pump();
       expect(find.text('Tam'), findsOneWidget);
       expect(find.text('Fark: 0 KG'), findsOneWidget);
@@ -1068,7 +1234,7 @@ void main() {
       await _scan(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '2');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('Tam Kabul'));
       await tester.pump();
       expect(find.text('Onaylandi'), findsOneWidget);
 
@@ -1136,7 +1302,7 @@ void main() {
       await _scan(tester);
       await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '2');
       await tester.pump();
-      await tester.tap(find.text('Onayla'));
+      await tester.tap(find.text('Tam Kabul'));
       await tester.pump();
 
       await tester.tap(find.text('Kabul Et'));

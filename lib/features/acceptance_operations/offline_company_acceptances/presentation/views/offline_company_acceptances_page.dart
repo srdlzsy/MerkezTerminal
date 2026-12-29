@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/company_acceptances_repository.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/company_acceptance_product_rules.dart';
+import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/widgets/receipt_line_summary.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/presentation/widgets/similar_receipt_dialog.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/models/offline_company_acceptance_models.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/offline_company_acceptances/data/offline_company_acceptances_repository.dart';
@@ -738,6 +739,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
     extends State<_OfflineCompanyAcceptanceCreateSheet>
     with CreateFormValidation {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  ReceiptLineFilter _lineFilter = ReceiptLineFilter.all;
   final TerminalLineAccordionController _accordionController =
       TerminalLineAccordionController();
   final List<_OfflineCompanyAcceptanceLineDraft> _lines =
@@ -1415,6 +1417,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
     var mergedIntoExisting = false;
     setState(() {
+      _lineFilter = ReceiptLineFilter.all;
       mergedIntoExisting = _applyProductToLine(line, product);
       _ensureFreshEntryLine();
       _validationMessage = null;
@@ -1798,6 +1801,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
     final usedOrderGuids = <String>{};
     void failLine(_OfflineCompanyAcceptanceLineDraft line, String message) {
+      _lineFilter = ReceiptLineFilter.all;
       _accordionController.expand(ObjectKey(line));
       setState(() {
         _step = _OfflineCompanyAcceptanceCreateStep.lines;
@@ -2109,29 +2113,26 @@ class _OfflineCompanyAcceptanceCreateSheetState
     return TerminalFormActionRow(cancel: documentButton, submit: submitButton);
   }
 
+  ReceiptLineInfo _lineInfo(int index) {
+    final line = _lines[index];
+    return (
+      dispatch: line.dispatchQuantity,
+      accepted: line.acceptedQuantity,
+      unit: line.selectedProduct?.unitName ?? '',
+      warehouse: line.requiresZeroAcceptance,
+    );
+  }
+
   Widget _buildLineStepSummary() {
-    final theme = Theme.of(context);
     final customerText = _customerSearchController.text.trim();
     final customerCode = _customerCodeController.text.trim();
     final documentSerie = _documentSerieController.text.trim();
     final documentOrderNo = _documentOrderNoController.text.trim();
-    final lineCount = _filledLineIndexes().length;
-    final dispatchTotal = _totalDispatchQuantity();
-    final acceptedTotal = _totalAcceptedQuantity();
-    final returnTotal = _totalReturnQuantity();
     final title = customerText.isNotEmpty
         ? customerText
         : customerCode.isNotEmpty
         ? customerCode
         : 'Cari secilmedi';
-    final totalsLabel = <String>[
-      '$lineCount kalem',
-      'Irs ${AppFormatters.quantity(dispatchTotal)}',
-      'Kabul ${AppFormatters.quantity(acceptedTotal)}',
-      if (returnTotal > 0) 'Fark ${AppFormatters.quantity(returnTotal)}',
-      if (documentSerie.isNotEmpty && documentOrderNo.isNotEmpty)
-        '$documentSerie.$documentOrderNo',
-    ].join(' | ');
     final orderButton = IconButton.outlined(
       visualDensity: VisualDensity.compact,
       tooltip: 'Siparis bagla',
@@ -2147,73 +2148,18 @@ class _OfflineCompanyAcceptanceCreateSheetState
       icon: const Icon(Icons.edit_note_rounded),
     );
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.surface,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(
-          color: theme.colorScheme.outlineVariant.withAlpha(88),
-        ),
-      ),
-      child: Row(
-        children: <Widget>[
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    fontWeight: FontWeight.w900,
-                    height: 1.05,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  totalsLabel,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: returnTotal > 0
-                        ? theme.colorScheme.tertiary
-                        : theme.colorScheme.onSurface.withAlpha(160),
-                    fontWeight: FontWeight.w800,
-                    height: 1.05,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 6),
-          orderButton,
-          const SizedBox(width: 4),
-          documentButton,
-        ],
-      ),
-    );
-  }
-
-  double _totalDispatchQuantity() {
-    return _committedLines().fold<double>(
-      0,
-      (total, line) => total + line.dispatchQuantity,
-    );
-  }
-
-  double _totalAcceptedQuantity() {
-    return _committedLines().fold<double>(
-      0,
-      (total, line) => total + line.acceptedQuantity,
-    );
-  }
-
-  double _totalReturnQuantity() {
-    return _committedLines().fold<double>(
-      0,
-      (total, line) => total + line.returnQuantity,
+    return ReceiptLineSummary(
+      customer: title,
+      document: documentSerie.isNotEmpty && documentOrderNo.isNotEmpty
+          ? '$documentSerie.$documentOrderNo'
+          : '',
+      lines: _filledLineIndexes().map(_lineInfo),
+      filter: _lineFilter,
+      onFilter: (value) {
+        _accordionController.collapse();
+        setState(() => _lineFilter = value);
+      },
+      actions: [orderButton, documentButton],
     );
   }
 
@@ -2222,12 +2168,39 @@ class _OfflineCompanyAcceptanceCreateSheetState
   }
 
   Widget _buildLazyLineSliver() {
-    final indexes = _filledLineIndexes();
+    if (_lineFilter == ReceiptLineFilter.all) return _lineList(null);
+    return ValueListenableBuilder<Object?>(
+      valueListenable: _accordionController,
+      builder: (_, expanded, _) => _lineList(expanded),
+    );
+  }
+
+  Widget _lineList(Object? expanded) {
+    final all = _filledLineIndexes();
+    final positions = {for (final (i, index) in all.indexed) index: i + 1};
+    final indexes = _lineFilter == ReceiptLineFilter.all
+        ? all
+        : all
+              .where(
+                (index) =>
+                    expanded == ObjectKey(_lines[index]) ||
+                    _lineFilter.matches(_lineInfo(index)),
+              )
+              .toList();
+    if (indexes.isEmpty && _lineFilter != ReceiptLineFilter.all) {
+      return SliverToBoxAdapter(
+        child: TextButton(
+          onPressed: () => setState(() => _lineFilter = ReceiptLineFilter.all),
+          child: const Text('Tüm kalemleri göster'),
+        ),
+      );
+    }
     if (indexes.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
 
     return TerminalSearchableLineSliver<int>(
+      key: ValueKey(_lineFilter),
       items: indexes,
       accordionController: _accordionController,
       searchText: (index) {
@@ -2237,7 +2210,8 @@ class _OfflineCompanyAcceptanceCreateSheetState
             '${product?.stockCode ?? line.stockCodeController.text} '
             '${product?.barcode ?? line.barcodeController.text}';
       },
-      itemBuilder: (context, index) => _buildLineCard(index),
+      itemBuilder: (context, index) =>
+          _buildLineCard(index, displayLineNo: positions[index]!),
     );
   }
 
@@ -2248,15 +2222,11 @@ class _OfflineCompanyAcceptanceCreateSheetState
     ];
   }
 
-  Widget _buildLineCard(int index) {
+  Widget _buildLineCard(int index, {int displayLineNo = 0}) {
     final line = _lines[index];
     final isEntrySlot = index == 0;
     final isFreshEntry = isEntrySlot && _isBlankLine(line);
     final isPendingEntry = isEntrySlot && !_isBlankLine(line);
-    final displayLineNo = _lines
-        .take(index + 1)
-        .where((item) => _lines.indexOf(item) != 0 && !_isBlankLine(item))
-        .length;
     final selectedProduct = line.selectedProduct;
 
     if (isPendingEntry && selectedProduct != null) {

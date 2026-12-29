@@ -26,6 +26,7 @@ class OfflineCompanyAcceptanceDraft {
     required this.createdAt,
     required this.status,
     required this.lastSyncAttemptAt,
+    DateTime? firstPendingAt,
     required this.lastError,
     required this.lines,
     this.hasBeenSubmitted = false,
@@ -40,7 +41,9 @@ class OfflineCompanyAcceptanceDraft {
     this.statusCheckCount = 0,
     this.recoveryState,
     this.recommendedAction,
-  });
+  }) : firstPendingAt = hasBeenSubmitted
+           ? firstPendingAt ?? lastSyncAttemptAt
+           : null;
 
   final String id;
   final String userId;
@@ -63,6 +66,7 @@ class OfflineCompanyAcceptanceDraft {
   final DateTime createdAt;
   final OfflineRecordStatus status;
   final DateTime? lastSyncAttemptAt;
+  final DateTime? firstPendingAt;
   final String? lastError;
   final List<OfflineCompanyAcceptanceLine> lines;
   final bool hasBeenSubmitted;
@@ -204,6 +208,7 @@ class OfflineCompanyAcceptanceDraft {
       lastError: lastError,
       lines: lines,
       hasBeenSubmitted: hasBeenSubmitted ?? this.hasBeenSubmitted,
+      firstPendingAt: firstPendingAt,
       operationCode: clearSyncMetadata
           ? null
           : operationCode ?? this.operationCode,
@@ -260,6 +265,8 @@ class OfflineCompanyAcceptanceDraft {
       'createdAt': createdAt.toIso8601String(),
       'status': encodeOfflineRecordStatus(status),
       'lastSyncAttemptAt': lastSyncAttemptAt?.toIso8601String(),
+      if (firstPendingAt != null)
+        'firstPendingAt': firstPendingAt!.toUtc().toIso8601String(),
       'lastError': lastError,
       'hasBeenSubmitted': hasBeenSubmitted,
       'operationCode': operationCode,
@@ -329,6 +336,9 @@ class OfflineCompanyAcceptanceDraft {
           DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.now(),
       status: status,
+      firstPendingAt: DateTime.tryParse(
+        json['firstPendingAt']?.toString() ?? '',
+      ),
       lastSyncAttemptAt: lastSyncAttemptAt,
       lastError: json['lastError']?.toString().trim().isEmpty ?? true
           ? null

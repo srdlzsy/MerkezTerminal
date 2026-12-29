@@ -7,6 +7,7 @@ import 'package:furpa_merkez_terminal/app/theme/app_theme.dart';
 import 'package:furpa_merkez_terminal/core/config/app_config.dart';
 import 'package:furpa_merkez_terminal/core/telemetry/terminal_diagnostics.dart';
 import 'package:furpa_merkez_terminal/core/update/app_update_service.dart';
+import 'package:furpa_merkez_terminal/core/update/update_storage_dialog.dart';
 import 'package:furpa_merkez_terminal/features/auth/presentation/views/login_page.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/view_models/app_session_controller.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/views/home_shell_page.dart';
@@ -157,6 +158,7 @@ class _FurpaMerkezAppState extends State<FurpaMerkezApp>
         context: dialogContext,
         builder: (context) {
           return AlertDialog(
+            scrollable: true,
             title: const Text('Yeni surum var'),
             content: Text(
               'Mevcut surum: ${updateInfo.currentVersionLabel}\n'
@@ -334,6 +336,21 @@ class _FurpaMerkezAppState extends State<FurpaMerkezApp>
         _updateProgress = null;
         _updateStatusMessage = error.message ?? 'Guncelleme indirilemedi.';
       });
+      if (error.code == 'INSUFFICIENT_STORAGE' && dialogContext.mounted) {
+        final retry = await showDialog<bool>(
+          context: dialogContext,
+          builder: (_) => UpdateStorageDialog(
+            service: widget.dependencies.updateService,
+            details: error.details is Map
+                ? Map<Object?, Object?>.from(error.details as Map)
+                : const {},
+          ),
+        );
+        if (mounted && retry == true && _availableUpdate == updateInfo) {
+          unawaited(_downloadAndInstall(updateInfo));
+        }
+        return;
+      }
       _showMessage(error.message ?? 'Guncelleme indirilemedi.');
     } on Object catch (error) {
       unawaited(

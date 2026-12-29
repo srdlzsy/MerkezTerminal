@@ -381,13 +381,9 @@ class _TerminalCreatePageState<TResult>
                           ),
                           const SizedBox(width: 14),
                           Expanded(
-                            child: Text(
-                              widget.localSaveOnly
-                                  ? 'Cihaza kaydediliyor...'
-                                  : _submitPhase.message,
-                              key: const ValueKey<String>(
-                                'terminal-create-submit-status',
-                              ),
+                            child: _SubmitStatus(
+                              local: widget.localSaveOnly,
+                              phase: _submitPhase,
                             ),
                           ),
                         ],
@@ -399,6 +395,53 @@ class _TerminalCreatePageState<TResult>
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _SubmitStatus extends StatefulWidget {
+  const _SubmitStatus({required this.local, required this.phase});
+  final bool local;
+  final _TerminalCreateSubmitPhase phase;
+  @override
+  State<_SubmitStatus> createState() => _SubmitStatusState();
+}
+
+class _SubmitStatusState extends State<_SubmitStatus> {
+  late final Timer _timer;
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = widget.local
+        ? 'Cihaza kaydediliyor...'
+        : widget.phase.message;
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            key: const ValueKey<String>('terminal-create-submit-status'),
+          ),
+          if (_timer.tick >= 2)
+            Text(
+              '${_timer.tick} sn',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+        ],
       ),
     );
   }

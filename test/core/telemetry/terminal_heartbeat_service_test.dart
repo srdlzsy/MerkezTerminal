@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -58,6 +59,9 @@ void main() {
       },
     );
     expect(TerminalDiagnostics.pendingSummary([]), {'pendingOfflineCount': 0});
+    expect(TerminalDiagnostics.pendingSummary([('legacy', null)]), {
+      'pendingOfflineCount': 1,
+    });
   });
 
   test(
@@ -150,6 +154,51 @@ void main() {
         messenger.setMockMethodCallHandler(channel, null);
         debugDefaultTargetPlatformOverride = null;
       }
+    },
+  );
+
+  test(
+    'a new login waits for the previous heartbeat and skips stale scopes',
+    () async {
+      var scope = 'u1/110';
+      final started = Completer<void>();
+      final release = Completer<void>();
+      final requests = <http.Request>[];
+      final service = TerminalHeartbeatService(
+        apiClient: _apiClient(requests),
+        currentScope: () => scope,
+        deviceInfoProvider: _FakeDeviceInfoProvider(
+          _deviceInfo(buildNumber: 91),
+        ),
+        readDiagnostics: (_) async {
+          if (!started.isCompleted) {
+            started.complete();
+            await release.future;
+            return {'pendingOfflineCount': 7};
+          }
+          return {'pendingOfflineCount': 2};
+        },
+        utcNow: () => now,
+      );
+      final first = service.sendIfDue(force: true);
+      await started.future;
+      scope = 'u2/110';
+      final intermediate = service.sendIfDue(force: true);
+      scope = 'u2/120';
+      final current = service.sendIfDue(force: true);
+      final duplicate = service.sendIfDue();
+      release.complete();
+      expect(await first, isFalse);
+      expect(await intermediate, isFalse);
+      expect(await current, isTrue);
+      expect(await duplicate, isTrue);
+      expect(jsonDecode(requests.single.body)['diagnostics'], {
+        'pendingOfflineCount': 2,
+      });
+      expect(await service.sendIfDue(), isFalse);
+      scope = 'u2/130';
+      expect(await service.sendIfDue(), isTrue);
+      expect(requests, hasLength(2));
     },
   );
 

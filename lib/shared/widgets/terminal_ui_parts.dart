@@ -2426,6 +2426,90 @@ class TerminalPdaLineCard extends StatelessWidget {
 
 enum _TerminalProductCardDensity { ultraNarrow, narrow, medium, wide }
 
+// Replay the highlight for quantity changes without remounting the editor.
+class _LineHighlight extends StatefulWidget {
+  const _LineHighlight({
+    super.key,
+    required this.primary,
+    this.secondary,
+    required this.initial,
+    required this.highlightChanges,
+    required this.builder,
+    required this.child,
+  });
+  final TextEditingController? primary;
+  final TextEditingController? secondary;
+  final bool initial;
+  final bool highlightChanges;
+  final ValueWidgetBuilder<double> builder;
+  final Widget child;
+
+  @override
+  State<_LineHighlight> createState() => _LineHighlightState();
+}
+
+class _LineHighlightState extends State<_LineHighlight>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _animation;
+  late (String?, String?) _quantities;
+  (String?, String?) get _current =>
+      (widget.primary?.text, widget.secondary?.text);
+
+  @override
+  void initState() {
+    super.initState();
+    _animation = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 650),
+    );
+    _listen();
+    if (widget.initial) _animation.reverse(from: 1);
+  }
+
+  void _listen() {
+    _quantities = _current;
+    widget.primary?.addListener(_changed);
+    widget.secondary?.addListener(_changed);
+  }
+
+  void _detach(_LineHighlight old) {
+    old.primary?.removeListener(_changed);
+    old.secondary?.removeListener(_changed);
+  }
+
+  void _changed() {
+    if (_current == _quantities) return;
+    _quantities = _current;
+    if (widget.highlightChanges && (_quantities.$1 ?? '').isNotEmpty) {
+      _animation.reverse(from: 1);
+    }
+  }
+
+  @override
+  void didUpdateWidget(_LineHighlight old) {
+    super.didUpdateWidget(old);
+    if (old.primary != widget.primary || old.secondary != widget.secondary) {
+      _detach(old);
+      _listen();
+      if (widget.initial) _animation.reverse(from: 1);
+    }
+  }
+
+  @override
+  void dispose() {
+    _detach(widget);
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+    valueListenable: _animation,
+    builder: widget.builder,
+    child: widget.child,
+  );
+}
+
 class TerminalCompactProductLineCard extends StatelessWidget {
   const TerminalCompactProductLineCard({
     super.key,
@@ -2549,11 +2633,11 @@ class TerminalCompactProductLineCard extends StatelessWidget {
   }) {
     final hasExplicitWarning = (warningLabel ?? '').trim().isNotEmpty;
 
-    return TweenAnimationBuilder<double>(
+    return _LineHighlight(
       key: const ValueKey<String>('terminal-product-line-highlight'),
-      tween: Tween<double>(begin: highlightOnMount ? 1 : 0, end: 0),
-      duration: const Duration(milliseconds: 900),
-      curve: Curves.easeOutCubic,
+      initial: highlightOnMount && !hasExplicitWarning,
+      highlightChanges: (!isAccordion || !isExpanded) && !hasExplicitWarning,
+      primary: quantityController,
       builder: (context, emphasis, child) {
         final baseColor = isAccordion && isExpanded
             ? (hasExplicitWarning
@@ -2573,17 +2657,17 @@ class TerminalCompactProductLineCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: Color.lerp(
               baseColor,
-              theme.colorScheme.secondaryContainer,
+              const Color(0xFFCBF5DA),
               emphasis * 0.7,
             ),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: Color.lerp(
                 baseBorderColor,
-                theme.colorScheme.secondary,
+                const Color(0xFF188553),
                 emphasis,
               )!,
-              width: (isAccordion && isExpanded ? 1.2 : 1) + (emphasis * 0.5),
+              width: isAccordion && isExpanded ? 1.2 : 1,
             ),
           ),
           child: child,
@@ -3159,11 +3243,12 @@ class TerminalDualQuantityProductLineCard extends StatelessWidget {
     required bool isExpanded,
     required VoidCallback? onToggleAccordion,
   }) {
-    return TweenAnimationBuilder<double>(
+    return _LineHighlight(
       key: const ValueKey<String>('terminal-dual-product-line-highlight'),
-      tween: Tween<double>(begin: highlightOnMount ? 1 : 0, end: 0),
-      duration: const Duration(milliseconds: 900),
-      curve: Curves.easeOutCubic,
+      initial: highlightOnMount,
+      highlightChanges: !isAccordion || !isExpanded,
+      primary: primaryQuantityController,
+      secondary: secondaryQuantityController,
       builder: (context, emphasis, child) {
         final baseColor = isAccordion && isExpanded
             ? theme.colorScheme.primaryContainer.withAlpha(32)
@@ -3179,17 +3264,17 @@ class TerminalDualQuantityProductLineCard extends StatelessWidget {
           decoration: BoxDecoration(
             color: Color.lerp(
               baseColor,
-              theme.colorScheme.secondaryContainer,
+              const Color(0xFFCBF5DA),
               emphasis * 0.7,
             ),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
               color: Color.lerp(
                 baseBorderColor,
-                theme.colorScheme.secondary,
+                const Color(0xFF188553),
                 emphasis,
               )!,
-              width: (isAccordion && isExpanded ? 1.2 : 1) + (emphasis * 0.5),
+              width: isAccordion && isExpanded ? 1.2 : 1,
             ),
           ),
           child: child,

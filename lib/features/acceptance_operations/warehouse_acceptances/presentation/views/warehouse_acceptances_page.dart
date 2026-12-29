@@ -16,6 +16,7 @@ import 'package:furpa_merkez_terminal/shared/formatters/app_formatters.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_line_filters.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 typedef WarehouseAcceptanceSubmitCallback =
@@ -265,15 +266,23 @@ class _WarehouseAcceptancesPageState extends State<WarehouseAcceptancesPage> {
                 cachedDetail = selectedDetail;
               }
               final effectiveDetail = selectedDetail ?? cachedDetail;
+              final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
               return Scaffold(
-                appBar: AppBar(title: Text(item.documentNoLabel)),
+                appBar: AppBar(
+                  toolbarHeight: keyboard ? 40 : null,
+                  title: Text(item.documentNoLabel),
+                ),
                 body: SafeArea(
                   child: Padding(
-                    padding: terminalPdaListPagePadding(context),
+                    padding: keyboard
+                        ? const EdgeInsets.symmetric(horizontal: 8)
+                        : terminalPdaListPagePadding(context),
                     child: Column(
                       children: <Widget>[
-                        _AcceptanceDocumentSummary(item: item),
-                        const SizedBox(height: 6),
+                        if (!keyboard) ...[
+                          _AcceptanceDocumentSummary(item: item),
+                          const SizedBox(height: 6),
+                        ],
                         Expanded(
                           child: _AcceptanceDetailBody(
                             key: ValueKey(item.documentNoLabel),
@@ -741,8 +750,12 @@ class _AcceptanceReadyBody extends StatefulWidget {
   State<_AcceptanceReadyBody> createState() => _AcceptanceReadyBodyState();
 }
 
+enum _ReceiptFilter { pending, confirmed, difference }
+
 class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   late final List<_AcceptanceLineDraft> _drafts;
+  late final Map<_AcceptanceLineDraft, int> _lineNumbers;
+  _ReceiptFilter? _filter;
   late final TextEditingController _scanController;
   late final FocusNode _scanFocusNode;
   late final ScrollController _linesScrollController;
@@ -770,6 +783,9 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     _drafts = widget.detail.items
         .map(_AcceptanceLineDraft.fromDetailItem)
         .toList(growable: false);
+    _lineNumbers = {
+      for (final (index, draft) in _drafts.indexed) draft: index + 1,
+    };
     final savedLines = widget.draft?.payload['rows'];
     final trustedVersion = widget.draft?.payload['schemaVersion'] == 1;
     for (final draft in _drafts) {
@@ -829,6 +845,8 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
         if (d.receivedQuantityController.text == previousQuantity) return;
         previousQuantity = d.receivedQuantityController.text;
         d.confirmed = false;
+        // Keep an edited field mounted if its confirmation is invalidated.
+        if (_filter != _ReceiptFilter.pending) _filter = null;
         _draftSession.scheduleSave();
         if (mounted) setState(() {});
       });
@@ -866,9 +884,9 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     if (nextQuery == _scanQuery) {
       return;
     }
-    setState(() {
-      _scanQuery = nextQuery;
-    });
+    final changed = nextQuery.trim().isEmpty != _scanQuery.trim().isEmpty;
+    _scanQuery = nextQuery;
+    if (changed) setState(() {});
   }
 
   void _focusScanField() {
@@ -879,11 +897,18 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     });
   }
 
+  bool _matchesFilter(_AcceptanceLineDraft draft) => switch (_filter) {
+    null => true,
+    _ReceiptFilter.pending => !draft.confirmed,
+    _ReceiptFilter.confirmed => draft.confirmed,
+    _ReceiptFilter.difference => draft.confirmed && draft.differenceValue != 0,
+  };
+
   List<_AcceptanceLineDraft> get _visibleDrafts {
-    return [
-      ..._drafts.where((d) => d.movementGuid == _selectedGuid),
-      ..._drafts.where((d) => d.movementGuid != _selectedGuid),
-    ];
+    final result = _drafts.where(_matchesFilter).toList();
+    final index = result.indexWhere((d) => d.movementGuid == _selectedGuid);
+    if (index > 0) result.insert(0, result.removeAt(index));
+    return result;
   }
 
   bool get _hasDraftActivity =>
@@ -1037,20 +1062,24 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                     .toList(),
               ),
             );
-      if (!mounted || selected == null) return;
+      if (!mounted || selected == null || _locked || !widget.canSubmit) return;
+      final unit = selected.unitName.trim().toLowerCase();
+      final sameUnit =
+          unit.isNotEmpty &&
+          selected.unitPointer > 0 &&
+          resolved.matchedUnitPointer == selected.unitPointer &&
+          resolved.matchedUnitName.trim().toLowerCase() == unit;
+      if (sameUnit && !widget.detail.header.isReturn) {
+        selected.suggestShippedQuantity();
+      }
       setState(() {
         selected.verified = true;
         _selectedGuid = selected.movementGuid;
+        if (!_matchesFilter(selected)) _filter = null;
         _scanSoftKeyboardRequested = false;
-        final normalizedResolvedUnit = resolved.matchedUnitName
-            .trim()
-            .toLowerCase();
-        final normalizedLineUnit = selected.unitName.trim().toLowerCase();
-        _unitMessage =
-            resolved.matchedUnitPointer != selected.unitPointer ||
-                normalizedResolvedUnit != normalizedLineUnit
-            ? 'Barkod birimi: ${resolved.matchedUnitName}. Evrak / sayim birimi: ${selected.unitName}.'
-            : null;
+        _unitMessage = sameUnit
+            ? null
+            : 'Barkod birimi: ${resolved.matchedUnitName}. Evrak / sayim birimi: ${selected.unitName}.';
       });
       _draftSession.scheduleSave();
       _scanController.clear();
@@ -1198,20 +1227,24 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     }
 
     if (_retryRequest == null &&
-        _drafts.any((draft) => !draft.validQuantity || !draft.confirmed)) {
+        !widget.detail.header.isReturn &&
+        _drafts.any(
+          (draft) => draft.validQuantity && draft.differenceValue > 0,
+        )) {
       setState(() {
+        _filter = null;
         _validationMessage =
-            'Her satiri onaylayin veya gelmeyen satiri sifir olarak onaylayin.';
+            'Kabul miktari sevk miktarini asamaz. Fazla urun icin ayri sevk gerekir.';
       });
       return;
     }
 
     if (_retryRequest == null &&
-        !widget.detail.header.isReturn &&
-        _drafts.any((draft) => draft.differenceValue > 0.000001)) {
+        _drafts.any((draft) => !draft.validQuantity || !draft.confirmed)) {
       setState(() {
+        _filter = null;
         _validationMessage =
-            'Kabul miktari sevk miktarini asamaz. Fazla urun icin ayri sevk gerekir.';
+            'Her satiri onaylayin veya gelmeyen satiri sifir olarak onaylayin.';
       });
       return;
     }
@@ -1327,6 +1360,11 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
             : null);
     final statusIsError = _validationMessage != null || submitError != null;
     final visibleDrafts = _visibleDrafts;
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final confirmed = _drafts.where((d) => d.confirmed).length;
+    final differences = _drafts
+        .where((d) => d.confirmed && d.differenceValue != 0)
+        .length;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -1436,21 +1474,37 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
         if (_resolving) const LinearProgressIndicator(),
         if (_unitMessage != null)
           Text(_unitMessage!, style: Theme.of(context).textTheme.bodySmall),
-        Text(
-          '${_drafts.where((d) => d.confirmed).length}/${_drafts.length} onayli',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            fontSize: 11.5,
-            color: const Color(0xFF536171),
-            fontWeight: FontWeight.w700,
+        if (!keyboard && _drafts.length > 1)
+          TerminalLineFilters<_ReceiptFilter>(
+            selected: _filter,
+            options: {
+              _ReceiptFilter.pending: 'Kalan ${_drafts.length - confirmed}',
+              _ReceiptFilter.confirmed: 'Onaylı $confirmed',
+              _ReceiptFilter.difference: 'Fark $differences',
+            },
+            onChanged: (value) {
+              setState(() => _filter = value);
+              if (_linesScrollController.hasClients) {
+                _linesScrollController.jumpTo(0);
+              }
+            },
+          )
+        else if (!keyboard)
+          Text(
+            '$confirmed/${_drafts.length} onayli',
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              fontSize: 11.5,
+              color: const Color(0xFF536171),
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        const SizedBox(height: 5),
+        if (!keyboard) const SizedBox(height: 5),
         Expanded(
           child: visibleDrafts.isEmpty
-              ? const Center(
-                  child: _InfoBlock(
-                    message:
-                        'Okutulan kodla eslesen kalem bulunamadi. Kodu kontrol edin.',
+              ? Center(
+                  child: TextButton(
+                    onPressed: () => setState(() => _filter = null),
+                    child: const Text('Tüm kalemleri göster'),
                   ),
                 )
               : ListView.separated(
@@ -1465,12 +1519,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                     final lineDraft = visibleDrafts[index];
                     return _AcceptanceLineCard(
                       key: ValueKey(lineDraft.movementGuid),
-                      lineNo:
-                          widget.detail.items.indexWhere(
-                            (item) =>
-                                item.movementGuid == lineDraft.movementGuid,
-                          ) +
-                          1,
+                      lineNo: _lineNumbers[lineDraft]!,
                       draft: lineDraft,
                       enabled: widget.canSubmit && !_locked,
                       isReturn: widget.detail.header.isReturn,
@@ -1487,34 +1536,50 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                   },
                 ),
         ),
-        if (_legacyDifference)
-          const _InfoBlock(
-            message:
-                'Evrak daha once kabul edilmis. Otomatik fark iadesi yapilamaz. Mal Kabul Farklari raporunu kontrol edin.',
-          )
-        else if (_retryRequest != null)
-          const _InfoBlock(
-            message:
-                'Kabul / fark iadesi sonucu bekliyor. Ayni istek korunuyor.',
+        if (_legacyDifference ||
+            _retryRequest != null ||
+            _unversionedRetry ||
+            _persistenceFailed ||
+            statusMessage != null)
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: keyboard ? 48 : 116),
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_legacyDifference)
+                    const _InfoBlock(
+                      message:
+                          'Evrak daha once kabul edilmis. Otomatik fark iadesi yapilamaz. Mal Kabul Farklari raporunu kontrol edin.',
+                    )
+                  else if (_retryRequest != null)
+                    const _InfoBlock(
+                      message:
+                          'Kabul / fark iadesi sonucu bekliyor. Ayni istek korunuyor.',
+                    ),
+                  if (_unversionedRetry)
+                    const _ErrorBlock(
+                      message:
+                          'Eski surumden kalan istek korunuyor. Fark raporundan sunucu kaydiyla yeniden deneyin.',
+                    ),
+                  if (_persistenceFailed)
+                    _ErrorBlock(
+                      message: _legacyDifference
+                          ? 'Inceleme durumu kaydedilemedi. Evragi tekrar gondermeyin.'
+                          : 'Yerel taslak kaydedilemedi. Yeniden deneyin.',
+                    ),
+                  if (statusMessage != null) ...<Widget>[
+                    const SizedBox(height: 4),
+                    if (statusIsError)
+                      _ErrorBlock(message: statusMessage)
+                    else
+                      _InfoBlock(message: statusMessage),
+                  ],
+                ],
+              ),
+            ),
           ),
-        if (_unversionedRetry)
-          const _ErrorBlock(
-            message:
-                'Eski surumden kalan istek korunuyor. Fark raporundan sunucu kaydiyla yeniden deneyin.',
-          ),
-        if (_persistenceFailed)
-          _ErrorBlock(
-            message: _legacyDifference
-                ? 'Inceleme durumu kaydedilemedi. Evragi tekrar gondermeyin.'
-                : 'Yerel taslak kaydedilemedi. Yeniden deneyin.',
-          ),
-        if (statusMessage != null) ...<Widget>[
-          const SizedBox(height: 4),
-          if (statusIsError)
-            _ErrorBlock(message: statusMessage)
-          else
-            _InfoBlock(message: statusMessage),
-        ],
         const SizedBox(height: 6),
         if (!_legacyDifference)
           SizedBox(
@@ -1581,6 +1646,19 @@ class _AcceptanceLineCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isZeroConfirmed = draft.confirmed && draft.receivedQuantity == 0;
+    final ready = draft.verified && draft.validQuantity;
+    final excess = ready && !isReturn && draft.differenceValue > 0;
+    final missing = ready && draft.differenceValue < 0;
+    var confirmLabel = 'Onayla';
+    if (excess) {
+      confirmLabel = 'Fazla Miktar';
+    } else if (draft.confirmed && !isZeroConfirmed) {
+      confirmLabel = 'Onaylandi';
+    } else if (ready && draft.differenceValue == 0) {
+      confirmLabel = 'Tam Kabul';
+    } else if (missing && !isZeroConfirmed) {
+      confirmLabel = '${AppFormatters.quantity(-draft.differenceValue)} Eksik';
+    }
     final isMissingConfirmed =
         draft.confirmed && draft.differenceType == 'missing';
     final isExcessConfirmed =
@@ -1745,25 +1823,32 @@ class _AcceptanceLineCard extends StatelessWidget {
               Expanded(
                 flex: 5,
                 child: FilledButton.icon(
-                  onPressed: enabled && draft.verified && draft.validQuantity
+                  onPressed: enabled && ready && !excess && !isZeroConfirmed
                       ? onConfirm
                       : null,
                   icon: Icon(
-                    draft.confirmed && !isZeroConfirmed
+                    excess
+                        ? Icons.warning_amber_rounded
+                        : draft.confirmed && !isZeroConfirmed
                         ? Icons.check_circle_rounded
                         : Icons.check_rounded,
                     size: 16,
                   ),
-                  label: Text(
-                    draft.confirmed && !isZeroConfirmed
-                        ? 'Onaylandi'
-                        : 'Onayla',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                  label: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(confirmLabel, maxLines: 1),
                   ),
                   style: FilledButton.styleFrom(
+                    disabledBackgroundColor: excess
+                        ? theme.colorScheme.errorContainer
+                        : null,
+                    disabledForegroundColor: excess
+                        ? theme.colorScheme.onErrorContainer
+                        : null,
                     backgroundColor: draft.confirmed && !isZeroConfirmed
                         ? const Color(0xFFE6F7EE)
+                        : missing
+                        ? const Color(0xFF9A4B00)
                         : _confirmButtonBackground,
                     foregroundColor: draft.confirmed && !isZeroConfirmed
                         ? _confirmButtonBackground
@@ -1809,6 +1894,8 @@ class _AcceptanceLineCard extends StatelessWidget {
                     : OutlinedButton(
                         onPressed: enabled ? onZero : null,
                         style: OutlinedButton.styleFrom(
+                          foregroundColor: theme.colorScheme.error,
+                          side: BorderSide(color: theme.colorScheme.error),
                           minimumSize: const Size(0, 36),
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
@@ -1957,6 +2044,25 @@ class _AcceptanceLineDraft {
   final TextEditingController receivedQuantityController;
   bool verified = false;
   bool confirmed = false;
+
+  void suggestShippedQuantity() {
+    // A second scan must never replace a count, even one cleared by hand.
+    if (verified ||
+        confirmed ||
+        receivedQuantityController.text.isNotEmpty ||
+        !shippedQuantity.isFinite ||
+        shippedQuantity <= 0 ||
+        shippedQuantity > terminalCreateMaximumQuantity) {
+      return;
+    }
+    final text = shippedQuantity
+        .toStringAsFixed(6)
+        .replaceFirst(RegExp(r'\.?0+$'), '');
+    if (text != '0') {
+      receivedQuantityController.text = text.replaceAll('.', ',');
+    }
+  }
+
   bool get validQuantity {
     final value = double.tryParse(
       receivedQuantityController.text.trim().replaceAll(',', '.'),

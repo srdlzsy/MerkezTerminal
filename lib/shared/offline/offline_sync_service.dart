@@ -90,6 +90,7 @@ class OfflineSyncService {
     required String warehouseNo,
     required InventoryCountCreateRequest request,
   }) async {
+    final submittedAt = DateTime.now();
     try {
       final result = await _inventoryRepository.createCount(
         accessToken: accessToken,
@@ -145,6 +146,7 @@ class OfflineSyncService {
               userId: userId,
               warehouseNo: warehouseNo,
               status: OfflineRecordStatus.syncing,
+              firstPendingAt: submittedAt,
               lastSyncAttemptAt: DateTime.now(),
               lastError: recovery.message ?? 'Kayit sunucuda isleniyor.',
               hasBeenSubmitted: true,
@@ -186,6 +188,7 @@ class OfflineSyncService {
           userId: userId,
           warehouseNo: warehouseNo,
           status: OfflineRecordStatus.pending,
+          firstPendingAt: submittedAt,
           lastSyncAttemptAt: DateTime.now(),
           lastError: _pendingCreateMessage(error),
           hasBeenSubmitted: true,

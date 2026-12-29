@@ -78,14 +78,16 @@ class TerminalDiagnostics {
   }
 
   static Map<String, Object?> pendingSummary(
-    Iterable<(String, DateTime)> rows,
+    Iterable<(String, DateTime?)> rows,
   ) {
     final ids = <String>{};
     DateTime? oldest;
     for (final (id, date) in rows) {
       if (id.trim().isEmpty) continue;
       ids.add(id.trim().toLowerCase());
-      if (oldest == null || date.isBefore(oldest)) oldest = date;
+      if (date != null && (oldest == null || date.isBefore(oldest))) {
+        oldest = date;
+      }
     }
     return {
       'pendingOfflineCount': ids.length,

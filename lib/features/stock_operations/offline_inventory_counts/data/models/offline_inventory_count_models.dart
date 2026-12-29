@@ -13,13 +13,16 @@ class OfflineInventoryCountDraft {
     required this.createdAt,
     required this.status,
     required this.lastSyncAttemptAt,
+    DateTime? firstPendingAt,
     required this.lastError,
     required this.lines,
     this.hasBeenSubmitted = false,
     this.retryNotBefore,
     this.lastCheckedAt,
     this.statusCheckCount = 0,
-  });
+  }) : firstPendingAt = hasBeenSubmitted
+           ? firstPendingAt ?? lastSyncAttemptAt
+           : null;
 
   final String id;
   final String userId;
@@ -29,6 +32,7 @@ class OfflineInventoryCountDraft {
   final DateTime createdAt;
   final OfflineRecordStatus status;
   final DateTime? lastSyncAttemptAt;
+  final DateTime? firstPendingAt;
   final String? lastError;
   final List<OfflineInventoryCountLine> lines;
   final bool hasBeenSubmitted;
@@ -85,6 +89,7 @@ class OfflineInventoryCountDraft {
       lastError: lastError,
       lines: lines,
       hasBeenSubmitted: hasBeenSubmitted ?? this.hasBeenSubmitted,
+      firstPendingAt: firstPendingAt,
       retryNotBefore: clearSyncMetadata || clearRetryNotBefore
           ? null
           : retryNotBefore ?? this.retryNotBefore,
@@ -107,6 +112,8 @@ class OfflineInventoryCountDraft {
       'createdAt': createdAt.toIso8601String(),
       'status': encodeOfflineRecordStatus(status),
       'lastSyncAttemptAt': lastSyncAttemptAt?.toIso8601String(),
+      if (firstPendingAt != null)
+        'firstPendingAt': firstPendingAt!.toUtc().toIso8601String(),
       'lastError': lastError,
       'lines': lines.map((item) => item.toJson()).toList(growable: false),
       'hasBeenSubmitted': hasBeenSubmitted,
@@ -129,6 +136,9 @@ class OfflineInventoryCountDraft {
           DateTime.tryParse(json['createdAt']?.toString() ?? '') ??
           DateTime.now(),
       status: decodeOfflineRecordStatus(json['status']),
+      firstPendingAt: DateTime.tryParse(
+        json['firstPendingAt']?.toString() ?? '',
+      ),
       lastSyncAttemptAt: DateTime.tryParse(
         json['lastSyncAttemptAt']?.toString() ?? '',
       ),
@@ -154,6 +164,7 @@ class OfflineInventoryCountDraft {
 
   factory OfflineInventoryCountDraft.fromCreateRequest(
     InventoryCountCreateRequest request, {
+    DateTime? firstPendingAt,
     required String userId,
     required String warehouseNo,
     required OfflineRecordStatus status,
@@ -173,6 +184,7 @@ class OfflineInventoryCountDraft {
       documentDate: request.documentDate,
       createdAt: DateTime.now(),
       status: status,
+      firstPendingAt: firstPendingAt,
       lastSyncAttemptAt: lastSyncAttemptAt,
       lastError: lastError,
       hasBeenSubmitted: hasBeenSubmitted,

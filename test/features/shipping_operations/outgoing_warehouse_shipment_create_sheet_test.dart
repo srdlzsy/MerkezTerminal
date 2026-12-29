@@ -1008,7 +1008,7 @@ void main() {
       await tester.tap(find.text('MNV.2001'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Tumu (2)'), findsOneWidget);
+      expect(find.text('Kısmi (0)'), findsNothing);
       expect(find.text('Bekleyen (2)'), findsOneWidget);
       expect(find.text('Okutulan (0)'), findsOneWidget);
       expect(find.text('Kasa 3'), findsOneWidget);
@@ -1240,11 +1240,15 @@ void main() {
       await _enterShipmentBarcode(tester, barcode: '8690000000012');
       expect(find.text('Siparis Urun'), findsOneWidget);
       expect(find.textContaining('D172.2044 · 1/1 satir'), findsOneWidget);
-      expect(find.textContaining('Sevk 1 AD'), findsOneWidget);
+      expect(find.textContaining('Kalan 3 | Sevk 1 AD'), findsOneWidget);
+      expect(find.text('Kısmi (1)'), findsOneWidget);
+      await tester.tap(find.text('Tam (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Siparis Urun'), findsNothing);
 
       await _enterShipmentBarcode(tester, barcode: '8690000000012');
       expect(find.text('Siparis Urun'), findsOneWidget);
-      expect(find.textContaining('Sevk 2 AD'), findsOneWidget);
+      expect(find.textContaining('Kalan 2 | Sevk 2 AD'), findsOneWidget);
 
       // Submit -> single order-linked line with quantity 2 and preserved lineGuid!
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));

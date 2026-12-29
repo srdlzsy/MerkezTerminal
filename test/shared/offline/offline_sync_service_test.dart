@@ -14,6 +14,48 @@ import 'package:furpa_merkez_terminal/shared/offline/offline_sync_service.dart';
 
 void main() {
   test(
+    'offline count and receipt age starts at submission and survives retries',
+    () {
+      final first = DateTime.utc(2026, 12, 27, 15);
+      final retry = first.add(const Duration(hours: 2));
+      final count = _buildDraft(clientRequestId: 'count')
+          .copyWith(hasBeenSubmitted: true, lastSyncAttemptAt: first)
+          .copyWith(lastSyncAttemptAt: retry);
+      final receipt = _buildCompanyAcceptanceDraft(clientRequestId: 'receipt')
+          .copyWith(hasBeenSubmitted: true, lastSyncAttemptAt: first)
+          .copyWith(lastSyncAttemptAt: retry);
+
+      final storedCount = OfflineInventoryCountDraft.fromJson(count.toJson());
+      final storedReceipt = OfflineCompanyAcceptanceDraft.fromJson(
+        receipt.toJson(),
+      );
+      expect(storedCount.firstPendingAt, first);
+      expect(storedReceipt.firstPendingAt, first);
+      expect(storedCount.lastSyncAttemptAt, retry);
+      expect(storedReceipt.lastSyncAttemptAt, retry);
+      expect(
+        storedCount.copyWith(hasBeenSubmitted: false).firstPendingAt,
+        isNull,
+      );
+      expect(
+        storedReceipt.copyWith(hasBeenSubmitted: false).firstPendingAt,
+        isNull,
+      );
+
+      final oldCount = count.toJson()..remove('firstPendingAt');
+      final oldReceipt = receipt.toJson()..remove('firstPendingAt');
+      expect(
+        OfflineInventoryCountDraft.fromJson(oldCount).firstPendingAt,
+        retry,
+      );
+      expect(
+        OfflineCompanyAcceptanceDraft.fromJson(oldReceipt).firstPendingAt,
+        retry,
+      );
+    },
+  );
+
+  test(
     'mismatched create result retains submitted snapshot without retry permission',
     () async {
       final remote = _FakeCompanyAcceptancesRepository()

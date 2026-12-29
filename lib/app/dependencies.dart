@@ -100,10 +100,10 @@ class AppDependencies {
             return TerminalDiagnostics.pendingSummary([
               for (final draft in counts)
                 if (draft.hasBeenSubmitted)
-                  (draft.clientRequestId, draft.createdAt),
+                  (draft.clientRequestId, draft.firstPendingAt),
               for (final draft in receipts)
                 if (draft.hasBeenSubmitted)
-                  (draft.effectiveClientRequestId, draft.createdAt),
+                  (draft.effectiveClientRequestId, draft.firstPendingAt),
               for (final entry in pending)
                 (
                   entry.clientRequestId,

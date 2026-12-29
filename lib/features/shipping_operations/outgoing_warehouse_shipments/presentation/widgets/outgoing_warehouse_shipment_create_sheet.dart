@@ -24,13 +24,14 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_line_filters.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 enum _ShipmentCreateMode { manual, orderLinked }
 
 enum _GreenGrocerShipmentSeverity { normal, warning, critical }
 
-enum _LinkedShipmentFilter { all, pending, scanned, exceeded }
+enum _LinkedShipmentFilter { pending, partial, complete, scanned, exceeded }
 
 const double _maxShipmentLineQuantity = 10000;
 const List<TextInputFormatter> _shipmentQuantityInputFormatters =
@@ -84,7 +85,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
   List<_LinkedShipmentLineDraft> _linkedLines = <_LinkedShipmentLineDraft>[];
   WarehouseLookupItem? _selectedTargetWarehouse;
   _SelectedWarehouseOrder? _selectedOrder;
-  _LinkedShipmentFilter _linkedFilter = _LinkedShipmentFilter.all;
+  _LinkedShipmentFilter? _linkedFilter;
   String? _validationMessage;
   final ScrollController _scrollController = ScrollController();
   late final CreateDraftSession _draftSession;
@@ -411,7 +412,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
         line.dispose();
       }
       _selectedOrder = selectedOrder;
-      _linkedFilter = _LinkedShipmentFilter.all;
+      _linkedFilter = null;
       _linkedLines = linkedLines;
       _ensureFreshLinkedEntryLine();
       _validationMessage = isTargetSameAsSource
@@ -1240,6 +1241,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
         syncQuantityStep: true,
       );
       mergedIntoExisting = updatedLine != null && !identical(updatedLine, line);
+      if (!_matchesLinkedFilter(updatedLine ?? line)) _linkedFilter = null;
       _ensureFreshLinkedEntryLine();
       _validationMessage = null;
     });
@@ -2491,9 +2493,9 @@ class _OutgoingWarehouseShipmentCreateSheetState
             _buildActiveOrderSummaryBanner(theme, selectedOrder),
             const SizedBox(height: 5),
             _buildLinkedEntryLine(),
-            if (_linkedFilledLineIndexes().isNotEmpty) ...<Widget>[
-              const SizedBox(height: 5),
-              _buildLinkedOrderFilterBar(theme),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0 &&
+                _linkedFilledLineIndexes().isNotEmpty) ...<Widget>[
+              _buildLinkedOrderFilterBar(),
             ],
           ],
         ],
@@ -2523,7 +2525,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
         var readyCount = 0;
         var pendingCount = 0;
         var exceededCount = 0;
-        var totalShipped = 0.0;
+        final shipped = <String, double>{};
         var orderedGreenGrocerKg = 0.0;
         var estimatedGreenGrocerCases = 0.0;
 
@@ -2542,7 +2544,8 @@ class _OutgoingWarehouseShipmentCreateSheetState
             pendingCount += 1;
           } else {
             readyCount += 1;
-            totalShipped += qty;
+            final unit = line.unitName.trim().toUpperCase();
+            shipped[unit] = (shipped[unit] ?? 0) + qty;
             if (_isLinkedLineExceeded(line, qty)) {
               exceededCount += 1;
             }
@@ -2555,7 +2558,13 @@ class _OutgoingWarehouseShipmentCreateSheetState
             : 0.0;
         final accentColor = exceededCount > 0
             ? theme.colorScheme.error
-            : totalLines > 0 && pendingCount == 0
+            : totalLines > 0 &&
+                  pendingCount == 0 &&
+                  !allIndexes.any(
+                    (index) =>
+                        _shipmentStatus(_linkedLines[index]) ==
+                        _LinkedShipmentFilter.partial,
+                  )
             ? Colors.teal.shade700
             : theme.colorScheme.primary;
 
@@ -2592,7 +2601,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
                           '${selectedOrder.item.documentNoLabel} · '
                           '$readyCount/$totalLines satir · '
                           '${orderedGreenGrocerKg > 0 ? 'Sip. ${AppFormatters.quantity(orderedGreenGrocerKg)} KG | Tah. ${AppFormatters.quantity(estimatedGreenGrocerCases)} kasa | ' : ''}'
-                          'Sevk ${AppFormatters.quantity(totalShipped)}',
+                          'Sevk ${shipped.isEmpty ? '0' : shipped.entries.map((e) => '${AppFormatters.quantity(e.value)} ${e.key}').join(' · ')}',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: theme.textTheme.labelSmall?.copyWith(
@@ -2654,107 +2663,56 @@ class _OutgoingWarehouseShipmentCreateSheetState
     );
   }
 
-  Widget _buildLinkedOrderFilterBar(ThemeData theme) {
-    final allIndexes = _linkedFilledLineIndexes();
-    final listenables = <Listenable>[
-      for (final index in allIndexes) _linkedLines[index].quantityController,
-    ];
-
+  Widget _buildLinkedOrderFilterBar() {
+    final lines = _linkedFilledLineIndexes()
+        .map((i) => _linkedLines[i])
+        .toList();
     return AnimatedBuilder(
-      animation: Listenable.merge(listenables),
+      animation: Listenable.merge(
+        lines.map((line) => line.quantityController).toList(),
+      ),
       builder: (context, _) {
-        var pendingCount = 0;
-        var scannedCount = 0;
-        var exceededCount = 0;
-
-        for (final index in allIndexes) {
-          final line = _linkedLines[index];
-          final qty = productEntryController.readQuantity(
-            line.quantityController.text,
-            fallback: 0,
-          );
-          if (qty <= 0) {
-            pendingCount += 1;
-          } else {
-            scannedCount += 1;
-            if (_isLinkedLineExceeded(line, qty)) {
-              exceededCount += 1;
-            }
+        var pending = 0, partial = 0, complete = 0, scanned = 0, exceeded = 0;
+        var hasTarget = false;
+        for (final line in lines) {
+          final quantity = line.actualQuantity;
+          hasTarget |= _isLinkedLineQuantityLimited(line);
+          if (_isLinkedLineExceeded(line, quantity)) exceeded++;
+          switch (_shipmentStatus(line)) {
+            case _LinkedShipmentFilter.pending:
+              pending++;
+            case _LinkedShipmentFilter.partial:
+              partial++;
+            case _LinkedShipmentFilter.complete:
+              complete++;
+            case _LinkedShipmentFilter.scanned:
+              scanned++;
+            case _LinkedShipmentFilter.exceeded:
+              break;
           }
         }
 
-        Widget chip({
-          required _LinkedShipmentFilter filter,
-          required String label,
-          bool emphasizeDanger = false,
-        }) {
-          final selected = _linkedFilter == filter;
-          final activeColor = emphasizeDanger
-              ? theme.colorScheme.error
-              : theme.colorScheme.primary;
-          return InkWell(
-            onTap: () => setState(() => _linkedFilter = filter),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: selected
-                    ? activeColor
-                    : emphasizeDanger
-                    ? theme.colorScheme.errorContainer.withAlpha(140)
-                    : theme.colorScheme.surfaceContainerHighest.withAlpha(120),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(
-                  color: selected
-                      ? activeColor
-                      : emphasizeDanger
-                      ? theme.colorScheme.error.withAlpha(120)
-                      : theme.colorScheme.outlineVariant,
-                ),
-              ),
-              child: Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  fontWeight: FontWeight.w800,
-                  color: selected
-                      ? theme.colorScheme.onPrimary
-                      : emphasizeDanger
-                      ? theme.colorScheme.error
-                      : theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-          );
-        }
-
-        return SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(
-            children: <Widget>[
-              chip(
-                filter: _LinkedShipmentFilter.all,
-                label: 'Tumu (${allIndexes.length})',
-              ),
-              const SizedBox(width: 5),
-              chip(
-                filter: _LinkedShipmentFilter.pending,
-                label: 'Bekleyen ($pendingCount)',
-              ),
-              const SizedBox(width: 5),
-              chip(
-                filter: _LinkedShipmentFilter.scanned,
-                label: 'Okutulan ($scannedCount)',
-              ),
-              if (exceededCount > 0) ...<Widget>[
-                const SizedBox(width: 5),
-                chip(
-                  filter: _LinkedShipmentFilter.exceeded,
-                  label: 'Asan ($exceededCount)',
-                  emphasizeDanger: true,
-                ),
-              ],
-            ],
-          ),
+        return TerminalLineFilters<_LinkedShipmentFilter>(
+          selected: _linkedFilter,
+          danger: _LinkedShipmentFilter.exceeded,
+          options: {
+            _LinkedShipmentFilter.pending: 'Bekleyen ($pending)',
+            if (hasTarget) ...{
+              _LinkedShipmentFilter.partial: 'Kısmi ($partial)',
+              _LinkedShipmentFilter.complete: 'Tam ($complete)',
+            },
+            if (!hasTarget ||
+                scanned > 0 ||
+                _linkedFilter == _LinkedShipmentFilter.scanned)
+              _LinkedShipmentFilter.scanned: 'Okutulan ($scanned)',
+            if (exceeded > 0 || _linkedFilter == _LinkedShipmentFilter.exceeded)
+              _LinkedShipmentFilter.exceeded: 'Aşan ($exceeded)',
+          },
+          onChanged: (value) {
+            _accordionController.collapse();
+            setState(() => _linkedFilter = value);
+            if (_scrollController.hasClients) _scrollController.jumpTo(0);
+          },
         );
       },
     );
@@ -2775,20 +2733,24 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return false;
   }
 
-  bool _matchesLinkedFilter(_LinkedShipmentLineDraft line) {
-    if (_linkedFilter == _LinkedShipmentFilter.all) {
-      return true;
+  _LinkedShipmentFilter _shipmentStatus(_LinkedShipmentLineDraft line) {
+    final qty = line.actualQuantity;
+    if (qty <= 0) return _LinkedShipmentFilter.pending;
+    if (!_isLinkedLineQuantityLimited(line)) {
+      return _LinkedShipmentFilter.scanned;
     }
-    final qty = productEntryController.readQuantity(
-      line.quantityController.text,
-      fallback: 0,
-    );
-    return switch (_linkedFilter) {
-      _LinkedShipmentFilter.all => true,
-      _LinkedShipmentFilter.pending => qty <= 0,
-      _LinkedShipmentFilter.scanned => qty > 0,
-      _LinkedShipmentFilter.exceeded => _isLinkedLineExceeded(line, qty),
-    };
+    if (qty > line.maxQuantity) return _LinkedShipmentFilter.exceeded;
+    return line.remainingQuantity > 0.000001
+        ? _LinkedShipmentFilter.partial
+        : _LinkedShipmentFilter.complete;
+  }
+
+  bool _matchesLinkedFilter(_LinkedShipmentLineDraft line) {
+    if (_linkedFilter == null) return true;
+    if (_linkedFilter == _LinkedShipmentFilter.exceeded) {
+      return _isLinkedLineExceeded(line, line.actualQuantity);
+    }
+    return _shipmentStatus(line) == _linkedFilter;
   }
 
   Widget _buildManualFilledLinesSliver() {
@@ -2835,13 +2797,28 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   Widget _buildLinkedFilledLinesSliver() {
+    if (_linkedFilter == null) return _linkedList(null);
+    return ValueListenableBuilder<Object?>(
+      valueListenable: _accordionController,
+      builder: (_, expanded, _) => _linkedList(expanded),
+    );
+  }
+
+  Widget _linkedList(Object? expanded) {
     final allFilledIndexes = _linkedFilledLineIndexes();
     if (allFilledIndexes.isEmpty) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
 
+    final positions = {
+      for (final (i, index) in allFilledIndexes.indexed) index: i + 1,
+    };
     final filledIndexes = allFilledIndexes
-        .where((index) => _matchesLinkedFilter(_linkedLines[index]))
+        .where(
+          (index) =>
+              expanded == ObjectKey(_linkedLines[index]) ||
+              _matchesLinkedFilter(_linkedLines[index]),
+        )
         .toList(growable: false);
     if (filledIndexes.isEmpty) {
       return SliverToBoxAdapter(
@@ -2861,8 +2838,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
                   child: Text('Secili filtrede gosterilecek satir yok.'),
                 ),
                 TextButton(
-                  onPressed: () =>
-                      setState(() => _linkedFilter = _LinkedShipmentFilter.all),
+                  onPressed: () => setState(() => _linkedFilter = null),
                   child: const Text('Tumunu Goster'),
                 ),
               ],
@@ -2875,7 +2851,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return SliverPadding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       sliver: TerminalSearchableLineSliver<int>(
-        key: const ValueKey<String>('linked-shipment-lines'),
+        key: ValueKey(_linkedFilter),
         items: filledIndexes,
         accordionController: _accordionController,
         searchText: (index) {
@@ -2891,21 +2867,24 @@ class _OutgoingWarehouseShipmentCreateSheetState
             padding: EdgeInsets.only(
               bottom: index == filledIndexes.last ? 0 : 8,
             ),
-            child: _LinkedShipmentLineCard(
-              lineNumber: allFilledIndexes.indexOf(index) + 1,
-              isEntrySlot: false,
-              isFreshEntry: false,
-              line: line,
-              isReadyForScanning: _hasTargetWarehouseSelection,
-              isQuantityLimited: _isLinkedLineQuantityLimited(line),
-              allowEmptyQuantity:
-                  line.isOrderLinked || _isGreenGrocerShipmentLine(line),
-              canRemove: true,
-              onPickProduct: () => _pickLinkedProduct(line),
-              onScanWithCamera: () => _scanLinkedProductWithCamera(line),
-              onConfirmPending: () => _commitLinkedEntryLine(line),
-              onCancelPending: () => _cancelPendingLinkedEntryLine(line),
-              onRemove: () => _removeLinkedLine(line),
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: line.quantityController,
+              builder: (context, value, child) => _LinkedShipmentLineCard(
+                lineNumber: positions[index]!,
+                isEntrySlot: false,
+                isFreshEntry: false,
+                line: line,
+                isReadyForScanning: _hasTargetWarehouseSelection,
+                isQuantityLimited: _isLinkedLineQuantityLimited(line),
+                allowEmptyQuantity:
+                    line.isOrderLinked || _isGreenGrocerShipmentLine(line),
+                canRemove: true,
+                onPickProduct: () => _pickLinkedProduct(line),
+                onScanWithCamera: () => _scanLinkedProductWithCamera(line),
+                onConfirmPending: () => _commitLinkedEntryLine(line),
+                onCancelPending: () => _cancelPendingLinkedEntryLine(line),
+                onRemove: () => _removeLinkedLine(line),
+              ),
             ),
           );
         },
@@ -3451,7 +3430,7 @@ class _LinkedShipmentLineCard extends StatelessWidget {
                 : null
           : line.isOrderLinked
           ? 'Sip. ${AppFormatters.quantity(line.orderQuantity)} | '
-                'Kalan ${AppFormatters.quantity(line.maxQuantity)} | '
+                'Kalan ${AppFormatters.quantity(line.remainingQuantity)} | '
                 'Sevk ${AppFormatters.quantity(currentQuantity)} ${line.unitName}'
           : null;
       return Column(
@@ -3470,7 +3449,7 @@ class _LinkedShipmentLineCard extends StatelessWidget {
             barcode: product?.barcode ?? line.barcodeController.text,
             quantityStep: line.quantityStep,
             priceLabel: isQuantityLimited
-                ? 'Kalan ${AppFormatters.quantity(line.maxQuantity)} · Siparisli'
+                ? 'Kalan ${AppFormatters.quantity(line.remainingQuantity)} · Siparisli'
                 : line.isOrderLinked
                 ? 'Sip. ${AppFormatters.quantity(line.orderQuantity)} · Manav'
                 : null,
@@ -3581,7 +3560,7 @@ class _LinkedShipmentLineCard extends StatelessWidget {
                   if (isQuantityLimited)
                     _InfoPill(
                       label: 'Kalan',
-                      value: AppFormatters.quantity(line.maxQuantity),
+                      value: AppFormatters.quantity(line.remainingQuantity),
                     ),
                 ],
                 SizedBox(
@@ -4935,6 +4914,10 @@ class _LinkedShipmentLineDraft {
   String get stockName => stockNameController.text;
   String get unitName => unitNameController.text;
   bool get isOrderLinked => lineGuid.trim().isNotEmpty;
+  double get actualQuantity =>
+      productEntryController.readQuantity(quantityController.text, fallback: 0);
+  double get remainingQuantity =>
+      (maxQuantity - actualQuantity).clamp(0.0, double.infinity);
   bool get hasContent =>
       isOrderLinked ||
       selectedProduct != null ||
@@ -5605,7 +5588,7 @@ class _OrderLinkedLineProgressBand extends StatelessWidget {
             : ' ${line.unitName.trim()}';
         final summary =
             'Sip. ${AppFormatters.quantity(line.orderQuantity)} · '
-            'Kalan ${AppFormatters.quantity(line.maxQuantity)} · '
+            'Kalan ${AppFormatters.quantity(line.remainingQuantity)} · '
             'Sevk ${AppFormatters.quantity(actual)}$unitSuffix';
 
         return Container(

@@ -159,6 +159,22 @@ class AppUpdateService {
     return _currentVersionInfo();
   }
 
+  Future<({int removed, int available})> cleanUpdateCache() async {
+    final data = await _channel.invokeMapMethod<String, int>(
+      'cleanUpdateCache',
+    );
+    if (data == null || data['availableBytes'] == null) {
+      throw const AppUpdateException('Depolama bilgisi alınamadı.');
+    }
+    return (
+      removed: data['removedBytes'] ?? 0,
+      available: data['availableBytes']!,
+    );
+  }
+
+  Future<bool> openStorageSettings() async =>
+      await _channel.invokeMethod<bool>('openStorageSettings') ?? false;
+
   Future<bool> downloadAndInstall(
     AppUpdateInfo updateInfo, {
     AppUpdateProgressCallback? onProgress,

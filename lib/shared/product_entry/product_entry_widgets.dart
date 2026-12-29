@@ -767,6 +767,13 @@ class _ProductLookupFieldState extends State<ProductLookupField> {
         onTap: _handleTap,
         decoration: InputDecoration(
           labelText: widget.labelText,
+          focusedBorder:
+              widget.suppressSoftKeyboard && !_softKeyboardEnabledByTap
+              ? const OutlineInputBorder(
+                  borderRadius: BorderRadius.all(Radius.circular(8)),
+                  borderSide: BorderSide(color: Color(0xFF137447), width: 2),
+                )
+              : null,
           labelStyle: Theme.of(context).textTheme.bodySmall?.copyWith(
             fontSize: 12.5,
             color: Theme.of(context).colorScheme.onSurfaceVariant,

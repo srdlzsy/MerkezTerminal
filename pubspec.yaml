@@ -92,7 +92,8 @@ flutter:
   uses-material-design: true
 
   assets:
-    - assets/branding/
+    - assets/branding/furpa logo.png
+    - assets/branding/furpa_92x92.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

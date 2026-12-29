@@ -8,6 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.storage.StorageManager
 import android.provider.Settings
+import android.system.ErrnoException
+import android.system.OsConstants
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -19,7 +21,6 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
 import java.util.concurrent.Executors
-import kotlin.concurrent.thread
 
 class MainActivity : FlutterActivity() {
     private var pendingApkFile: File? = null
@@ -28,12 +29,29 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
 
+        updateWorker.execute { runCatching { cleanUpdateCache() } }
         updateChannel = MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             UPDATE_CHANNEL,
         )
         updateChannel.setMethodCallHandler { call, result ->
             when (call.method) {
+                "cleanUpdateCache" -> updateWorker.execute {
+                    try {
+                        val removed = cleanUpdateCache()
+                        val free = cacheDir.usableSpace
+                        runOnUiThread {
+                            result.success(mapOf("removedBytes" to removed, "availableBytes" to free))
+                        }
+                    } catch (_: Exception) {
+                        runOnUiThread { result.error("CLEANUP_FAILED", "Alan kontrol edilemedi.", null) }
+                    }
+                }
+                "openStorageSettings" -> {
+                    val opened = listOf(Settings.ACTION_INTERNAL_STORAGE_SETTINGS, Settings.ACTION_SETTINGS)
+                        .any { action -> runCatching { startActivity(Intent(action)) }.isSuccess }
+                    result.success(opened)
+                }
                 "getAppVersion" -> result.success(appVersionName())
                 "getAppVersionInfo" -> result.success(
                     mapOf(
@@ -105,7 +123,10 @@ class MainActivity : FlutterActivity() {
         val apkFile = pendingApkFile ?: return
         if (canInstallApks()) {
             pendingApkFile = null
-            openInstaller(apkFile)
+            runCatching { openInstaller(apkFile) }.onFailure {
+                android.widget.Toast.makeText(this, "Kurulum baslatilamadi. Guncellemeyi tekrar deneyin.",
+                    android.widget.Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -124,10 +145,44 @@ class MainActivity : FlutterActivity() {
         expectedVersionCode: Long?,
         result: MethodChannel.Result,
     ) {
-        thread(name = "furpa-apk-download") {
+        updateWorker.execute {
             var connection: HttpURLConnection? = null
-            var downloadedApkFile: File? = null
+            var partial: File? = null
+            var totalBytes = -1L
             try {
+                val updateDir = File(cacheDir, UPDATE_CACHE_DIR)
+                if (!updateDir.exists() && !updateDir.mkdirs()) {
+                    throw IOException("Guncelleme klasoru hazirlanamadi.")
+                }
+                val apkFile = File(updateDir, fileName)
+                cleanUpdateCache(keep = apkFile)
+
+                if (apkFile.exists()) {
+                    try {
+                        validateDownloadedApk(
+                            apkFile,
+                            expectedVersion,
+                            expectedVersionCode,
+                        )
+                        checkStorage(updateDir, apkFile.length(), cached = true)
+                        emitDownloadProgress(requestId, apkFile.length(), apkFile.length())
+                        runOnUiThread {
+                            try {
+                                result.success(openInstaller(apkFile))
+                            } catch (error: Exception) {
+                                result.error(
+                                    "INSTALL_FAILED",
+                                    error.localizedMessage ?: "Kurulum baslatilamadi.",
+                                    null,
+                                )
+                            }
+                        }
+                        return@execute
+                    } catch (_: ApkValidationException) {
+                        apkFile.delete()
+                    }
+                }
+
                 val apkUrl = URL(url)
                 connection = apkUrl.openConnection() as HttpURLConnection
                 connection.connectTimeout = CONNECT_TIMEOUT_MS
@@ -143,50 +198,15 @@ class MainActivity : FlutterActivity() {
                 if (statusCode !in 200..299) {
                     throw IOException("APK indirilemedi. HTTP $statusCode")
                 }
-                val totalBytes = connection.contentLengthLong
-
-                val updateDir = File(cacheDir, UPDATE_CACHE_DIR)
-                if (!updateDir.exists() && !updateDir.mkdirs()) {
-                    throw IOException("Guncelleme klasoru hazirlanamadi.")
-                }
-                val apkFile = File(updateDir, fileName)
-                downloadedApkFile = apkFile
-                deleteStaleUpdateFiles(updateDir, apkFile)
-
-                if (apkFile.exists()) {
-                    try {
-                        validateDownloadedApk(
-                            apkFile,
-                            expectedVersion,
-                            expectedVersionCode,
-                        )
-                        emitDownloadProgress(requestId, apkFile.length(), apkFile.length())
-                        runOnUiThread {
-                            try {
-                                result.success(openInstaller(apkFile))
-                            } catch (error: Exception) {
-                                result.error(
-                                    "INSTALL_FAILED",
-                                    error.localizedMessage ?: "Kurulum baslatilamadi.",
-                                    null,
-                                )
-                            }
-                        }
-                        return@thread
-                    } catch (_: ApkValidationException) {
-                        apkFile.delete()
-                    }
-                }
-
-                ensureEnoughStorage(updateDir, totalBytes)
-                if (apkFile.exists() && !apkFile.delete()) {
-                    throw IOException("Eski guncelleme dosyasi silinemedi.")
-                }
+                totalBytes = connection.contentLengthLong
+                checkStorage(updateDir, totalBytes)
+                val temp = File(updateDir, "$fileName.part")
+                partial = temp
                 var bytesDownloaded = 0L
                 var lastProgressAt = 0L
                 emitDownloadProgress(requestId, bytesDownloaded, totalBytes)
                 connection.inputStream.use { input ->
-                    FileOutputStream(apkFile).use { output ->
+                    FileOutputStream(temp).use { output ->
                         val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                         while (true) {
                             val bytesRead = input.read(buffer)
@@ -220,11 +240,15 @@ class MainActivity : FlutterActivity() {
                         "APK eksik indirildi ($bytesDownloaded / $totalBytes bayt).",
                     )
                 }
+                if (!temp.renameTo(apkFile)) throw IOException("APK kaydedilemedi.")
+                partial = apkFile
                 validateDownloadedApk(
                     apkFile,
                     expectedVersion,
                     expectedVersionCode,
                 )
+                partial = null
+                checkStorage(updateDir, bytesDownloaded, cached = true)
 
                 runOnUiThread {
                     try {
@@ -238,16 +262,8 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             } catch (error: InsufficientStorageException) {
-                downloadedApkFile?.delete()
-                runOnUiThread {
-                    result.error(
-                        "INSUFFICIENT_STORAGE",
-                        error.localizedMessage,
-                        null,
-                    )
-                }
+                reportStorageError(result, error)
             } catch (error: ApkValidationException) {
-                downloadedApkFile?.delete()
                 runOnUiThread {
                     result.error(
                         "INVALID_APK",
@@ -256,42 +272,84 @@ class MainActivity : FlutterActivity() {
                     )
                 }
             } catch (error: Exception) {
-                downloadedApkFile?.delete()
-                runOnUiThread {
-                    result.error(
-                        "DOWNLOAD_FAILED",
-                        error.localizedMessage ?: "APK indirilemedi.",
-                        null,
-                    )
+                val diskFull = generateSequence<Throwable>(error) { it.cause }.any {
+                    (it is ErrnoException && it.errno == OsConstants.ENOSPC) ||
+                        it.message?.contains("ENOSPC") == true
+                }
+                if (diskFull) {
+                    partial?.delete()
+                    reportStorageError(result, storageError(cacheDir, requiredBytes(totalBytes, false)))
+                } else {
+                    runOnUiThread {
+                        result.error(
+                            "DOWNLOAD_FAILED",
+                            error.localizedMessage ?: "APK indirilemedi.",
+                            null,
+                        )
+                    }
                 }
             } finally {
+                partial?.delete()
                 connection?.disconnect()
             }
         }
     }
 
-    private fun ensureEnoughStorage(updateDir: File, totalBytes: Long) {
-        if (totalBytes <= 0L) {
-            return
-        }
+    private fun requiredBytes(size: Long, cached: Boolean): Long {
+        val factor = if (cached) 1L else 2L
+        return size.coerceIn(0L, (Long.MAX_VALUE - MIN_FREE_STORAGE_RESERVE_BYTES) / factor) *
+            factor + MIN_FREE_STORAGE_RESERVE_BYTES
+    }
 
-        val requiredBytes = totalBytes * 2L + MIN_FREE_STORAGE_RESERVE_BYTES
-        if (updateDir.usableSpace < requiredBytes) {
-            val requiredMb = requiredBytes / BYTES_PER_MB
-            val availableMb = updateDir.usableSpace / BYTES_PER_MB
-            throw InsufficientStorageException(
-                "Guncelleme icin yeterli bos alan yok. Gerekli: yaklasik " +
-                    "$requiredMb MB, kullanilabilir: $availableMb MB.",
-            )
+    private fun checkStorage(dir: File, size: Long, cached: Boolean = false) {
+        val required = requiredBytes(size, cached)
+        if (dir.usableSpace < required) throw storageError(dir, required)
+    }
+
+    private fun allocatableBytes(dir: File): Long? =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            runCatching {
+                val storage = getSystemService(StorageManager::class.java) ?: return@runCatching null
+                storage.getAllocatableBytes(storage.getUuidForPath(dir))
+            }.getOrNull()
+        } else null
+
+    // Reclaimable cache isn't free space. Don't evict other apps' data to install.
+    private fun storageError(dir: File, required: Long) =
+        InsufficientStorageException(required, dir.usableSpace, allocatableBytes(dir))
+
+    private fun reportStorageError(result: MethodChannel.Result, error: InsufficientStorageException) {
+        runOnUiThread {
+            result.error("INSUFFICIENT_STORAGE", error.message, mapOf(
+                "requiredBytes" to error.required,
+                "availableBytes" to error.available,
+                "allocatableBytes" to error.allocatable,
+            ))
         }
     }
 
-    private fun deleteStaleUpdateFiles(updateDir: File, currentApkFile: File) {
-        updateDir.listFiles()?.forEach { file ->
-            if (file.isFile && file.absolutePath != currentApkFile.absolutePath) {
-                file.delete()
+    // All cache operations and downloads share one worker, even after Activity recreation.
+    private fun cleanUpdateCache(keep: File? = null): Long {
+        val dir = File(cacheDir, UPDATE_CACHE_DIR)
+        val files = dir.listFiles() ?: return 0L
+        val installed = appVersionCode()
+        var removed = 0L
+        for (file in files) {
+            if (file == keep || !file.isFile || !file.name.startsWith("furpa-terminal-")) continue
+            val stale = when {
+                file.name.endsWith(".apk.part") -> true
+                file.name.endsWith(".apk") -> {
+                    val info = try { archivePackageInfo(file, 0) } catch (_: Exception) { continue }
+                    info == null || (info.packageName == packageName && packageVersionCode(info) <= installed)
+                }
+                else -> false
+            }
+            if (stale) {
+                val size = file.length()
+                if (file.delete()) removed += size
             }
         }
+        return removed
     }
 
     private fun validateDownloadedApk(
@@ -498,14 +556,6 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    private fun allocatableBytes(dir: File): Long? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            runCatching {
-                val storage = getSystemService(StorageManager::class.java) ?: return@runCatching null
-                storage.getAllocatableBytes(storage.getUuidForPath(dir))
-            }.getOrNull()
-        } else null
-
     private fun canInstallApks(): Boolean {
         return Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
             packageManager.canRequestPackageInstalls()
@@ -513,7 +563,8 @@ class MainActivity : FlutterActivity() {
 
     private fun sanitizedFileName(fileName: String): String {
         val sanitized = fileName.replace(Regex("[^A-Za-z0-9._-]"), "_")
-        return sanitized.ifBlank { DEFAULT_APK_FILE_NAME }
+        return sanitized.takeIf { it.startsWith("furpa-terminal-") && it.endsWith(".apk") }
+            ?: DEFAULT_APK_FILE_NAME
     }
 
     private companion object {
@@ -530,6 +581,10 @@ class MainActivity : FlutterActivity() {
     }
 }
 
-private class InsufficientStorageException(message: String) : IOException(message)
+private class InsufficientStorageException(
+    val required: Long,
+    val available: Long,
+    val allocatable: Long?,
+) : IOException("Guncelleme icin yeterli bos alan yok.")
 
 private class ApkValidationException(message: String) : IOException(message)

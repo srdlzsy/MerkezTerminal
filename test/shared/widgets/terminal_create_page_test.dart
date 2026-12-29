@@ -260,6 +260,7 @@ void main() {
     expect(find.text('Sunucuya gonderiliyor...'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 2));
+    expect(find.text('2 sn'), findsOneWidget);
     expect(
       find.textContaining('Sunucudan kayit sonucu bekleniyor'),
       findsOneWidget,

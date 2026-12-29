@@ -618,12 +618,32 @@ void main() {
     expect(tester.getSize(find.byTooltip('Azalt')), const Size(48, 48));
     expect(tester.getSize(find.byTooltip('Artir')), const Size(48, 48));
     expect(find.text('ADET'), findsOneWidget);
-    final highlight = tester.widget<TweenAnimationBuilder<double>>(
-      find.byKey(const ValueKey<String>('terminal-product-line-highlight')),
-    );
-    expect(highlight.tween.begin, 1);
-    expect(highlight.tween.end, 0);
-    await tester.pump(const Duration(milliseconds: 900));
+    Color? surfaceColor() {
+      final card = tester.widget<Container>(
+        find
+            .descendant(
+              of: find.byKey(
+                const ValueKey<String>('terminal-product-line-highlight'),
+              ),
+              matching: find.byType(Container),
+            )
+            .first,
+      );
+      return (card.decoration! as BoxDecoration).color;
+    }
+
+    final highlighted = surfaceColor();
+    await tester.pumpAndSettle();
+    final normal = surfaceColor();
+    expect(normal, isNot(highlighted));
+    quantityController.selection = const TextSelection.collapsed(offset: 1);
+    await tester.pump();
+    expect(surfaceColor(), normal);
+    quantityController.text = '24';
+    await tester.pump();
+    expect(surfaceColor(), highlighted);
+    await tester.pumpAndSettle();
+    expect(surfaceColor(), normal);
     final productName = tester.widget<Text>(
       find.byKey(const ValueKey<String>('terminal-product-line-name')),
     );
