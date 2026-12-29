@@ -3,6 +3,30 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 void main() {
+  for (final unit in ['ADET', 'AD', 'TANE', 'KG', 'LT', null]) {
+    testWidgets('typed thousands grouping in stepper: $unit', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: TerminalQuantityStepper(
+              controller: controller,
+              unitLabel: unit,
+            ),
+          ),
+        ),
+      );
+      await tester.enterText(find.byType(TextField), '2.500');
+      final piece = ['ADET', 'AD', 'TANE'].contains(unit);
+      expect(controller.text, piece ? '2500' : '2.500');
+      await tester.enterText(find.byType(TextField), '0.320');
+      expect(controller.text, '0.320');
+      await tester.enterText(find.byType(TextField), '2,500');
+      expect(controller.text, '2,500');
+    });
+  }
+
   testWidgets('rejects manually entered create quantity above the shared max', (
     tester,
   ) async {

@@ -1008,7 +1008,7 @@ void main() {
       await tester.tap(find.text('MNV.2001'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Kısmi (0)'), findsNothing);
+      expect(find.text('Tümü (2)'), findsOneWidget);
       expect(find.text('Bekleyen (2)'), findsOneWidget);
       expect(find.text('Okutulan (0)'), findsOneWidget);
       expect(find.text('Kasa 3'), findsOneWidget);
@@ -1233,6 +1233,9 @@ void main() {
 
       // Order has 1 line: SIP001 with remaining 4 AD, currently 0 AD.
       expect(find.text('Siparis Urun'), findsOneWidget);
+      expect(find.text('Tümü (1)'), findsOneWidget);
+      expect(find.text('Bekleyen (1)'), findsOneWidget);
+      expect(find.text('Okutulan (0)'), findsOneWidget);
       expect(find.textContaining('D172.2044 · 0/1 satir'), findsOneWidget);
 
       // Scan SIP001 barcode twice -> must increment the SAME order-linked line (0 -> 1 -> 2),
@@ -1241,14 +1244,21 @@ void main() {
       expect(find.text('Siparis Urun'), findsOneWidget);
       expect(find.textContaining('D172.2044 · 1/1 satir'), findsOneWidget);
       expect(find.textContaining('Kalan 3 | Sevk 1 AD'), findsOneWidget);
-      expect(find.text('Kısmi (1)'), findsOneWidget);
-      await tester.tap(find.text('Tam (0)'));
+      expect(find.text('Okutulan (1)'), findsOneWidget);
+      await tester.tap(find.text('Okutulan (1)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Siparis Urun'), findsOneWidget);
+      await tester.tap(find.text('Bekleyen (0)'));
       await tester.pumpAndSettle();
       expect(find.text('Siparis Urun'), findsNothing);
 
       await _enterShipmentBarcode(tester, barcode: '8690000000012');
       expect(find.text('Siparis Urun'), findsOneWidget);
       expect(find.textContaining('Kalan 2 | Sevk 2 AD'), findsOneWidget);
+      expect(find.text('Okutulan (1)'), findsOneWidget);
+      await tester.tap(find.text('Bekleyen (0)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Siparis Urun'), findsNothing);
 
       // Submit -> single order-linked line with quantity 2 and preserved lineGuid!
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));

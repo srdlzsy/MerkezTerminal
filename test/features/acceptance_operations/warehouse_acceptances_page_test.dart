@@ -141,6 +141,113 @@ void main() {
     },
   );
 
+  testWidgets('grouped ADET never creates a fractional difference return', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 2500)
+      ..documentUnit = 'ADET'
+      ..barcodeUnit = 'ADET'
+      ..omitReturn = true;
+    await _open(tester, repository);
+    await _scan(tester);
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    expect(tester.widget<TextField>(field).controller!.text, '2500');
+    await tester.enterText(field, '2.500');
+    await tester.pump();
+    expect(tester.widget<TextField>(field).controller!.text, '2500');
+    await tester.tap(find.text('Tam Kabul'));
+    await tester.pumpAndSettle();
+    expect(find.text('Fark: 0 ADET'), findsOneWidget);
+    await _send(tester);
+    expect(repository.requests.single.lines.single.receivedQuantity, 2500);
+    expect(repository.requests.single.allowDiscrepancy, isFalse);
+  });
+
+  testWidgets('invalid piece counts cannot be confirmed or posted', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 2500)
+      ..documentUnit = 'AD'
+      ..barcodeUnit = 'ADET';
+    await _open(tester, repository);
+    await _scan(tester);
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    expect(tester.widget<TextField>(field).controller!.text, '2500');
+    for (final input in ['2,5', '2.5', '0.320', '2..500', '2.500.000']) {
+      await tester.enterText(field, input);
+      await tester.pump();
+      expect(find.textContaining(' Eksik'), findsNothing);
+      expect(find.text('Tam Kabul'), findsNothing);
+      await _send(tester);
+      expect(repository.requests, isEmpty);
+    }
+  });
+
+  for (final (unit, pointer, quantity, text) in [
+    ('KG', 1, 2.5, '2,5'),
+    ('Kilogram', 1, 0.32, '0,32'),
+    ('', 0, 3.974, '3,974'),
+  ]) {
+    testWidgets('KG autofill uses shipped weight not label ($unit/$pointer)', (
+      tester,
+    ) async {
+      final repository =
+          _FakeWarehouseAcceptancesRepository(detailQuantity: quantity)
+            ..omitReturn = true
+            ..barcodeResult = BarcodeResolutionResult.fromJson({
+              'isFound': true,
+              'stockCode': '016129',
+              'matchedUnitPointer': pointer,
+              'matchedUnitName': unit,
+              'primaryUnitName': 'KG',
+              'isVariableWeightBarcode': true,
+              'embeddedQuantity': 0.125,
+              'embeddedQuantityUnit': 'KG',
+            });
+      await _open(tester, repository);
+      await _scan(tester);
+      final field = find.widgetWithText(TextField, 'Sayilan');
+      expect(tester.widget<TextField>(field).controller!.text, text);
+      expect(find.text('0/1 onayli'), findsOneWidget);
+      await tester.enterText(field, quantity.toStringAsFixed(3));
+      await tester.pump();
+      await tester.tap(find.text('Tam Kabul'));
+      await tester.pumpAndSettle();
+      expect(find.text('Fark: 0 KG'), findsOneWidget);
+      await _send(tester);
+      expect(
+        repository.requests.single.lines.single.receivedQuantity,
+        quantity,
+      );
+      expect(repository.requests.single.allowDiscrepancy, isFalse);
+    });
+  }
+
+  testWidgets('KG without pointer requires corroborating primary unit', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository(
+      detailQuantity: 12.5,
+    );
+    await _open(tester, repository);
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    for (final (primary, isCase, expected) in [
+      ('ADET', false, ''),
+      ('KG', true, ''),
+      ('KG', false, '12,5'),
+    ]) {
+      repository.barcodeResult = BarcodeResolutionResult.fromJson({
+        'isFound': true,
+        'stockCode': '016129',
+        'matchedUnitName': 'KG',
+        'isCaseBarcode': isCase,
+        'primaryUnitName': primary,
+      });
+      await _scan(tester);
+      expect(tester.widget<TextField>(field).controller!.text, expected);
+    }
+  });
+
   testWidgets(
     'first matching scan suggests quantity but requires confirmation and preserves edits',
     (tester) async {
@@ -279,6 +386,23 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets('a later matching KG scan can suggest after a case mismatch', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 0.32)
+      ..barcodeUnit = 'KOLI';
+    await _open(tester, repository);
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    await _scan(tester);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+    repository.barcodeUnit = 'KG';
+    await _scan(tester);
+    expect(tester.widget<TextField>(field).controller!.text, '0,32');
+    await tester.enterText(field, '');
+    await _scan(tester);
+    expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+  });
 
   testWidgets(
     'same unit label with a different unit pointer requires manual entry',
@@ -530,6 +654,68 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  for (final frozen in [false, true]) {
+    testWidgets('legacy grouped pieces require review, frozen: $frozen', (
+      tester,
+    ) async {
+      const guid = '11111111-1111-1111-1111-111111111111';
+      final repository =
+          _FakeWarehouseAcceptancesRepository(detailQuantity: 2500)
+            ..documentUnit = 'ADET'
+            ..omitReturn = true;
+      final drafts = LocalWarehouseAcceptanceDraftRepository(
+        database: MemoryLocalDatabase(),
+      );
+      final draft = CreateDraft.empty(
+        moduleKey: 'warehouse-acceptances',
+        userId: 'user-1',
+        warehouseNo: '120',
+        title: 'F56.1',
+      );
+      await drafts.saveDraft(
+        draft.copyWith(
+          payload: {
+            'schemaVersion': 1,
+            'detail': warehouseAcceptanceSnapshot(await repository._detail()),
+            'rows': {
+              guid: {'quantity': '2.500', 'verified': true, 'confirmed': true},
+            },
+            if (frozen)
+              'request': {
+                'allowDiscrepancy': true,
+                'createDifferenceReturn': true,
+                'lines': [
+                  {'movementGuid': guid, 'receivedQuantity': 2.5},
+                ],
+              },
+          },
+        ),
+      );
+      await _open(tester, repository, drafts: drafts, resume: true);
+      expect(find.text('0/1 onayli'), findsOneWidget);
+      final field = tester.widget<TextField>(
+        find.widgetWithText(TextField, 'Sayilan'),
+      );
+      if (frozen) {
+        expect(field.controller!.text, '2.500');
+        expect(field.enabled, isFalse);
+        expect(find.text('Destek gerekli'), findsOneWidget);
+        expect(find.text('Ayni Istegi Tekrar Dene'), findsNothing);
+        await tester.tap(find.text('Destek gerekli'));
+        await tester.pumpAndSettle();
+        expect(repository.requests, isEmpty);
+      } else {
+        expect(field.controller!.text, '2500');
+        await _send(tester);
+        expect(repository.requests, isEmpty);
+        await tester.tap(find.text('Tam Kabul'));
+        await tester.pumpAndSettle();
+        await _send(tester);
+        expect(repository.requests.single.lines.single.receivedQuantity, 2500);
+      }
+    });
+  }
 
   testWidgets(
     'unversioned positive and zero counts require fresh explicit confirmation',
@@ -1478,6 +1664,7 @@ class _FakeWarehouseAcceptancesRepository
   bool incomingReturn = false;
   bool duplicateRows = false;
   int documentUnitPointer = 1;
+  String documentUnit = 'KG';
   String barcodeUnit = 'KG';
   String barcodeStockCode = '016129';
   int detailCalls = 0;
@@ -1564,7 +1751,7 @@ class _FakeWarehouseAcceptancesRepository
           lineNo: 1,
           stockCode: '016129',
           stockName: 'MNV DOMATES SALKIM KG',
-          unitName: 'KG',
+          unitName: documentUnit,
           unitPointer: documentUnitPointer,
           quantity: detailQuantity,
           unitPrice: 0,

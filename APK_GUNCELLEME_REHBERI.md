@@ -14,7 +14,7 @@ icindeki temel build numarasindan farkli olabilir.
 Ornek:
 
 ```yaml
-version: 1.1.121+2121
+version: 1.1.122+2122
 ```
 
 Kontrol:
@@ -64,7 +64,7 @@ build/app/outputs/flutter-apk/app-release.apk
 
 Flutter'in standart APK adlari korunur. Sunucu klasorunu kendi ortamina gore
 degistir. Ayni URL'ler kullanildigi icin kopyalama sonrasinda sunucunun eski
-APK'yi onbellekten sunmadigini ve APK surumunun 1.1.121 oldugunu kontrol et.
+APK'yi onbellekten sunmadigini ve APK surumunun 1.1.122 oldugunu kontrol et.
 
 ```powershell
 $ServerPath = "\\10.0.0.100\Terminal"
@@ -82,11 +82,11 @@ gercek `versionCode` degerleri tasidigi icin manifestte tek bir global
 `buildNumber` yayinlama. Guncelleme karari `version` uzerinden verilir; indirilen
 APK'nin gercek yapi numarasi kurulumdan once cihazdaki APK ile karsilastirilir.
 
-Ornek yeni manifest (`version: 1.1.121+2121` icin):
+Ornek yeni manifest (`version: 1.1.122+2122` icin):
 
 ```json
 {
-  "version": "1.1.121",
+  "version": "1.1.122",
   "apk": "http://10.0.0.100:802/Terminal/app-release.apk",
   "android": {
     "universalUrl": "http://10.0.0.100:802/Terminal/app-release.apk",
@@ -99,17 +99,17 @@ Ornek yeni manifest (`version: 1.1.121+2121` icin):
 }
 ```
 
-`version: 1.1.121+2121` ile uretilen APK'larda beklenen gercek kodlar:
+`version: 1.1.122+2122` ile uretilen APK'larda beklenen gercek kodlar:
 
 ```text
-universal:   2121
-armeabi-v7a: 3121
-arm64-v8a:   4121
-x86_64:      6121
+universal:   2122
+armeabi-v7a: 3122
+arm64-v8a:   4122
+x86_64:      6122
 ```
 
-Bu nedenle arm64 terminalde `4121` gorulmesi normaldir. Manifestte global
-`buildNumber: 2121` verilirse arm64 cihazdaki kurulu surum ile yanlis
+Bu nedenle arm64 terminalde `4122` gorulmesi normaldir. Manifestte global
+`buildNumber: 2122` verilirse arm64 cihazdaki kurulu surum ile yanlis
 karsilastirma yapilip guncelleme bulunamayabilir.
 
 Eski uygulamalar sadece `apk` alanini okur. Yeni uygulamalar cihaz ABI'sine uygun APK'yi `android.apks` icinden secer.
@@ -288,24 +288,27 @@ Tavsiye edilen sira:
    cihazlara devam et.
 
 Farkli kurulu surumler ayni anda bulunabilir. Ornegin `1.1.108`, `1.1.109`,
-`1.1.110`, `1.1.111`, `1.1.112`, `1.1.113`, `1.1.114`, `1.1.115`, `1.1.116`, `1.1.117`, `1.1.118`, `1.1.119` ve `1.1.120` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
-uygun ABI paketiyle dogrudan `1.1.121` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
+`1.1.110`, `1.1.111`, `1.1.112`, `1.1.113`, `1.1.114`, `1.1.115`, `1.1.116`, `1.1.117`, `1.1.118`, `1.1.119`, `1.1.120` ve `1.1.121` kullanan cihazlar, paket adi ve release imzasi ayni oldugu surece
+uygun ABI paketiyle dogrudan `1.1.122` surumune guncellenebilir. Ara surumleri tek tek kurmak gerekmez.
 
 ABI paketi kurulu cihaza daha dusuk Android versionCode tasiyan universal APK'yi
-elle kurmayin. Ornegin arm64 `1.1.120 (4120)` uzerine yeni universal `2121`
-kurulamaz; arm64 `1.1.121 (4121)` kullanilmalidir. Uygulama ici guncellemede
+elle kurmayin. Ornegin arm64 `1.1.121 (4121)` uzerine yeni universal `2122`
+kurulamaz; arm64 `1.1.122 (4122)` kullanilmalidir. Uygulama ici guncellemede
 manifestin ABI adresleri bu nedenle eksiksiz olmalidir.
 
-## 13. 1.1.121 Yayin Kontrolu
+## 13. 1.1.122 Yayin Kontrolu
 
 - Önce Furpa üzerinde API deposundaki `docs/ETIKET_BELGESI_TEKRAR_KORUMASI.sql` uygulanır. Sonra API ve terminal güncellenir.
 - Etikette aynı ürünü iki kez ekleyip gönderin. Yanıt kaybı sonrası tekrar kaydetme aynı belgeyi, yeni taslak ise ayrı bir belgeyi vermelidir.
 - Firma mal kabulünde aynı teslimatı farklı seriyle tekrar girerek benzerlik uyarısını kontrol edin. İptal edince yeni belge açılmamalı. Ayrı bir teslimat olduğu onaylanırsa diğer kurallar geçerli kalmalı.
 
-- Paket: `1.1.121+2121`. Universal ve uc ABI APK'si ayni kaynak ve release imzasiyla uretilir.
+- Paket: `1.1.122+2122`. Universal ve uc ABI APK'si ayni kaynak ve release imzasiyla uretilir.
 - Standart APK ciktilari: `build/app/outputs/flutter-apk/`. Dosya adlari
   degistirilmez. Rehberdeki `version.json` ornegi, APK'lar sunucuya kopyalanmadan yayinlanmaz.
-- Once cihazdaki taslaklar korunarak 120 uzerine guncelleme pilotta denenir.
+- Once cihazdaki taslaklar korunarak 121 uzerine guncelleme pilotta denenir.
+- Depo mal kabulde `2500 ADET` icin `2.500` yazildiginda sayilan `2500`, fark `0` olmali. Kesirli adet onaylanmamali.
+- `0,320 KG` ile `2,500 KG` sevklerinde eslesen ilk barkod evrak miktarini onermeli. Tekrar okutma manuel duzeltmeyi ezmemeli.
+- Eski `2.500 ADET` taslagi yeniden onay istemeli. Supheli bekleyen istek tekrar gonderilmeden Mikro kabul ve fark iadesi incelenmeli.
 - Depo mal kabulde barkodla satir eslestirme, bos miktar, satir onayi ve
   Gelmedi (0) akisi denenir; tekrar okutma miktari kendiliginden artirmamalidir.
 - Normal sevkte fazla kabul engellenmeli; eksik varsa fark iadesi ozeti

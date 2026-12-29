@@ -837,6 +837,7 @@ class _SuggestedWarehouseOrderCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   TerminalQuantityStepper(
+                    unitLabel: item.unitName,
                     controller: quantityController,
                     label: 'Siparis Miktari*',
                     minimum: 0,

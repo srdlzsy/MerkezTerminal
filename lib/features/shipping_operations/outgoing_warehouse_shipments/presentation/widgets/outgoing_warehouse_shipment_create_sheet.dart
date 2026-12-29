@@ -31,7 +31,7 @@ enum _ShipmentCreateMode { manual, orderLinked }
 
 enum _GreenGrocerShipmentSeverity { normal, warning, critical }
 
-enum _LinkedShipmentFilter { pending, partial, complete, scanned, exceeded }
+enum _LinkedShipmentFilter { all, pending, scanned, exceeded }
 
 const double _maxShipmentLineQuantity = 10000;
 const List<TextInputFormatter> _shipmentQuantityInputFormatters =
@@ -85,7 +85,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
   List<_LinkedShipmentLineDraft> _linkedLines = <_LinkedShipmentLineDraft>[];
   WarehouseLookupItem? _selectedTargetWarehouse;
   _SelectedWarehouseOrder? _selectedOrder;
-  _LinkedShipmentFilter? _linkedFilter;
+  _LinkedShipmentFilter _linkedFilter = _LinkedShipmentFilter.all;
   String? _validationMessage;
   final ScrollController _scrollController = ScrollController();
   late final CreateDraftSession _draftSession;
@@ -412,7 +412,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
         line.dispose();
       }
       _selectedOrder = selectedOrder;
-      _linkedFilter = null;
+      _linkedFilter = _LinkedShipmentFilter.all;
       _linkedLines = linkedLines;
       _ensureFreshLinkedEntryLine();
       _validationMessage = isTargetSameAsSource
@@ -1241,7 +1241,9 @@ class _OutgoingWarehouseShipmentCreateSheetState
         syncQuantityStep: true,
       );
       mergedIntoExisting = updatedLine != null && !identical(updatedLine, line);
-      if (!_matchesLinkedFilter(updatedLine ?? line)) _linkedFilter = null;
+      if (!_matchesLinkedFilter(updatedLine ?? line)) {
+        _linkedFilter = _LinkedShipmentFilter.all;
+      }
       _ensureFreshLinkedEntryLine();
       _validationMessage = null;
     });
@@ -2525,6 +2527,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
         var readyCount = 0;
         var pendingCount = 0;
         var exceededCount = 0;
+        var hasPartial = false;
         final shipped = <String, double>{};
         var orderedGreenGrocerKg = 0.0;
         var estimatedGreenGrocerCases = 0.0;
@@ -2548,6 +2551,9 @@ class _OutgoingWarehouseShipmentCreateSheetState
             shipped[unit] = (shipped[unit] ?? 0) + qty;
             if (_isLinkedLineExceeded(line, qty)) {
               exceededCount += 1;
+            } else if (_isLinkedLineQuantityLimited(line) &&
+                line.maxQuantity - qty > 0.000001) {
+              hasPartial = true;
             }
           }
         }
@@ -2558,13 +2564,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
             : 0.0;
         final accentColor = exceededCount > 0
             ? theme.colorScheme.error
-            : totalLines > 0 &&
-                  pendingCount == 0 &&
-                  !allIndexes.any(
-                    (index) =>
-                        _shipmentStatus(_linkedLines[index]) ==
-                        _LinkedShipmentFilter.partial,
-                  )
+            : totalLines > 0 && pendingCount == 0 && !hasPartial
             ? Colors.teal.shade700
             : theme.colorScheme.primary;
 
@@ -2672,45 +2672,27 @@ class _OutgoingWarehouseShipmentCreateSheetState
         lines.map((line) => line.quantityController).toList(),
       ),
       builder: (context, _) {
-        var pending = 0, partial = 0, complete = 0, scanned = 0, exceeded = 0;
-        var hasTarget = false;
+        var pending = 0, exceeded = 0;
         for (final line in lines) {
           final quantity = line.actualQuantity;
-          hasTarget |= _isLinkedLineQuantityLimited(line);
+          if (quantity <= 0) pending++;
           if (_isLinkedLineExceeded(line, quantity)) exceeded++;
-          switch (_shipmentStatus(line)) {
-            case _LinkedShipmentFilter.pending:
-              pending++;
-            case _LinkedShipmentFilter.partial:
-              partial++;
-            case _LinkedShipmentFilter.complete:
-              complete++;
-            case _LinkedShipmentFilter.scanned:
-              scanned++;
-            case _LinkedShipmentFilter.exceeded:
-              break;
-          }
         }
 
         return TerminalLineFilters<_LinkedShipmentFilter>(
           selected: _linkedFilter,
           danger: _LinkedShipmentFilter.exceeded,
           options: {
+            _LinkedShipmentFilter.all: 'Tümü (${lines.length})',
             _LinkedShipmentFilter.pending: 'Bekleyen ($pending)',
-            if (hasTarget) ...{
-              _LinkedShipmentFilter.partial: 'Kısmi ($partial)',
-              _LinkedShipmentFilter.complete: 'Tam ($complete)',
-            },
-            if (!hasTarget ||
-                scanned > 0 ||
-                _linkedFilter == _LinkedShipmentFilter.scanned)
-              _LinkedShipmentFilter.scanned: 'Okutulan ($scanned)',
+            _LinkedShipmentFilter.scanned:
+                'Okutulan (${lines.length - pending})',
             if (exceeded > 0 || _linkedFilter == _LinkedShipmentFilter.exceeded)
               _LinkedShipmentFilter.exceeded: 'Aşan ($exceeded)',
           },
           onChanged: (value) {
             _accordionController.collapse();
-            setState(() => _linkedFilter = value);
+            setState(() => _linkedFilter = value ?? _LinkedShipmentFilter.all);
             if (_scrollController.hasClients) _scrollController.jumpTo(0);
           },
         );
@@ -2733,24 +2715,16 @@ class _OutgoingWarehouseShipmentCreateSheetState
     return false;
   }
 
-  _LinkedShipmentFilter _shipmentStatus(_LinkedShipmentLineDraft line) {
-    final qty = line.actualQuantity;
-    if (qty <= 0) return _LinkedShipmentFilter.pending;
-    if (!_isLinkedLineQuantityLimited(line)) {
-      return _LinkedShipmentFilter.scanned;
-    }
-    if (qty > line.maxQuantity) return _LinkedShipmentFilter.exceeded;
-    return line.remainingQuantity > 0.000001
-        ? _LinkedShipmentFilter.partial
-        : _LinkedShipmentFilter.complete;
-  }
-
   bool _matchesLinkedFilter(_LinkedShipmentLineDraft line) {
-    if (_linkedFilter == null) return true;
-    if (_linkedFilter == _LinkedShipmentFilter.exceeded) {
-      return _isLinkedLineExceeded(line, line.actualQuantity);
-    }
-    return _shipmentStatus(line) == _linkedFilter;
+    return switch (_linkedFilter) {
+      _LinkedShipmentFilter.all => true,
+      _LinkedShipmentFilter.pending => line.actualQuantity <= 0,
+      _LinkedShipmentFilter.scanned => line.actualQuantity > 0,
+      _LinkedShipmentFilter.exceeded => _isLinkedLineExceeded(
+        line,
+        line.actualQuantity,
+      ),
+    };
   }
 
   Widget _buildManualFilledLinesSliver() {
@@ -2797,7 +2771,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   Widget _buildLinkedFilledLinesSliver() {
-    if (_linkedFilter == null) return _linkedList(null);
+    if (_linkedFilter == _LinkedShipmentFilter.all) return _linkedList(null);
     return ValueListenableBuilder<Object?>(
       valueListenable: _accordionController,
       builder: (_, expanded, _) => _linkedList(expanded),
@@ -2838,7 +2812,8 @@ class _OutgoingWarehouseShipmentCreateSheetState
                   child: Text('Secili filtrede gosterilecek satir yok.'),
                 ),
                 TextButton(
-                  onPressed: () => setState(() => _linkedFilter = null),
+                  onPressed: () =>
+                      setState(() => _linkedFilter = _LinkedShipmentFilter.all),
                   child: const Text('Tumunu Goster'),
                 ),
               ],
@@ -3566,6 +3541,7 @@ class _LinkedShipmentLineCard extends StatelessWidget {
                 SizedBox(
                   width: 210,
                   child: TerminalQuantityStepper(
+                    unitLabel: line.unitName,
                     controller: line.quantityController,
                     label: 'Sevk miktari',
                     step: line.quantityStep,

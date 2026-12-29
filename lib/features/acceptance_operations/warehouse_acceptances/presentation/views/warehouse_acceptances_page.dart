@@ -14,6 +14,7 @@ import 'package:furpa_merkez_terminal/shared/drafts/create_draft_repository.dart
 import 'package:furpa_merkez_terminal/shared/drafts/create_draft_session.dart';
 import 'package:furpa_merkez_terminal/shared/formatters/app_formatters.dart';
 import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_widgets.dart';
+import 'package:furpa_merkez_terminal/shared/utils/quantity_unit_rules.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_line_filters.dart';
@@ -768,6 +769,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   bool _choosing = false;
   bool _persistenceFailed = false;
   bool _unversionedRetry = false;
+  bool _unsafeQuantityRetry = false;
   bool _mayHaveBeenAccepted = false;
   bool _useNumericScanKeyboard = true;
   bool _scanSoftKeyboardRequested = false;
@@ -788,19 +790,6 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
     };
     final savedLines = widget.draft?.payload['rows'];
     final trustedVersion = widget.draft?.payload['schemaVersion'] == 1;
-    for (final draft in _drafts) {
-      if (savedLines is Map && savedLines[draft.movementGuid] is Map) {
-        final saved = savedLines[draft.movementGuid] as Map;
-        draft.receivedQuantityController.text =
-            saved['quantity']?.toString() ?? '';
-        draft.verified = trustedVersion && saved['verified'] == true;
-        draft.confirmed =
-            trustedVersion &&
-            saved['confirmed'] == true &&
-            draft.validQuantity &&
-            (draft.verified || draft.receivedQuantity == 0);
-      }
-    }
     final savedRequest = widget.draft?.payload['request'];
     _legacyDifference = _requiresDifferenceReview(widget.draft);
     _unversionedRetry = savedRequest != null && !trustedVersion;
@@ -809,9 +798,53 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       _mayHaveBeenAccepted =
           widget.draft!.payload['mayHaveBeenAccepted'] != false;
     }
+    final frozenQuantities = {
+      for (final line
+          in _retryRequest?.lines ?? const <WarehouseAcceptanceRequestLine>[])
+        line.movementGuid: line.receivedQuantity,
+    };
+    for (final draft in _drafts) {
+      if (savedLines is Map && savedLines[draft.movementGuid] is Map) {
+        final saved = savedLines[draft.movementGuid] as Map;
+        final raw = saved['quantity']?.toString() ?? '';
+        final normalized = draft.isPiece ? normalizePieceCountInput(raw) : raw;
+        final changed = raw != normalized;
+        draft.receivedQuantityController.text = savedRequest == null
+            ? normalized
+            : raw;
+        draft.verified = trustedVersion && saved['verified'] == true;
+        draft.suggestionUsed =
+            saved['suggestionUsed'] == true ||
+            (saved['suggestionUsed'] == null && draft.verified);
+        draft.confirmed =
+            trustedVersion &&
+            !changed &&
+            saved['confirmed'] == true &&
+            draft.validQuantity &&
+            (draft.verified || draft.receivedQuantity == 0);
+        if (savedRequest == null &&
+            (changed || (saved['confirmed'] == true && !draft.validQuantity))) {
+          _validationMessage =
+              'Miktarı kontrol edip ilgili satırı tekrar onaylayın.';
+        }
+      }
+      // Never repair a payload which may already have reached Mikro.
+      final frozen = frozenQuantities[draft.movementGuid];
+      if (frozen != null &&
+          draft.isPiece &&
+          (!isWholeQuantity(frozen) ||
+              !draft.validQuantity ||
+              draft.receivedQuantity != frozen)) {
+        _unsafeQuantityRetry = true;
+      }
+    }
     _draftSession = CreateDraftSession(
       draft: widget.draft,
-      repository: _legacyDifference || _unversionedRetry || !widget.canSubmit
+      repository:
+          _legacyDifference ||
+              _unversionedRetry ||
+              _unsafeQuantityRetry ||
+              !widget.canSubmit
           ? null
           : widget.draftRepository,
       hasContent: () => _hasDraftActivity,
@@ -826,6 +859,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
             d.movementGuid: {
               'quantity': d.receivedQuantityController.text,
               'verified': d.verified,
+              'suggestionUsed': d.suggestionUsed,
               'confirmed': d.confirmed,
             },
         },
@@ -844,6 +878,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
       d.receivedQuantityController.addListener(() {
         if (d.receivedQuantityController.text == previousQuantity) return;
         previousQuantity = d.receivedQuantityController.text;
+        d.suggestionUsed = true;
         d.confirmed = false;
         // Keep an edited field mounted if its confirmation is invalidated.
         if (_filter != _ReceiptFilter.pending) _filter = null;
@@ -1063,12 +1098,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
               ),
             );
       if (!mounted || selected == null || _locked || !widget.canSubmit) return;
-      final unit = selected.unitName.trim().toLowerCase();
-      final sameUnit =
-          unit.isNotEmpty &&
-          selected.unitPointer > 0 &&
-          resolved.matchedUnitPointer == selected.unitPointer &&
-          resolved.matchedUnitName.trim().toLowerCase() == unit;
+      final sameUnit = selected.matchesBarcodeUnit(resolved);
       if (sameUnit && !widget.detail.header.isReturn) {
         selected.suggestShippedQuantity();
       }
@@ -1079,7 +1109,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
         _scanSoftKeyboardRequested = false;
         _unitMessage = sameUnit
             ? null
-            : 'Barkod birimi: ${resolved.matchedUnitName}. Evrak / sayim birimi: ${selected.unitName}.';
+            : 'Barkod birimi: ${resolved.matchedUnitName}. Evrak / sayim birimi: ${selected.unitName}. Miktarı elle girin.';
       });
       _draftSession.scheduleSave();
       _scanController.clear();
@@ -1202,7 +1232,7 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
   }
 
   Future<void> _submit() async {
-    if (_legacyDifference || _unversionedRetry) return;
+    if (_legacyDifference || _unversionedRetry || _unsafeQuantityRetry) return;
     if (widget.isSubmitting ||
         _saving ||
         _resolving ||
@@ -1553,6 +1583,11 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                       message:
                           'Evrak daha once kabul edilmis. Otomatik fark iadesi yapilamaz. Mal Kabul Farklari raporunu kontrol edin.',
                     )
+                  else if (_unsafeQuantityRetry)
+                    const _ErrorBlock(
+                      message:
+                          'Eski istekte adet miktarı tutarsız. Tekrar göndermeyin. Destek ekibi kabul ve iadeyi kontrol etmeli.',
+                    )
                   else if (_retryRequest != null)
                     const _InfoBlock(
                       message:
@@ -1592,7 +1627,8 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
                       !_saving &&
                       !_resolving &&
                       !_choosing &&
-                      !_unversionedRetry
+                      !_unversionedRetry &&
+                      !_unsafeQuantityRetry
                   ? _submit
                   : null,
               icon: widget.isSubmitting
@@ -1605,6 +1641,8 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
               label: Text(
                 widget.isSubmitting || _saving
                     ? 'Kaydediliyor...'
+                    : _unsafeQuantityRetry
+                    ? 'Destek gerekli'
                     : _retryRequest != null
                     ? 'Ayni Istegi Tekrar Dene'
                     : 'Kabul Et',
@@ -1784,7 +1822,7 @@ class _AcceptanceLineCard extends StatelessWidget {
                       ),
                     ),
                     Text(
-                      'Evrak ${AppFormatters.quantity(draft.shippedQuantity)} ${draft.unitName}',
+                      'Evrak ${draft.shippedText} ${draft.unitName}',
                       style: theme.textTheme.labelSmall?.copyWith(
                         fontSize: 11.5,
                         color: const Color(0xFF1C2D40),
@@ -1808,6 +1846,7 @@ class _AcceptanceLineCard extends StatelessWidget {
           const SizedBox(height: 6),
           TerminalQuantityStepper(
             controller: draft.receivedQuantityController,
+            unitLabel: draft.unitName,
             enabled: enabled && draft.verified,
             label: 'Sayilan',
             minimum: 0,
@@ -1817,6 +1856,15 @@ class _AcceptanceLineCard extends StatelessWidget {
             ],
             onChanged: (_) => onChanged(),
           ),
+          if (draft.isPiece &&
+              draft.receivedQuantityController.text.isNotEmpty &&
+              !draft.validQuantity)
+            Text(
+              'Adet tam sayı olmalı (0-100000). Örnek: 2500',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
           const SizedBox(height: 6),
           Row(
             children: <Widget>[
@@ -2044,10 +2092,50 @@ class _AcceptanceLineDraft {
   final TextEditingController receivedQuantityController;
   bool verified = false;
   bool confirmed = false;
+  bool suggestionUsed = false;
+
+  bool get isPiece => isPieceQuantityUnit(unitName);
+  String get shippedText => shippedQuantity
+      .toStringAsFixed(6)
+      .replaceFirst(RegExp(r'\.?0+$'), '')
+      .replaceAll('.', ',');
+
+  static String _unitKey(String name) {
+    if (isPieceQuantityUnit(name)) return 'ADET';
+    final key = name.trim().toUpperCase().replaceAll('İ', 'I');
+    return switch (key) {
+      'KG.' || 'KILO' || 'KILOGRAM' || 'KGR' => 'KG',
+      _ => key,
+    };
+  }
+
+  bool matchesBarcodeUnit(BarcodeResolutionResult result) {
+    final document = _unitKey(unitName);
+    final matched = _unitKey(result.matchedUnitName);
+    if (document.isEmpty || unitPointer <= 0) return false;
+    if (result.isCaseBarcode && unitPointer == 1) return false;
+    if (result.matchedUnitPointer == unitPointer && matched == document) {
+      return true;
+    }
+    // Some KG barcodes omit the pointer or matched name. Require independent
+    // evidence of the primary unit; never convert a different unit.
+    if (document != 'KG' ||
+        unitPointer != 1 ||
+        (result.matchedUnitPointer != 0 && result.matchedUnitPointer != 1) ||
+        (matched.isNotEmpty && matched != 'KG')) {
+      return false;
+    }
+    final primary = _unitKey(result.primaryUnitName);
+    if (primary.isNotEmpty && primary != 'KG') return false;
+    if (result.isVariableWeightBarcode) {
+      return _unitKey(result.embeddedQuantityUnit) == 'KG';
+    }
+    return matched == 'KG' && primary == 'KG';
+  }
 
   void suggestShippedQuantity() {
     // A second scan must never replace a count, even one cleared by hand.
-    if (verified ||
+    if (suggestionUsed ||
         confirmed ||
         receivedQuantityController.text.isNotEmpty ||
         !shippedQuantity.isFinite ||
@@ -2055,28 +2143,28 @@ class _AcceptanceLineDraft {
         shippedQuantity > terminalCreateMaximumQuantity) {
       return;
     }
-    final text = shippedQuantity
-        .toStringAsFixed(6)
-        .replaceFirst(RegExp(r'\.?0+$'), '');
+    final text = shippedText;
     if (text != '0') {
-      receivedQuantityController.text = text.replaceAll('.', ',');
+      receivedQuantityController.text = text;
     }
   }
 
-  bool get validQuantity {
-    final value = double.tryParse(
-      receivedQuantityController.text.trim().replaceAll(',', '.'),
-    );
-    return value != null &&
-        value.isFinite &&
-        value >= 0 &&
-        value <= terminalCreateMaximumQuantity;
+  double? get _count {
+    final raw = receivedQuantityController.text.trim();
+    final value = isPiece
+        ? int.tryParse(raw, radix: 10)?.toDouble()
+        : double.tryParse(raw.replaceAll(',', '.'));
+    if (value == null ||
+        !value.isFinite ||
+        value < 0 ||
+        value > terminalCreateMaximumQuantity) {
+      return null;
+    }
+    return value;
   }
 
-  double get receivedQuantity {
-    final raw = receivedQuantityController.text.trim().replaceAll(',', '.');
-    return double.tryParse(raw) ?? 0;
-  }
+  bool get validQuantity => _count != null;
+  double get receivedQuantity => _count ?? 0;
 
   double get differenceValue {
     final difference = receivedQuantity - shippedQuantity;

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
+import 'package:furpa_merkez_terminal/shared/utils/quantity_unit_rules.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
 
 const double terminalCreateMaximumQuantity = 100000;
@@ -4163,6 +4164,8 @@ class _TerminalCompactQuantityControlState
                             decimal: true,
                           ),
                           inputFormatters: <TextInputFormatter>[
+                            if (isPieceQuantityUnit(widget.unitLabel))
+                              _pieceCountFormatter,
                             FilteringTextInputFormatter.allow(
                               RegExp(r'[0-9,\.]'),
                             ),
@@ -4422,11 +4425,22 @@ class _TerminalCompactQuantityButton extends StatelessWidget {
   }
 }
 
+final _pieceCountFormatter = TextInputFormatter.withFunction((old, next) {
+  if (!next.composing.isCollapsed) return next;
+  final text = normalizePieceCountInput(next.text);
+  if (text == next.text) return next;
+  return TextEditingValue(
+    text: text,
+    selection: TextSelection.collapsed(offset: text.length),
+  );
+});
+
 class TerminalQuantityStepper extends StatefulWidget {
   const TerminalQuantityStepper({
     super.key,
     required this.controller,
     this.label = 'Miktar*',
+    this.unitLabel,
     this.step = 1,
     this.minimum = 0,
     this.maximum = terminalCreateMaximumQuantity,
@@ -4441,6 +4455,7 @@ class TerminalQuantityStepper extends StatefulWidget {
 
   final TextEditingController controller;
   final String label;
+  final String? unitLabel;
   final double step;
   final double minimum;
   final double? maximum;
@@ -4572,6 +4587,8 @@ class _TerminalQuantityStepperState extends State<TerminalQuantityStepper> {
                       bottom: MediaQuery.viewInsetsOf(context).bottom + 180,
                     ),
                     inputFormatters: <TextInputFormatter>[
+                      if (isPieceQuantityUnit(widget.unitLabel))
+                        _pieceCountFormatter,
                       FilteringTextInputFormatter.allow(RegExp(r'[0-9,\.]')),
                       ...widget.inputFormatters,
                     ],

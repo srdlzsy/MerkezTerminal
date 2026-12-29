@@ -2837,6 +2837,7 @@ class _CompanyAcceptanceCreateSheetState
 
   Widget _buildDispatchQuantityField(_AcceptanceLineDraft line) {
     return TerminalQuantityStepper(
+      unitLabel: line.selectedProduct?.unitName,
       controller: line.dispatchQuantityController,
       label: 'Irs. Miktar*',
       step: line.quantityStep,
@@ -2864,6 +2865,7 @@ class _CompanyAcceptanceCreateSheetState
 
   Widget _buildAcceptedQuantityField(_AcceptanceLineDraft line) {
     return TerminalQuantityStepper(
+      unitLabel: line.selectedProduct?.unitName,
       controller: line.acceptedQuantityController,
       label: 'Fiili Miktar*',
       step: line.quantityStep,

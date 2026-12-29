@@ -2546,6 +2546,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
   Widget _buildDispatchQuantityField(_OfflineCompanyAcceptanceLineDraft line) {
     return TerminalQuantityStepper(
+      unitLabel: line.selectedProduct?.unitName,
       controller: line.dispatchQuantityController,
       label: 'Irs. Miktar*',
       dense: true,
@@ -2571,6 +2572,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
 
   Widget _buildAcceptedQuantityField(_OfflineCompanyAcceptanceLineDraft line) {
     return TerminalQuantityStepper(
+      unitLabel: line.selectedProduct?.unitName,
       enabled: !line.requiresZeroAcceptance,
       controller: line.acceptedQuantityController,
       label: 'Fiili Miktar*',

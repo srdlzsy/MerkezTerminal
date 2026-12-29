@@ -448,6 +448,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
   Widget _buildQuantityInputs({required bool isCompact}) {
     final primaryQuantity = TerminalQuantityStepper(
       controller: quantityController,
+      unitLabel: unitLabel,
       label: quantityLabel,
       step: quantityStep,
       maximum: maximumQuantity,
@@ -464,6 +465,7 @@ class ProductDraftEntryPanel extends StatelessWidget {
 
     final secondaryQuantity = TerminalQuantityStepper(
       controller: secondaryController,
+      unitLabel: unitLabel,
       label: secondaryQuantityLabel,
       step: secondaryQuantityStep,
       maximum: secondaryMaximumQuantity,
