@@ -27,17 +27,19 @@ String? companyAcceptanceProductBlockReason({
   return null;
 }
 
-String companyAcceptanceProductTypeLabel(SearchProductLookupItem product) {
+bool companyAcceptanceIsWarehouseProduct(SearchProductLookupItem? product) {
+  if (product == null) return false;
   final decisionCode = product.operationDecisionCode.trim().toUpperCase();
   final procurementType = product.procurementType.trim().toLowerCase();
-  final isWarehouseProduct =
-      decisionCode == companyAcceptanceWarehouseRequiredDecisionCode ||
+  return decisionCode == companyAcceptanceWarehouseRequiredDecisionCode ||
       decisionCode == companyAcceptanceZeroAcceptanceDecisionCode ||
       product.sourceWarehouses.isNotEmpty ||
       procurementType == 'warehouse' ||
       procurementType == 'mixed';
-  return isWarehouseProduct ? 'Depo Urunu' : 'Firma Urunu';
 }
+
+String companyAcceptanceProductTypeLabel(SearchProductLookupItem product) =>
+    companyAcceptanceIsWarehouseProduct(product) ? 'Depo Urunu' : 'Firma Urunu';
 
 List<String> companyAcceptanceInformationLabels(
   SearchProductLookupItem product,

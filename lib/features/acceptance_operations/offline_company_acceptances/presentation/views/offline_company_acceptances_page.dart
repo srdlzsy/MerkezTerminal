@@ -2119,7 +2119,9 @@ class _OfflineCompanyAcceptanceCreateSheetState
       dispatch: line.dispatchQuantity,
       accepted: line.acceptedQuantity,
       unit: line.selectedProduct?.unitName ?? '',
-      warehouse: line.requiresZeroAcceptance,
+      warehouse:
+          line.forceZeroAcceptance ||
+          companyAcceptanceIsWarehouseProduct(line.selectedProduct),
     );
   }
 

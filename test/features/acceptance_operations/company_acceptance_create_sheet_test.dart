@@ -454,6 +454,31 @@ void main() {
     expect(find.textContaining('Koli 12'), findsOneWidget);
   });
 
+  testWidgets('warehouse filter includes accepted warehouse products', (
+    tester,
+  ) async {
+    final repository = _FakeCompanyAcceptancesRepository()
+      ..products = [_buildProduct(procurementType: 'Warehouse')];
+    await _pumpCompanyAcceptance(tester, repository);
+    await _selectProductWithoutConfirm(tester);
+    expect(find.text('DEPO'), findsOneWidget);
+    expect(_quantityText(tester, 'Fiili Miktar*'), '1');
+    await _confirmPendingProduct(tester);
+
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Icon && widget.semanticLabel == 'Kalemleri filtrele',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Tümü (1)'), findsOneWidget);
+    expect(find.text('Fark (0)'), findsOneWidget);
+    await tester.tap(find.text('Depo (1)'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test Urun'), findsOneWidget);
+  });
+
   testWidgets('keeps purchase prices out of the operator product card', (
     tester,
   ) async {
@@ -1310,6 +1335,7 @@ CustomerLookupItem _buildCustomer({
 }
 
 SearchProductLookupItem _buildProduct({
+  String procurementType = '',
   double unitMultiplier = 1,
   double purchasePrice = 0,
   double purchaseGrossPrice = 0,
@@ -1321,6 +1347,7 @@ SearchProductLookupItem _buildProduct({
     barcode: '8690000000012',
     stockCode: '015792',
     stockName: 'Test Urun',
+    procurementType: procurementType,
     price: 125,
     priceTypeCode: 0,
     purchasePrice: purchasePrice,

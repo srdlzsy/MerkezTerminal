@@ -361,6 +361,7 @@ void main() {
           'stockCode': '001',
           'stockName': 'Depo Test Urunu',
           'barcode': '8690000000012',
+          'procurementType': scenario.zeroRequired ? '' : 'Mixed',
           'unitName': 'ADET',
           'unitMultiplier': 12,
           'matchedUnitMultiplier': 1,
@@ -480,6 +481,19 @@ void main() {
         expect(entry.secondaryQuantityController!.text, '0');
         await add();
         expect(queue.drafts, isEmpty);
+        if (!scenario.localOnly) {
+          await tester.tap(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is Icon &&
+                  widget.semanticLabel == 'Kalemleri filtrele',
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Depo (1)'), findsOneWidget);
+          await tester.tap(find.text('Tümü (1)'));
+          await tester.pumpAndSettle();
+        }
         await tester.binding.handlePopRoute();
         await tester.pumpAndSettle();
         const module = 'offline.mal-kabul-islemleri.firma-mal-kabulleri';
