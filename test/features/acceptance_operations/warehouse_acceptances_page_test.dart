@@ -941,22 +941,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('incoming return suggests the document count on stock lookup', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 2500)
+      ..incomingReturn = true
+      ..documentUnit = 'ADET'
+      ..barcodeResult = BarcodeResolutionResult.fromJson({
+        'isFound': true,
+        'stockCode': '016129',
+        'resolutionSource': 'stock-code',
+      });
+    await _open(tester, repository);
+    await _scan(tester, code: '016129');
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    expect(tester.widget<TextField>(field).controller!.text, '2500');
+    expect(find.text('0/1 onayli'), findsOneWidget);
+    await tester.tap(find.text('Tam Kabul'));
+    await tester.pumpAndSettle();
+    await _send(tester);
+    final request = repository.requests.single;
+    expect(request.lines.single.receivedQuantity, 2500);
+    expect(request.createDifferenceReturn, isFalse);
+    expect(request.allowDiscrepancy, isFalse);
+  });
+
   testWidgets('incoming return preserves its existing excess acceptance rule', (
     tester,
   ) async {
-    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 10)
+    final repository = _FakeWarehouseAcceptancesRepository(detailQuantity: 0.32)
       ..incomingReturn = true;
     await _open(tester, repository);
     await _scan(tester);
-    expect(
-      tester
-          .widget<TextField>(find.widgetWithText(TextField, 'Sayilan'))
-          .controller!
-          .text,
-      isEmpty,
-    );
-    await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '11');
-    await tester.pump();
+    final field = find.widgetWithText(TextField, 'Sayilan');
+    expect(tester.widget<TextField>(field).controller!.text, '0,32');
+    expect(find.text('0/1 onayli'), findsOneWidget);
+    await tester.enterText(field, '11');
+    await _scan(tester);
+    expect(tester.widget<TextField>(field).controller!.text, '11');
     await tester.tap(find.text('Onayla'));
     await tester.pump();
     await _send(tester);

@@ -1097,11 +1097,9 @@ class _AcceptanceReadyBodyState extends State<_AcceptanceReadyBody> {
               ),
             );
       if (!mounted || selected == null || _locked || !widget.canSubmit) return;
-      // The scan identifies the movement. Its quantity always comes from the
-      // shipment, not from the label weight, case multiplier or lookup unit.
-      if (!widget.detail.header.isReturn) {
-        selected.suggestShippedQuantity();
-      }
+      // For both shipments and returns, the scan identifies the movement;
+      // the document supplies the quantity, not the barcode weight or unit.
+      selected.suggestShippedQuantity();
       final labelUnit = resolved.matchedUnitName.trim();
       setState(() {
         selected.verified = true;
