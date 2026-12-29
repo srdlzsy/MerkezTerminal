@@ -13,6 +13,167 @@ import '../../support/barcode_resolution_test_data.dart';
 import '../../support/memory_local_database.dart';
 
 void main() {
+  Finder acceptButton() => find.widgetWithText(FilledButton, 'Kabul Et');
+
+  testWidgets('draft reads current e-despatch and retains confirmed shortage', (
+    tester,
+  ) async {
+    final repository = _FakeWarehouseAcceptancesRepository()
+      ..hasEDespatch = false;
+    await _open(tester, repository);
+    await _scan(tester);
+    await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '1');
+    await tester.pump();
+    await tester.tap(find.text('1 Eksik'));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(acceptButton()).onPressed, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    repository.hasEDespatch = true;
+    await tester.tap(find.text('Devam: F56.1'));
+    await tester.pumpAndSettle();
+    expect(repository.detailCalls, 2);
+    expect(find.text('1/1 onayli'), findsOneWidget);
+    expect(find.text('Iade: 1 KG'), findsOneWidget);
+    await _send(tester);
+    expect(repository.requests.single.lines.single.receivedQuantity, 1);
+  });
+
+  testWidgets(
+    'manual refresh keeps live counts and blocks stale, offline or closed documents',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository()
+        ..hasEDespatch = false;
+      await _open(tester, repository);
+      await _scan(tester);
+      await tester.tap(find.text('Tam Kabul'));
+      await tester.pumpAndSettle();
+      Future<void> refresh() async {
+        await tester.tap(find.byTooltip('Durumu Yenile'));
+        await tester.pumpAndSettle();
+        expect(find.text('1/1 onayli'), findsOneWidget);
+      }
+
+      repository.hasEDespatch = true;
+      await refresh();
+      expect(tester.widget<FilledButton>(acceptButton()).onPressed, isNotNull);
+      repository.detailError = const ApiException(
+        statusCode: 0,
+        title: 'offline',
+      );
+      await refresh();
+      expect(tester.widget<FilledButton>(acceptButton()).onPressed, isNull);
+      repository.detailError = null;
+      repository.detailQuantity = 3;
+      await refresh();
+      expect(find.textContaining('Sevk bilgileri değişti'), findsOneWidget);
+      expect(tester.widget<FilledButton>(acceptButton()).onPressed, isNull);
+      repository.detailQuantity = 2;
+      repository.detailError = const ApiException(
+        statusCode: 404,
+        title: 'Not found',
+      );
+      await refresh();
+      expect(find.textContaining('Kabul edilmiş olabilir'), findsOneWidget);
+      expect(tester.widget<FilledButton>(acceptButton()).onPressed, isNull);
+      expect(repository.requests, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'offline resume keeps local quantities until detail retry succeeds',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository();
+      await _open(tester, repository);
+      await _scan(tester);
+      await tester.enterText(find.widgetWithText(TextField, 'Sayilan'), '1,25');
+      await tester.pump();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      repository.detailError = const ApiException(
+        statusCode: 0,
+        title: 'offline',
+      );
+      await tester.tap(find.text('Devam: F56.1'));
+      await tester.pumpAndSettle();
+      expect(acceptButton(), findsNothing);
+      expect(find.textContaining('cihazda korunuyor'), findsOneWidget);
+      repository.detailError = null;
+      await tester.tap(find.text('Durumu Yenile'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<TextField>(find.widgetWithText(TextField, 'Sayilan'))
+            .controller!
+            .text,
+        '1,25',
+      );
+      expect(repository.requests, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
+  for (final found in [true, false]) {
+    testWidgets(
+      'exact document code requires confirmation on barcode mismatch (found=$found)',
+      (tester) async {
+        final repository = _FakeWarehouseAcceptancesRepository()
+          ..barcodeResult = buildBarcodeResolutionResult(
+            isFound: found,
+            stockCode: '007056',
+            unitName: 'KOLI',
+          );
+        await _open(tester, repository);
+        final field = find.widgetWithText(TextField, 'Sayilan');
+        await _scan(tester, code: '016129');
+        expect(find.text('Stok kodu · 016129'), findsOneWidget);
+        await tester.tap(find.text('Vazgeç'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).enabled, isFalse);
+        expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+        await _scan(tester, code: '016129');
+        await tester.tap(find.text('Bu ürünü doğrula'));
+        await tester.pumpAndSettle();
+        expect(tester.widget<TextField>(field).controller!.text, '2');
+        expect(find.textContaining('Barkod birimi:'), findsNothing);
+        expect(find.text('0/1 onayli'), findsOneWidget);
+        expect(repository.requests, isEmpty);
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpAndSettle();
+      },
+    );
+  }
+
+  testWidgets(
+    'collision lets user choose either shipment product, never guesses offline',
+    (tester) async {
+      final repository = _FakeWarehouseAcceptancesRepository()
+        ..extraRows = 1
+        ..barcodeStockCode = 'STOCK-0'
+        ..scanError = const ApiException(statusCode: 0, title: 'timeout');
+      await _open(tester, repository);
+      await _scan(tester, code: '016129');
+      expect(find.text('Ürünü kontrol edin'), findsNothing);
+      expect(find.textContaining('Tekrar deneyin'), findsOneWidget);
+      repository.scanError = null;
+      await _scan(tester, code: '016129');
+      expect(find.text('Stok kodu · 016129'), findsOneWidget);
+      await tester.tap(find.text('Barkod · STOCK-0'));
+      await tester.pumpAndSettle();
+      final fields = tester.widgetList<TextField>(
+        find.widgetWithText(TextField, 'Sayilan'),
+      );
+      expect(fields.where((f) => f.enabled == true), hasLength(1));
+      expect(fields.first.controller!.text, '2');
+      expect(repository.requests, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    },
+  );
+
   testWidgets('uses a dedicated compact acceptance screen on small PDA', (
     tester,
   ) async {
@@ -1798,7 +1959,10 @@ class _FakeWarehouseAcceptancesRepository
     implements WarehouseAcceptancesRepository, BarcodeResolutionRepository {
   _FakeWarehouseAcceptancesRepository({this.detailQuantity = 2});
 
-  final double detailQuantity;
+  double detailQuantity;
+  bool hasEDespatch = true;
+  ApiException? detailError;
+  ApiException? scanError;
   bool pendingReturn = false;
   bool incomingReturn = false;
   bool duplicateRows = false;
@@ -1822,6 +1986,7 @@ class _FakeWarehouseAcceptancesRepository
     required BarcodeResolutionRequest request,
   }) async {
     barcodeRequest = request;
+    if (scanError case final error?) throw error;
     return barcodeResult ??
         buildBarcodeResolutionResult(
           stockCode: barcodeStockCode,
@@ -1853,6 +2018,7 @@ class _FakeWarehouseAcceptancesRepository
     required String warehouseNo,
   }) async {
     detailCalls++;
+    if (detailError case final error?) throw error;
     if (accepted) {
       throw StateError('Accepted document no longer has pending detail');
     }
@@ -1865,7 +2031,7 @@ class _FakeWarehouseAcceptancesRepository
         isReturn: incomingReturn,
         documentDate: null,
         movementDate: null,
-        documentNo: 'FRM2026000000001',
+        documentNo: hasEDespatch ? 'FRM2026000000001' : '',
         documentSerie: 'F56',
         documentOrderNo: 1,
         sourceWarehouseNo: 56,
@@ -1877,7 +2043,9 @@ class _FakeWarehouseAcceptancesRepository
         plaque: '',
         driverNameSurname: '',
         driverTckn: '',
-        descriptionEttn: '7c9b31f6-1ab4-4ed1-b02b-2a90e5e7d3fd',
+        descriptionEttn: hasEDespatch
+            ? '7c9b31f6-1ab4-4ed1-b02b-2a90e5e7d3fd'
+            : '',
         warehouseOrderNo: '',
         warehouseOrderNos: <String>[],
         lineCount: 1,

@@ -87,7 +87,7 @@ class WarehouseAcceptancesController extends ChangeNotifier
     int? preferredDocumentOrderNo,
   }) async {
     final listRequestId = _listEpoch.next();
-    _detailEpoch.invalidate();
+    final selectionAtLoad = _detailEpoch.next();
     _isLoadingList = true;
     _listError = null;
     if (!preserveLastAcceptanceResult) {
@@ -109,6 +109,12 @@ class WarehouseAcceptancesController extends ChangeNotifier
       }
 
       _acceptances = items;
+      // A draft can be resumed while the initial list request is in flight.
+      if (!_detailEpoch.isCurrent(selectionAtLoad)) {
+        _isLoadingList = false;
+        notifySafely();
+        return;
+      }
       _selectedAcceptance = _findPreferredAcceptance(
         items,
         preferredDocumentSerie: preferredDocumentSerie,
@@ -128,15 +134,20 @@ class WarehouseAcceptancesController extends ChangeNotifier
         return;
       }
       _acceptances = const <WarehouseAcceptanceListItem>[];
-      _selectedAcceptance = null;
-      _selectedAcceptanceDetail = null;
+      if (_detailEpoch.isCurrent(selectionAtLoad)) {
+        _selectedAcceptance = null;
+        _selectedAcceptanceDetail = null;
+      }
       _isLoadingList = false;
       _listError = error.message;
       notifySafely();
     }
   }
 
-  Future<void> selectAcceptance(WarehouseAcceptanceListItem item) async {
+  Future<void> selectAcceptance(
+    WarehouseAcceptanceListItem item, {
+    WarehouseAcceptanceDetail? countedDetail,
+  }) async {
     final detailRequestId = _detailEpoch.next();
     _selectedAcceptance = item;
     _selectedAcceptanceDetail = null;
@@ -156,25 +167,64 @@ class WarehouseAcceptancesController extends ChangeNotifier
       if (!_detailEpoch.isCurrent(detailRequestId)) {
         return;
       }
-      _selectedAcceptanceDetail = detail;
+      if (countedDetail != null && !_matchesCount(countedDetail, detail)) {
+        _detailError =
+            'Sevk bilgileri değişti. Sayım korundu. Evrakı kontrol etmeden kabul yapılamaz.';
+      } else {
+        _selectedAcceptanceDetail = detail;
+      }
       _isLoadingDetail = false;
       notifySafely();
-    } on ApiException catch (error) {
+    } catch (error) {
       if (!_detailEpoch.isCurrent(detailRequestId)) {
         return;
       }
       _selectedAcceptanceDetail = null;
-      if (error.statusCode == 404) {
+      if (error is ApiException && error.statusCode == 404) {
         _removePending(item);
         _selectedAcceptance = null;
         _detailError =
-            'Evrak bekleyenler listesinde bulunamadi. Listeyi yenileyin.';
+            'Evrak bekleyenler listesinde yok. Kabul edilmiş olabilir. Listeyi kontrol edin.';
       } else {
-        _detailError = error.message;
+        _detailError = error is ApiException
+            ? error.message
+            : 'Evrak doğrulanamadı. Bağlantıyı kontrol edip tekrar deneyin.';
       }
       _isLoadingDetail = false;
       notifySafely();
     }
+  }
+
+  // E-irsaliye boşken başlatılan sayım, yalnız aynı sevk satırları için geçerli.
+  static bool _matchesCount(
+    WarehouseAcceptanceDetail counted,
+    WarehouseAcceptanceDetail current,
+  ) {
+    final a = counted.header;
+    final b = current.header;
+    if (a.documentSerie != b.documentSerie ||
+        a.documentOrderNo != b.documentOrderNo ||
+        a.sourceWarehouseNo != b.sourceWarehouseNo ||
+        a.targetWarehouseNo != b.targetWarehouseNo ||
+        a.isReturn != b.isReturn ||
+        counted.items.length != current.items.length) {
+      return false;
+    }
+    final lines = {for (final row in counted.items) row.movementGuid: row};
+    for (final row in current.items) {
+      final old = lines.remove(row.movementGuid);
+      if (old == null ||
+          row.movementGuid.trim().isEmpty ||
+          old.stockCode != row.stockCode ||
+          old.unitPointer != row.unitPointer ||
+          old.unitName != row.unitName ||
+          old.partyCode != row.partyCode ||
+          old.lotNo != row.lotNo ||
+          old.quantity != row.quantity) {
+        return false;
+      }
+    }
+    return lines.isEmpty;
   }
 
   Future<void> updateFilters({
@@ -191,7 +241,9 @@ class WarehouseAcceptancesController extends ChangeNotifier
   Future<WarehouseAcceptanceResult?> acceptShipment(
     WarehouseAcceptanceRequest request,
   ) async {
-    if (_isSubmitting ||
+    if (_isLoadingDetail ||
+        _detailError != null ||
+        _isSubmitting ||
         (_submitTarget == _selectedAcceptance &&
             isWarehouseLegacyDifference(_submitApiError))) {
       return null;
