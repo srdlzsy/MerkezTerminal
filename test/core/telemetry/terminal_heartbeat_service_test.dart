@@ -2,8 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
+import 'package:furpa_merkez_terminal/core/telemetry/terminal_diagnostics.dart';
 import 'package:furpa_merkez_terminal/core/telemetry/terminal_heartbeat_service.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -24,6 +26,82 @@ void main() {
     expect(data['availableStorageBytes'], 0);
     expect(data.containsKey('allocatableStorageBytes'), isFalse);
   });
+
+  test(
+    'uses Flutter layout dimensions and stable safe area even with keyboard open',
+    () {
+      final result = TerminalDiagnostics.viewport(
+        const MediaQueryData(
+          size: Size(360, 720),
+          viewPadding: EdgeInsets.only(top: 24, bottom: 16),
+          viewInsets: EdgeInsets.only(bottom: 200),
+          textScaler: TextScaler.linear(1.25),
+        ),
+      );
+      expect(result['viewportWidthDp'], 360);
+      expect(result['usableHeightDp'], 680);
+      expect(result['textScale'], 1.25);
+    },
+  );
+
+  test('pending ids are deduplicated without disclosing any identifier', () {
+    final oldest = DateTime.utc(2026, 11, 1);
+    expect(
+      TerminalDiagnostics.pendingSummary([
+        ('A', oldest),
+        ('a', oldest.add(const Duration(days: 1))),
+        ('B', oldest),
+      ]),
+      {
+        'pendingOfflineCount': 2,
+        'oldestPendingAtUtc': oldest.toIso8601String(),
+      },
+    );
+    expect(TerminalDiagnostics.pendingSummary([]), {'pendingOfflineCount': 0});
+  });
+
+  test(
+    'history is scoped and a new build clears the sanitized failure',
+    () async {
+      final diagnostics = TerminalDiagnostics();
+      diagnostics.recordSync('u', '110');
+      await diagnostics.recordUpdateError('1', 1, 'secret.path');
+      final history = await diagnostics.history('1', 1, 'u', '110');
+      expect(history['lastSuccessfulSyncAtUtc'], isNotNull);
+      expect(history['lastUpdateErrorCode'], 'UPDATE_FAILED');
+      expect(history.toString(), isNot(contains('secret')));
+      expect(await diagnostics.history('2', 2, 'u', '120'), isEmpty);
+    },
+  );
+
+  test(
+    'only reads diagnostics when due and still registers if collection fails',
+    () async {
+      final requests = <http.Request>[];
+      var reads = 0;
+      final service = TerminalHeartbeatService(
+        apiClient: _apiClient(requests),
+        deviceInfoProvider: _FakeDeviceInfoProvider(
+          _deviceInfo(buildNumber: 91),
+        ),
+        readDiagnostics: (_) async {
+          if (++reads > 1) throw StateError('unavailable');
+          return {'batteryPercent': 0};
+        },
+      );
+      expect(await service.sendIfDue(), isTrue);
+      expect(await service.sendIfDue(), isFalse);
+      expect(reads, 1);
+      expect(jsonDecode(requests.single.body)['diagnostics'], {
+        'batteryPercent': 0,
+      });
+      expect(await service.sendIfDue(force: true), isTrue);
+      expect(
+        jsonDecode(requests.last.body).containsKey('diagnostics'),
+        isFalse,
+      );
+    },
+  );
 
   late DateTime now;
 

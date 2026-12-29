@@ -4,6 +4,36 @@ import 'package:furpa_merkez_terminal/features/shipping_operations/outgoing_ware
 import 'package:furpa_merkez_terminal/shared/pending_create/pending_create_repository.dart';
 
 void main() {
+  test(
+    'diagnostics respect scope, original pending date and completion',
+    () async {
+      final repository = LocalPendingCreateRepository(
+        database: _MemoryLocalDatabase(),
+      );
+      final start = DateTime.now().toUtc().subtract(const Duration(days: 1));
+      final entry = PendingCreateOperation(
+        moduleKey: 'sevk',
+        userId: 'u1',
+        warehouseNo: '110',
+        payload: const {'clientRequestId': 'id'},
+        updatedAt: start,
+      );
+      await repository.save(entry);
+      await repository.save(entry.copyWith(failureKind: 'processing'));
+      expect(await repository.pendingForDiagnostics('u2', '110'), isEmpty);
+      expect(await repository.pendingForDiagnostics('u1', '111'), isEmpty);
+      final rows = await repository.pendingForDiagnostics('u1', '110');
+      expect(rows.single.firstPendingAt, start);
+      await repository.complete(
+        moduleKey: 'sevk',
+        userId: 'u1',
+        warehouseNo: '110',
+        clientRequestId: 'id',
+      );
+      expect(await repository.pendingForDiagnostics('u1', '110'), isEmpty);
+    },
+  );
+
   test('persists and restores the exact create payload in its scope', () async {
     final repository = LocalPendingCreateRepository(
       database: _MemoryLocalDatabase(),

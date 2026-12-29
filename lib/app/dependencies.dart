@@ -2,6 +2,7 @@ import 'package:furpa_merkez_terminal/core/config/app_config.dart';
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
 import 'package:furpa_merkez_terminal/core/storage/local_sqlite_database.dart';
 import 'package:furpa_merkez_terminal/core/storage/token_storage.dart';
+import 'package:furpa_merkez_terminal/core/telemetry/terminal_diagnostics.dart';
 import 'package:furpa_merkez_terminal/core/telemetry/terminal_heartbeat_service.dart';
 import 'package:furpa_merkez_terminal/core/update/app_update_service.dart';
 import 'package:furpa_merkez_terminal/features/acceptance_operations/company_acceptances/data/company_acceptances_repository.dart';
@@ -51,7 +52,9 @@ class AppDependencies {
     final createDraftRepository = LocalCreateDraftRepository(
       database: localDatabase,
     );
+    final diagnostics = TerminalDiagnostics();
     final pendingCreateRepository = LocalPendingCreateRepository(
+      onSynced: diagnostics.recordSync,
       database: localDatabase,
     );
     final offlineInventoryCountsRepository =
@@ -68,8 +71,50 @@ class AppDependencies {
       apiClient: apiClient,
       tokenStorage: tokenStorage,
     );
-    final heartbeatService = TerminalHeartbeatService(apiClient: apiClient);
-    final sessionController = AppSessionController(
+    late final AppSessionController sessionController;
+    final heartbeatService = TerminalHeartbeatService(
+      apiClient: apiClient,
+      currentScope: () {
+        final user = sessionController.currentUser;
+        return user == null ? null : '${user.id}/${user.warehouseNo}';
+      },
+      readDiagnostics: (info) async {
+        final user = sessionController.currentUser;
+        if (user == null) return {};
+        return diagnostics.collect(
+          version: info.appVersion,
+          build: info.buildNumber,
+          user: user.id,
+          warehouse: user.warehouseNo,
+          queue: () async {
+            final counts = await offlineInventoryCountsRepository.fetchDrafts(
+              userId: user.id,
+              warehouseNo: user.warehouseNo,
+            );
+            final receipts = await offlineCompanyAcceptancesRepository
+                .fetchDrafts(userId: user.id, warehouseNo: user.warehouseNo);
+            final pending = await pendingCreateRepository.pendingForDiagnostics(
+              user.id,
+              user.warehouseNo,
+            );
+            return TerminalDiagnostics.pendingSummary([
+              for (final draft in counts)
+                if (draft.hasBeenSubmitted)
+                  (draft.clientRequestId, draft.createdAt),
+              for (final draft in receipts)
+                if (draft.hasBeenSubmitted)
+                  (draft.effectiveClientRequestId, draft.createdAt),
+              for (final entry in pending)
+                (
+                  entry.clientRequestId,
+                  entry.firstPendingAt ?? entry.updatedAt,
+                ),
+            ]);
+          },
+        );
+      },
+    );
+    sessionController = AppSessionController(
       authRepository: authRepository,
       heartbeatService: heartbeatService,
     );
@@ -88,6 +133,7 @@ class AppDependencies {
       apiClient: apiClient,
     );
     final offlineSyncService = OfflineSyncService(
+      onSynced: diagnostics.recordSync,
       inventoryRepository: inventoryCountsRepository,
       companyAcceptanceRepository: companyAcceptancesRepository,
       offlineInventoryRepository: offlineInventoryCountsRepository,

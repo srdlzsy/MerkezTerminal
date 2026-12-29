@@ -62,9 +62,6 @@ class AppSessionController extends ChangeNotifier {
   Future<void> restoreSession() async {
     _status = AppSessionStatus.booting;
     notifyListeners();
-    if (_status == AppSessionStatus.authenticated) {
-      _reportHeartbeat();
-    }
 
     try {
       _session = await _authRepository.restoreSession();
@@ -81,6 +78,9 @@ class AppSessionController extends ChangeNotifier {
     }
 
     notifyListeners();
+    if (_status == AppSessionStatus.authenticated) {
+      _reportHeartbeat();
+    }
   }
 
   Future<bool> signIn({
@@ -102,7 +102,6 @@ class AppSessionController extends ChangeNotifier {
       _status = AppSessionStatus.unauthenticated;
       _errorMessage = error.message;
       notifyListeners();
-      _reportHeartbeat();
       return false;
     }
   }
@@ -252,6 +251,7 @@ class AppSessionController extends ChangeNotifier {
       _errorMessage = null;
       _status = AppSessionStatus.authenticated;
       notifyListeners();
+      _reportHeartbeat();
     } on ApiException catch (error) {
       if (error.isTransient) {
         return;
@@ -347,7 +347,7 @@ class AppSessionController extends ChangeNotifier {
 
   void _reportHeartbeat({bool force = false}) {
     final heartbeatService = _heartbeatService;
-    if (heartbeatService != null) {
+    if (heartbeatService != null && _status == AppSessionStatus.authenticated) {
       unawaited(heartbeatService.sendIfDue(force: force));
     }
   }

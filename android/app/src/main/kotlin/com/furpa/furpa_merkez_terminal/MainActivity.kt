@@ -42,6 +42,10 @@ class MainActivity : FlutterActivity() {
                     ),
                 )
                 "getSupportedAbis" -> result.success(Build.SUPPORTED_ABIS.toList())
+                "getTerminalDiagnostics" -> updateWorker.execute {
+                    val snapshot = runCatching { TerminalDiagnostics.read(this) }.getOrNull()
+                    runOnUiThread { result.success(snapshot) }
+                }
                 "getTerminalDeviceInfo" -> updateWorker.execute {
                     try {
                         val dir = cacheDir

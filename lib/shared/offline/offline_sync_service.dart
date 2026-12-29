@@ -64,6 +64,7 @@ class OfflineSyncService {
     required OfflineInventoryCountsRepository offlineInventoryRepository,
     required OfflineCompanyAcceptancesRepository
     offlineCompanyAcceptanceRepository,
+    this.onSynced,
     Duration foregroundRecoveryTimeout = const Duration(minutes: 5),
     Duration recoveryPollInterval = const Duration(seconds: 3),
   }) : _inventoryRepository = inventoryRepository,
@@ -77,6 +78,7 @@ class OfflineSyncService {
   final CompanyAcceptancesRepository _companyAcceptanceRepository;
   final OfflineInventoryCountsRepository _offlineInventoryRepository;
   final OfflineCompanyAcceptancesRepository _offlineCompanyAcceptanceRepository;
+  final void Function(String, String)? onSynced;
   final Duration _foregroundRecoveryTimeout;
   final Duration _recoveryPollInterval;
 
@@ -93,6 +95,7 @@ class OfflineSyncService {
         accessToken: accessToken,
         request: request,
       );
+      onSynced?.call(userId, warehouseNo);
       await _completeInventoryDraft(request.clientRequestId ?? '');
       return InventoryCountSubmissionResult(
         status: OfflineSubmissionStatus.synced,
@@ -122,6 +125,7 @@ class OfflineSyncService {
           clientRequestId: request.clientRequestId ?? '',
         );
         if (recovery.status == _CreateRecoveryStatus.completed) {
+          onSynced?.call(userId, warehouseNo);
           await _completeInventoryDraft(request.clientRequestId ?? '');
           return InventoryCountSubmissionResult(
             status: OfflineSubmissionStatus.recovered,
@@ -275,6 +279,7 @@ class OfflineSyncService {
           status: OfflineSubmissionStatus.needsReview,
         );
       }
+      onSynced?.call(userId, warehouseNo);
       await _completeCompanyAcceptanceDraft(snapshot.id);
       return CompanyAcceptanceSubmissionResult(
         status: OfflineSubmissionStatus.synced,
@@ -324,6 +329,7 @@ class OfflineSyncService {
               status: OfflineSubmissionStatus.needsReview,
             );
           }
+          onSynced?.call(userId, warehouseNo);
           await _completeCompanyAcceptanceDraft(snapshot.id);
           return CompanyAcceptanceSubmissionResult(
             status: OfflineSubmissionStatus.recovered,
@@ -483,6 +489,7 @@ class OfflineSyncService {
         recheckExisting: recheckExisting,
       );
       if (recovery.status == _CreateRecoveryStatus.completed) {
+        onSynced?.call(draft.userId, draft.warehouseNo);
         await _completeInventoryDraft(draft.id);
         return const OfflineDraftSyncResult(
           status: OfflineDraftSyncResultStatus.synced,
@@ -569,6 +576,7 @@ class OfflineSyncService {
         accessToken: accessToken,
         request: syncingDraft.toCreateRequest(),
       );
+      onSynced?.call(draft.userId, draft.warehouseNo);
       await _completeInventoryDraft(syncingDraft.id);
       return const OfflineDraftSyncResult(
         status: OfflineDraftSyncResultStatus.synced,
@@ -593,6 +601,7 @@ class OfflineSyncService {
         clientRequestId: syncingDraft.clientRequestId,
       );
       if (recovery.status == _CreateRecoveryStatus.completed) {
+        onSynced?.call(draft.userId, draft.warehouseNo);
         await _completeInventoryDraft(syncingDraft.id);
         return const OfflineDraftSyncResult(
           status: OfflineDraftSyncResultStatus.synced,
@@ -751,6 +760,7 @@ class OfflineSyncService {
             message: _invalidCompanyAcceptanceResultMessage,
           );
         }
+        onSynced?.call(draft.userId, draft.warehouseNo);
         await _completeCompanyAcceptanceDraft(draft.id);
         return const OfflineDraftSyncResult(
           status: OfflineDraftSyncResultStatus.synced,
@@ -855,6 +865,7 @@ class OfflineSyncService {
           message: _invalidCompanyAcceptanceResultMessage,
         );
       }
+      onSynced?.call(draft.userId, draft.warehouseNo);
       await _completeCompanyAcceptanceDraft(syncingDraft.id);
       return const OfflineDraftSyncResult(
         status: OfflineDraftSyncResultStatus.synced,
@@ -896,6 +907,7 @@ class OfflineSyncService {
             message: _invalidCompanyAcceptanceResultMessage,
           );
         }
+        onSynced?.call(draft.userId, draft.warehouseNo);
         await _completeCompanyAcceptanceDraft(syncingDraft.id);
         return const OfflineDraftSyncResult(
           status: OfflineDraftSyncResultStatus.synced,

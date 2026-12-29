@@ -9,6 +9,7 @@ class PendingCreateOperation {
     required this.warehouseNo,
     required this.payload,
     required this.updatedAt,
+    this.firstPendingAt,
     this.failureKind,
     this.retryNotBefore,
     this.draft,
@@ -26,6 +27,7 @@ class PendingCreateOperation {
   final String warehouseNo;
   final Map<String, dynamic> payload;
   final DateTime updatedAt;
+  final DateTime? firstPendingAt;
   final String? failureKind;
   final DateTime? retryNotBefore;
   final CreateDraft? draft;
@@ -63,6 +65,7 @@ class PendingCreateOperation {
       warehouseNo: warehouseNo,
       payload: payload,
       updatedAt: DateTime.now(),
+      firstPendingAt: firstPendingAt ?? updatedAt,
       failureKind: failureKind,
       retryNotBefore: retryNotBefore ?? this.retryNotBefore,
       draft: draft,
@@ -83,6 +86,8 @@ class PendingCreateOperation {
     'warehouseNo': warehouseNo,
     'payload': payload,
     'updatedAt': updatedAt.toUtc().toIso8601String(),
+    if (!isCompleted)
+      'firstPendingAt': (firstPendingAt ?? updatedAt).toUtc().toIso8601String(),
     if (failureKind != null) 'failureKind': failureKind,
     if (retryNotBefore != null)
       'retryNotBefore': retryNotBefore!.toUtc().toIso8601String(),
@@ -112,6 +117,9 @@ class PendingCreateOperation {
       updatedAt:
           DateTime.tryParse(json['updatedAt']?.toString() ?? '')?.toLocal() ??
           DateTime.now(),
+      firstPendingAt: DateTime.tryParse(
+        json['firstPendingAt']?.toString() ?? '',
+      ),
       failureKind: json['failureKind']?.toString(),
       retryNotBefore: DateTime.tryParse(
         json['retryNotBefore']?.toString() ?? '',
@@ -167,7 +175,7 @@ abstract class PendingCreateRepository {
 }
 
 class LocalPendingCreateRepository implements PendingCreateRepository {
-  LocalPendingCreateRepository({LocalDatabase? database})
+  LocalPendingCreateRepository({LocalDatabase? database, this.onSynced})
     : _database = database ?? LocalSqliteDatabase();
 
   static const String _storageKey = 'pending_create_operations_v1';
@@ -186,6 +194,23 @@ class LocalPendingCreateRepository implements PendingCreateRepository {
     'cancelled',
   };
   final LocalDatabase _database;
+  final void Function(String, String)? onSynced;
+
+  // Read only. Do not prune, retry or rewrite any pending operation here.
+  Future<List<PendingCreateOperation>> pendingForDiagnostics(
+    String userId,
+    String warehouseNo,
+  ) async {
+    final rows = await _database.readTable(_storageKey);
+    return _pruneCompleted(rows)
+        .where(
+          (item) =>
+              item.userId == userId &&
+              item.warehouseNo == warehouseNo &&
+              !item.isCompleted,
+        )
+        .toList(growable: false);
+  }
 
   @override
   Future<PendingCreateOperation?> read({
@@ -252,13 +277,22 @@ class LocalPendingCreateRepository implements PendingCreateRepository {
       if (alreadyCompleted) {
         return operations.map((item) => item.toJson()).toList(growable: false);
       }
+      final previous = operations
+          .where((item) => item.operationKey == operation.operationKey)
+          .firstOrNull;
       return <Map<String, dynamic>>[
         ...operations
             .where(
               (existing) => existing.operationKey != operation.operationKey,
             )
             .map((item) => item.toJson()),
-        operation.toJson(),
+        {
+          ...operation.toJson(),
+          if (previous != null)
+            'firstPendingAt': (previous.firstPendingAt ?? previous.updatedAt)
+                .toUtc()
+                .toIso8601String(),
+        },
       ];
     });
   }
@@ -293,6 +327,7 @@ class LocalPendingCreateRepository implements PendingCreateRepository {
         completed.toJson(),
       ];
     });
+    onSynced?.call(userId, warehouseNo);
   }
 
   @override

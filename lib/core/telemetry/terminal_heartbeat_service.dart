@@ -35,8 +35,10 @@ class TerminalDeviceInfo {
     'deviceModel': deviceModel,
     'androidVersion': androidVersion,
     if (totalStorageBytes != null) 'totalStorageBytes': totalStorageBytes,
-    if (availableStorageBytes != null) 'availableStorageBytes': availableStorageBytes,
-    if (allocatableStorageBytes != null) 'allocatableStorageBytes': allocatableStorageBytes,
+    if (availableStorageBytes != null)
+      'availableStorageBytes': availableStorageBytes,
+    if (allocatableStorageBytes != null)
+      'allocatableStorageBytes': allocatableStorageBytes,
     'androidSdk': androidSdk,
     'supportedAbis': supportedAbis,
   };
@@ -106,6 +108,8 @@ class TerminalHeartbeatService {
   TerminalHeartbeatService({
     required ApiClient apiClient,
     TerminalDeviceInfoProvider? deviceInfoProvider,
+    this.readDiagnostics,
+    this.currentScope,
     SharedPreferencesAsync? preferences,
     DateTime Function()? utcNow,
   }) : _apiClient = apiClient,
@@ -119,6 +123,9 @@ class TerminalHeartbeatService {
   static const String _lastBuildKey = 'installation.heartbeat.lastBuildNumber';
   static const String _lastVersionKey = 'installation.heartbeat.lastVersion';
 
+  final Future<Map<String, Object?>> Function(TerminalDeviceInfo)?
+  readDiagnostics;
+  final String? Function()? currentScope;
   final ApiClient _apiClient;
   final TerminalDeviceInfoProvider _deviceInfoProvider;
   final SharedPreferencesAsync _preferences;
@@ -142,6 +149,7 @@ class TerminalHeartbeatService {
 
   Future<bool> _sendIfDue({required bool force}) async {
     try {
+      final scope = currentScope?.call();
       final info = await _deviceInfoProvider.read();
       if (info == null) {
         return false;
@@ -156,9 +164,19 @@ class TerminalHeartbeatService {
         return false;
       }
 
+      final body = info.toJson();
+      try {
+        final snapshot = await readDiagnostics?.call(info);
+        if (snapshot != null && snapshot.isNotEmpty) {
+          body['diagnostics'] = snapshot;
+        }
+      } on Object {
+        // Device registration remains available if diagnostics are unavailable.
+      }
+      if (scope != currentScope?.call()) return false;
       await _apiClient.postJsonMap(
         '/api/terminal-installations/heartbeat',
-        body: info.toJson(),
+        body: body,
         verifyWarehouseContext: false,
       );
 

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:furpa_merkez_terminal/app/dependencies.dart';
 import 'package:furpa_merkez_terminal/app/theme/app_theme.dart';
 import 'package:furpa_merkez_terminal/core/config/app_config.dart';
+import 'package:furpa_merkez_terminal/core/telemetry/terminal_diagnostics.dart';
 import 'package:furpa_merkez_terminal/core/update/app_update_service.dart';
 import 'package:furpa_merkez_terminal/features/auth/presentation/views/login_page.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/view_models/app_session_controller.dart';
@@ -316,6 +317,13 @@ class _FurpaMerkezAppState extends State<FurpaMerkezApp>
         );
       }
     } on PlatformException catch (error) {
+      unawaited(
+        TerminalDiagnostics().recordUpdateError(
+          updateInfo.currentVersion,
+          updateInfo.currentBuildNumber,
+          error.code,
+        ),
+      );
       if (!mounted) {
         return;
       }
@@ -328,6 +336,13 @@ class _FurpaMerkezAppState extends State<FurpaMerkezApp>
       });
       _showMessage(error.message ?? 'Guncelleme indirilemedi.');
     } on Object catch (error) {
+      unawaited(
+        TerminalDiagnostics().recordUpdateError(
+          updateInfo.currentVersion,
+          updateInfo.currentBuildNumber,
+          'UPDATE_FAILED',
+        ),
+      );
       if (!mounted) {
         return;
       }

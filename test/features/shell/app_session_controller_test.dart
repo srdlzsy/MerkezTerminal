@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:furpa_merkez_terminal/core/network/api_client.dart';
 import 'package:furpa_merkez_terminal/core/network/api_exception.dart';
 import 'package:furpa_merkez_terminal/core/storage/token_storage.dart';
+import 'package:furpa_merkez_terminal/core/telemetry/terminal_heartbeat_service.dart';
 import 'package:furpa_merkez_terminal/features/auth/data/auth_repository.dart';
 import 'package:furpa_merkez_terminal/features/auth/data/models/auth_models.dart';
 import 'package:furpa_merkez_terminal/features/shell/presentation/view_models/app_session_controller.dart';
@@ -19,6 +20,36 @@ void main() {
   tearDown(() {
     SharedPreferencesAsyncPlatform.instance = null;
   });
+
+  test(
+    'heartbeat checks run after authenticated restore and resume only',
+    () async {
+      final repository = _FakeAuthRepository();
+      final checks = _HeartbeatChecks();
+      final controller = AppSessionController(
+        authRepository: repository,
+        heartbeatService: checks,
+      );
+      addTearDown(controller.dispose);
+      await controller.restoreSession();
+      expect(checks.calls, isEmpty);
+      repository.signInError = const ApiException(
+        statusCode: 401,
+        title: 'failed',
+      );
+      expect(
+        await controller.signIn(usernameOrEmail: 'test', password: 'test'),
+        isFalse,
+      );
+      expect(checks.calls, isEmpty);
+      repository.restoreSessionResult = _buildSession(accessToken: 'restored');
+      await controller.restoreSession();
+      expect(checks.calls, [false]);
+      repository.refreshSessionResult = _buildSession(accessToken: 'refreshed');
+      await controller.refreshSessionOnResume();
+      expect(checks.calls, [false, false]);
+    },
+  );
 
   for (final status in [0, 408, 429, 500, 502, 503, 504]) {
     test(
@@ -237,6 +268,23 @@ void main() {
     expect(controller.status, AppSessionStatus.unauthenticated);
     expect(repository.clearSessionCallCount, 1);
   });
+}
+
+class _HeartbeatChecks extends TerminalHeartbeatService {
+  _HeartbeatChecks()
+    : super(
+        apiClient: ApiClient(
+          baseUrl: 'http://localhost:5228',
+          httpClient: MockClient((_) async => http.Response('{}', 200)),
+        ),
+      );
+  final calls = <bool>[];
+
+  @override
+  Future<bool> sendIfDue({bool force = false}) async {
+    calls.add(force);
+    return true;
+  }
 }
 
 class _FakeAuthRepository extends AuthRepository {

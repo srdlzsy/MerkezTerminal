@@ -96921,6 +96921,24 @@
             }
           },
           {
+            "name": "AvailableStorageBelowBytes",
+            "in": "query",
+            "schema": {
+              "maximum": 9223372036854775807,
+              "minimum": 1,
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Attention",
+            "in": "query",
+            "schema": {
+              "pattern": "^(any|pending|storage|update)$",
+              "type": "string"
+            }
+          },
+          {
             "name": "Take",
             "in": "query",
             "schema": {
@@ -119898,6 +119916,130 @@
         },
         "additionalProperties": false
       },
+      "FurpaMerkezApi.Application.Modules.AyarIslemleri.TerminalCihazlari.TerminalDiagnosticsDto": {
+        "type": "object",
+        "properties": {
+          "screenWidthPx": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "screenHeightPx": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "viewportWidthDp": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "viewportHeightDp": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "usableWidthDp": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "usableHeightDp": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "densityDpi": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "textScale": {
+            "maximum": 20,
+            "minimum": 0.01,
+            "type": "number",
+            "format": "double",
+            "nullable": true
+          },
+          "totalRamBytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "appCacheBytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "batteryPercent": {
+            "maximum": 100,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "isCharging": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "networkType": {
+            "pattern": "^(wifi|cellular|ethernet|vpn|offline|other)$",
+            "type": "string",
+            "nullable": true
+          },
+          "securityPatch": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
+          "pendingOfflineCount": {
+            "maximum": 2147483647,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int32",
+            "nullable": true
+          },
+          "oldestPendingAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastSuccessfulSyncAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lastUpdateErrorCode": {
+            "pattern": "^(INSUFFICIENT_STORAGE|INVALID_APK|INSTALL_FAILED|DOWNLOAD_FAILED|INVALID_URL|UPDATE_FAILED)$",
+            "type": "string",
+            "nullable": true
+          },
+          "lastUpdateErrorAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
       "FurpaMerkezApi.Application.Modules.AyarIslemleri.TerminalCihazlari.TerminalInstallationDto": {
         "type": "object",
         "properties": {
@@ -119997,6 +120139,34 @@
           "isCurrentVersion": {
             "type": "boolean",
             "nullable": true
+          },
+          "totalStorageBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "availableStorageBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "allocatableStorageBytes": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "storageMeasuredAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "diagnostics": {
+            "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.AyarIslemleri.TerminalCihazlari.TerminalDiagnosticsDto"
+          },
+          "diagnosticsMeasuredAtUtc": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -120063,6 +120233,30 @@
               "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.AyarIslemleri.TerminalCihazlari.TerminalWarehouseDistributionDto"
             },
             "nullable": true
+          },
+          "diagnosedCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "lowStorageCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "updateErrorCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingDeviceCount": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "pendingOfflineTotal": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "attentionCount": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -136068,6 +136262,20 @@
           },
           "paymentDataMissing": {
             "type": "boolean"
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaPaymentMethodItemDto"
+            },
+            "nullable": true
+          },
+          "trend": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -136315,6 +136523,34 @@
               "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverBranchOverviewItemDto"
             },
             "nullable": true
+          },
+          "missingBranches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCiroAktarimi.KasaCiroBranchDto"
+            },
+            "nullable": true
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaPaymentMethodItemDto"
+            },
+            "nullable": true
+          },
+          "hourlyTotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto"
+            },
+            "nullable": true
+          },
+          "dailyTotals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto"
+            },
+            "nullable": true
           }
         },
         "additionalProperties": false
@@ -136357,6 +136593,24 @@
           "source": {
             "type": "string",
             "nullable": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto": {
+        "type": "object",
+        "properties": {
+          "period": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "amount": {
+            "type": "number",
+            "format": "double"
+          },
+          "receiptCount": {
+            "type": "integer",
+            "format": "int32"
           }
         },
         "additionalProperties": false
@@ -164647,6 +164901,30 @@
               "type": "string"
             },
             "nullable": true
+          },
+          "totalStorageBytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 1,
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "availableStorageBytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "allocatableStorageBytes": {
+            "maximum": 9223372036854775807,
+            "minimum": 0,
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "diagnostics": {
+            "$ref": "#/components/schemas/FurpaMerkezApi.Application.Modules.AyarIslemleri.TerminalCihazlari.TerminalDiagnosticsDto"
           }
         },
         "additionalProperties": false
