@@ -1401,6 +1401,8 @@ Bu endpointler legacy UI gibi normal online da kullanilabilir. Ancak mobil uygul
 - POST cevabi cihaza ulasmadiysa mobil uygulama ayni ekranda ilgili `offline-sync/{clientRequestId}` status GET'ini cagirir. Status sonucu create POST baslatmaz.
 - Desteklenen tum akislar ilgili `offline-sync/{clientRequestId}` endpoint'iyle sorgulanabilir. Durum sorgusu yeni create yazisi baslatmaz; kayitli request snapshot'i ile Mikro readback yapar ve bulunan kesin sonucu kalici kayda isler.
 - Firma mal kabul, verilen depo/firma siparisi, depolar arasi sevk, depo iadesi, firma sevki/iadesi, zayiat, masraf ve virman Mikro API yaziminda timeout/istemci iptali gibi sonucu belirsiz bir hata olursa backend ayni cagrida Mikro DB readback yapar. Normal basarili Mikro cevaplarinda hizli readback penceresi 2,5 saniyedir. Timeout veya duplicate belge cevabinda Mikro satirlari gec gorunebilecegi icin readback, terminalin HTTP request token'ina bagli olmayan sunucu token'iyle en fazla 180 saniye devam eder; terminal ekrani kapansa bile baslamis uzlastirma durmaz. Bu uzun pencere normal basarili isteklere uygulanmaz. Evrak tum satirlari ve beklenen icerigiyle bulunursa cevap basarili doner ve Mikro API audit kaydi `RecoveredAfterUnknown` olur.
+- `POST /api/siparis-islemleri/verilen-depo-siparisleri` çağrısında aynı stok ve aynı iş bilgileriyle tekrarlanan satırlar yeni kayıt öncesinde `400 VALIDATION_ERROR` döndürür. `detail` içinde stok kodu ve istekteki satır numaraları (1'den başlayarak) bulunur. Kullanıcı miktarı kontrol edip tek satır bırakır. İstemci aynı isteği değişiklik yapmadan tekrar göndermemelidir.
+- Depo siparişinde ürün adı veya stok koduyla arama, stok ve birim başına bir aktif barkod seçer. Doğrudan aranan alternatif barkod geçerlidir. Birim ve koli bilgileri uyuşuyorsa miktarı artırmadan önce toplamı onaylatın. Eşleştirme örneği için `BARKOD_COZUMLEME_VE_ARAMA_REHBERI.md` dosyasına bakın.
 - Verilen depo siparisi readback'i ayrilan seri/sira altindaki satirlarin tamamini stok kodu, miktar, birim, fiyat, hedef/kaynak depo ve temel satir alanlariyla karsilastirir. Eksik satir seti tamamlanana kadar beklenir; farkli veya fazla satir kalici `MIKRO_DOCUMENT_CONTENT_MISMATCH` kabul edilir.
 - Ilk readback sirasinda evrak henuz gorunmuyorsa ayni `clientRequestId` ile gelen tekrar POST Mikro'ya ikinci create yazisi gondermez. Backend sadece trace ile readback yapar; tum satirlar tamamlandiysa mevcut evraki toparlar, henuz tamamlanmadiysa `409 Conflict` ile islemin surdugunu bildirir.
 - Mikro API `evrak zaten mevcut`/duplicate document cevabi verirse backend bunu otomatik basari saymaz. Ayni seri/sira veya trace ile Mikro satirlarini okur; stok, miktar, birim ve satir butunlugu beklenen istekle tam eslesirse mevcut evraki dondurur ve audit kaydini `Recovered` yapar. Icerik eslesmezse yeni evrak yazmaz ve manuel inceleme hatasi verir.
@@ -13676,7 +13678,7 @@ Response:
   "serviceDocumentId": "123456789",
   "serviceDocumentNumber": "IRS2026000000012",
   "sentAt": "2026-04-17T14:25:00+03:00",
-  "endpointUrl": "http://efatura.uyumsoft.com.tr/Services/BasicDespatchIntegration",
+  "endpointUrl": "https://efatura.uyumsoft.com.tr/Services/DespatchIntegration",
   "localMikroMetadataUpdated": false,
   "warning": "E-despatch was sent to Uyumsoft. Mikro metadata update was queued and will continue in the background; do not resend.",
   "localMikroMetadataUpdateQueued": true
@@ -19740,6 +19742,30 @@ Operasyon modulu notlari:
 
 ### Trendyol Go Market Entegrasyonu
 
+#### Günlük kasa toplamları ve gönderim hataları
+
+- **Yönetim → Şube Kasa Aktarım Kuyruğu → Günlük şube toplamları** bölümünde
+  gün seçilir. Şube araması yalnız özet tablosunu ve toplamlarını filtreler.
+  Alttaki görev listesi kendi sayfalama ve durum filtrelerini korur.
+- `GET /api/entegrasyon-islemleri/trendyol-go/branch-pos-sync-tasks/daily-totals?date=2026-12-30`
+  Türkiye saatine göre o gün tamamlanan başarılı görevleri depo bazında toplar.
+  Başka görevle değiştirilenler, bekleyenler ve hatalar hesaba girmez.
+  Geçmiş, kuyruk saklama süresiyle sınırlıdır. Doğrudan modda bu geçmiş tutulmaz.
+- **İşlenen** başarılı paketlerdeki ürün satırı toplamıdır. **Satışa kapalı**
+  bu toplamın içindedir. **Kasaya yazılan** her görevde stok ve fiyat listesi
+  başına PostgreSQL'in eklediği veya güncellediği kayıtları sayar. Aynı ürün
+  ayrı görevlerde tekrar sayılabilir. Ölçümü eksik görev varsa `writtenItemCount`
+  bilinmez ve `unmeasuredTaskCount` eksik görev sayısını gösterir.
+- **İşlem Takibi** ve **Canlı Takip** ekranlarındaki hata incelemesi
+  `POST /api/entegrasyon-islemleri/trendyol-go/workflow-issues/review` üzerinden
+  gönderim gününe göre çalışır. Mağaza kontrolü güncel katalog ve stok bilgilerini okur.
+  Sadece doğrulanmış uygun fiyat ve stok satırları kullanıcı onayıyla tekrar gönderilir.
+  Marka ve kategori eşleştirmeleri ortak kullanılır. Alternatif barkod kontrolü
+  mağaza, stok ve birim bazındadır.
+- Aynı tedarikçi ve stok için aynı barkodla yapılan otomatik katalog talepleri
+  tek API sürecinde 20 dakika boyunca mevcut paketi paylaşabilir. Her şube kendi
+  satırlarının sonucunu izler. Yeniden başlatmada bu geçici eşleştirme sıfırlanır.
+
 24.12.2026 sonuc raporlama guncellemesi:
 
 - Batch'in ham `status`, `items`, `failureReasons` ve diger TGO alanlari
@@ -21894,8 +21920,8 @@ Bu bolum, Uyumsoft WCF client tabanli query modullerini anlatir. Bu moduller ope
 
 Bu entegrasyonun kapsami:
 
-- Uyumsoft `BasicIntegration` servisi icin `e-fatura` query modulu
-- Uyumsoft `BasicDespatchIntegration` servisi icin `e-irsaliye` query modulu
+- Uyumsoft `Integration` servisi icin `e-fatura` query modulu
+- Uyumsoft `DespatchIntegration` servisi icin `e-irsaliye` query modulu
 - sadece whitelist'e alinmis `Get*` operasyonlarinin acilmasi
 - request body'sinde `parameters` listesiyle scalar parametre ve typed query model alani destegi
 - response'un generic ve recursive bir agac modeli ile normalize edilmesi
@@ -22072,7 +22098,7 @@ Not:
 
 ### Konfigurasyon ve Kimlik Bilgisi Modeli
 
-Backend, `userInfo` bilgisini UI'dan almaz; server-side config ile WCF client tarafinda kendisi olusturur. Bu nedenle UI kullanicisi username/password gormez ve gondermez.
+API, Uyumsoft kullanıcı adı ve parolasını sunucu ayarlarından alır. WCF istemcisi bu bilgileri HTTPS üzerinden WS-Security başlığında iletir. Arayüzün istek gövdesine kullanıcı bilgisi eklemesi gerekmez.
 
 Su an kullanilan config anahtarlari:
 
@@ -22089,10 +22115,18 @@ Su an kullanilan config anahtarlari:
 
 Varsayilan adresler:
 
-- e-fatura endpoint: `http://efatura.uyumsoft.com.tr/Services/BasicIntegration`
-- e-fatura WSDL: `http://efatura.uyumsoft.com.tr/Services/BasicIntegration?wsdl`
-- e-irsaliye endpoint: `http://efatura.uyumsoft.com.tr/Services/BasicDespatchIntegration`
-- e-irsaliye WSDL: `http://efatura.uyumsoft.com.tr/Services/BasicDespatchIntegration?wsdl`
+- e-fatura endpoint: `https://efatura.uyumsoft.com.tr/Services/Integration`
+- e-fatura WSDL: `https://efatura.uyumsoft.com.tr/Services/Integration?wsdl`
+- e-irsaliye endpoint: `https://efatura.uyumsoft.com.tr/Services/DespatchIntegration`
+- e-irsaliye WSDL: `https://efatura.uyumsoft.com.tr/Services/DespatchIntegration?wsdl`
+
+**HTTPS geçişi (4 Ocak 2027)**
+
+API paketini ve IIS ayarlarını birlikte güncelleyin. Her iki servis için `EndpointUrl` ve `WsdlUrl` değerlerini Production dosyasında ve varsa ortam değişkenlerinde doğrulayın. Sadece URL değişikliği eski WCF istemcisiyle bağlantıyı bozabilir. Geri dönüşte de paket ve ayarların uyumunu kontrol edin.
+
+- Yeni API, eski Uyumsoft üretim adreslerini HTTPS'e yükseltir. Başka bir HTTP sunucusuna kullanıcı bilgisi göndermez. Yeni sözleşmeler `IIntegration` ve `IDespatchIntegration` kullanır. Kimlik bilgileri WS-Security `UsernameToken` başlığında gönderilir. Servis adresindeki `Basic` bölümü kaldırılır. SOAP eylemlerinin `http://tempuri.org/` ön eki bir XML ad alanıdır ve HTTPS adresine çevrilmez.
+- Eski e-irsaliye kayıtlarında aynı hesap ve servis için HTTP'den HTTPS'e geçiş kurtarmayı engellemez. Kullanıcı veya servis değişmişse mevcut koruma sürer. Bekleyen kayıtları silmeyin ve belgeyi yeniden göndermeyin.
+- Yayın sonrası her iki serviste `GetSystemDateWithFormat` çağrısını (`format=yyyy-MM-dd`), ardından tamamlanmış bir e-irsaliyede durum, PDF ve alternatif görünümü kontrol edin. `GetSystemDate` ayrı bir işlem yetkisi gerektirebilir. WSDL adresinin tarayıcıda açılması tek başına SOAP çağrısını doğrulamaz.
 
 Onemli konfigurasyon notu:
 
@@ -26262,6 +26296,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/entegrasyon-islemleri/trendyol-go` | JWT + entegrasyon-islemleri.trendyol-go.page |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoConnectionStatusDto |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/batch-workflows` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.workflows-view | query: take / integer (int32)<br>query: historySkip / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoBatchWorkflowDto&gt; |
 | POST | `/api/entegrasyon-islemleri/trendyol-go/branch-connection-checks` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.management-view | body: request / TrendyolGoBranchConnectionRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoBranchConnectionResult&gt; |
+| GET | `/api/entegrasyon-islemleri/trendyol-go/branch-pos-sync-tasks/daily-totals` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.management-view | query: date / string (date) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoBranchPosDailyTotalDto&gt; |
 | POST | `/api/entegrasyon-islemleri/trendyol-go/branch-pos-sync-tasks/{taskId}/retry` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.workflows-manage | path: taskId / string (uuid) (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoBranchPosSyncTaskDto |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/brands` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.catalog-view | query: page / integer (int32)<br>query: size / integer (int32)<br>query: name / string | 401: ProblemDetails<br>403: ProblemDetails |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/bulk-dispatch-stores` | JWT + entegrasyon-islemleri.trendyol-go.page |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoStoreMappingDto&gt; |
@@ -26318,6 +26353,7 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | POST | `/api/entegrasyon-islemleri/trendyol-go/products/seller-attributes` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.store-products-manage | body: payload / JsonElement (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/status` | JWT + entegrasyon-islemleri.trendyol-go.page |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoConnectionStatusDto |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/stores` | JWT + entegrasyon-islemleri.trendyol-go.page |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;TrendyolGoStoreMappingDto&gt; |
+| POST | `/api/entegrasyon-islemleri/trendyol-go/workflow-issues/review` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.catalog-view + entegrasyon-islemleri.trendyol-go.price-stock-view + entegrasyon-islemleri.trendyol-go.workflows-view | body: request / TrendyolGoIssueReviewRequest (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoIssueReviewResult |
 | GET | `/api/entegrasyon-islemleri/trendyol-go/workflow-status` | JWT + entegrasyon-islemleri.trendyol-go.all-warehouses + entegrasyon-islemleri.trendyol-go.workflows-view | query: take / integer (int32)<br>query: historySkip / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: TrendyolGoWorkflowStatusDto |
 | GET | `/api/entegrasyon-islemleri/uyumsoft/e-fatura` | JWT + entegrasyon-islemleri.uyumsoft-e-fatura.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: UyumsoftConnectedServiceOverviewDto |
 | GET | `/api/entegrasyon-islemleri/uyumsoft/e-fatura/get/{operationName}` | JWT + entegrasyon-islemleri.uyumsoft-e-fatura.detail | path: operationName / string (zorunlu)<br>query: parameter / string[] | 401: ProblemDetails<br>403: ProblemDetails<br>200: UyumsoftOperationResponseDto<br>400: ProblemDetails |
@@ -31213,6 +31249,19 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `tcpStatus` | string | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
 
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBranchPosDailyTotalDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `blockedItemCount` | integer (int64) | Hayir |  |
+| `itemCount` | integer (int64) | Hayir |  |
+| `lastCompletedAtUtc` | string (date-time) | Hayir |  |
+| `storeName` | string | Hayir | nullable |
+| `taskCount` | integer (int32) | Hayir |  |
+| `unmeasuredTaskCount` | integer (int32) | Hayir |  |
+| `warehouseNo` | integer (int32) | Hayir |  |
+| `writtenItemCount` | integer (int64) | Hayir | nullable |
+
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoBranchPosSyncTaskDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -31250,6 +31299,7 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `batchSubmissions` | FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoCatalogBatchSubmission[] | Hayir | nullable |
 | `createdCount` | integer (int32) | Hayir |  |
 | `errorMessage` | string | Hayir | nullable |
+| `reusedCount` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoCatalogBatchSubmission
 
@@ -31450,6 +31500,39 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `success` | boolean | Hayir |  |
 | `warehouseNo` | integer (int32) | Hayir |  |
 | `workflowStatus` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoIssueReviewRequest
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `batchIds` | string[] | Hayir | nullable |
+| `date` | string (date) | Hayir |  |
+| `storeId` | integer (int64) | Hayir | nullable |
+| `verify` | boolean | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoIssueReviewResult
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `items` | FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoIssueRow[] | Hayir | nullable |
+| `previewHash` | string | Hayir | nullable |
+| `unidentifiedBatches` | integer (int32) | Hayir |  |
+| `verifiedAtUtc` | string (date-time) | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoIssueRow
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `barcode` | string | Hayir | nullable |
+| `cause` | string | Hayir | nullable |
+| `detail` | string | Hayir | nullable |
+| `kind` | string | Hayir | nullable |
+| `productName` | string | Hayir | nullable |
+| `state` | string | Hayir | nullable |
+| `stockCode` | string | Hayir | nullable |
+| `storeId` | integer (int64) | Hayir |  |
+| `targetBarcode` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.EntegrasyonIslemleri.TrendyolGo.TrendyolGoMikroCatalogLookupsDto
 
