@@ -1,12 +1,15 @@
 # Furpa Merkez Terminal
 
-## Proje Rehberi
+Flutter tabanlı Furpa el terminali uygulaması.
 
-Projenin calisma mantigi, klasor yapisi, menu akisi, offline sistem ve yeni ozellik ekleme adimlari icin:
+## Projeyi devralırken
 
-`PROJE_CALISMA_REHBERI.md`
+1. [Çalışma rehberi](PROJE_CALISMA_REHBERI.md) ile görev, ekran ve kayıt akışını bulun. [API alanları](API_SOZLESME_REFERANSI.md) ve [istemci örnekleri](UI_API_DOKUMANI.md) ile karşılaştırın.
+2. [Güvenli kayıt ve yeniden deneme](TERMINAL_GUVENLI_CREATE_AKISI.md) adımlarını okuyun. Sonucu belirsiz işlemlerde mevcut istek kimliğini ve taslağı koruyun.
+3. [Depo kabulü ve fark iadesi](DEPO_MAL_KABUL_BARKOD_VE_FARK_IADESI.md) ve [SKT](SKT_RAF_KONTROLU.md) senaryolarını test ortamında deneyin.
+4. Yayın öncesinde [cihaz ölçümleri](TERMINAL_CIHAZ_IZLEME.md) ve [APK güncelleme rehberi](APK_GUNCELLEME_REHBERI.md) üzerinden sürüm ve boş alanı kontrol edin.
 
-Flutter tabanli Furpa merkez el terminali uygulamasi.
+Ortak belgelerin kaynağı [API doküman haritasıdır](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/README.md). API deposunda `./tools/Sync-ClientDocs.ps1` ile kopyaları kontrol edin. GitHub bağlantıları için API deposunda okuma erişimi gerekir. Geliştirme sırasında aşağıdaki sunucu adresini kullanmadan önce test hedefini doğrulayın.
 
 ## API Konfigürasyonu
 

@@ -9,7 +9,7 @@ HTML'i ister; temizlenmis HTML scriptsiz sandbox ve kisitli CSP icinde acilir. Y
 kaydet tarayicida yapilir; belge gonderilmez. Alternatif fatura gorunumu yuklenince mevcut
 printed PATCH'i `isPrinted=true, source=alternative-view` ile otomatik yapilir; update yetkisi
 korunur. HTML acilamazsa isaretleme yapilmaz; e-irsaliye gorunumu fatura isaretini degistirmez.
-Uclar ve sinirlar: [E-Belge Servis Dokumani](E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md#pdf-arizasinda-alternatif-gorunum).
+Uclar ve sinirlar: [E-Belge Servis Dokumani](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md#pdf-arizasinda-alternatif-gorunum).
 
 E-fatura ve e-irsaliye PDF endpointlerinde bilinen Uyumsoft donusturucu hatalari,
 bos veya gecersiz PDF yanitlari `502 / UPSTREAM_COMMUNICATION_ERROR` doner.
@@ -21,11 +21,11 @@ cevaplari degismez; bu duzeltme icin Terminal surum artisi gerekmez.
 
 Bu dokuman, mevcut backend durumuna gore frontend/UI tasarimi ve entegrasyonu icin hazirlanmistir.
 
-Son hedefli kontrol: 2026-11-11. Kayitli 810 method/route ve 770 JSON modeli koddan uretilen sozlesmeyle; auth, CORS, dogrudan IIS barindirma, Mikro create/readback, firma e-irsaliye, guvenli retry, terminal sozlesme kopyalari, worker heartbeat/backlog ve veritabani izleme anlatimlari kaynak kod ve Production ayarlariyla karsilastirildi.
+Kayıtlı yollar, action yetkileri ve yanıt alanları [sözleşme referansında](API_SOZLESME_REFERANSI.md) bulunur. Üretilen bölüm sözleşme testiyle doğrulanır. İş kurallarını ve istemci davranışlarını ilgili modül başlığından okuyun.
 Tum kayitli endpointlerin route, method, request/response ve yetki metadata referansi: [API Sozlesme Referansi](API_SOZLESME_REFERANSI.md). Makine formati: [OpenAPI Sozlesmesi](API_SOZLESMESI.json). Bu referans test ile koddan uretilir; anlatimdaki orneklerin yerine tam alan/alias listesi icin kullanilir.
-Kasa, POS/PAV, banka katalogu ve icmal ekraninin veri kaynaklari icin: [Kasa, POS, Banka ve Icmal Veri Akisi](KASA_POS_BANKA_ICMAL_VERI_AKISI.md).
-Et parcalama icin depo/birim kapsamli fiyat secimi, iskontolu maliyet, kalici hesap plani ve eski kayit uyumlulugu: [Et Parcalama Maliyet ve Tekrar Deneme Kurallari](ET_PARCALAMA_MALIYET_VE_TEKRAR_DENEME.md).
-Bu kontrol tum endpointlerin uctan uca canli onayi degildir. Yayin oncesi migration, acik riskler ve smoke testleri icin [Canliya Gecis Kontrol Listesi](CANLIYA_GECIS_KONTROL_LISTESI.md) kullanilmalidir.
+Kasa, POS/PAV, banka katalogu ve icmal ekraninin veri kaynaklari icin: [Kasa, POS, Banka ve Icmal Veri Akisi](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/KASA_POS_BANKA_ICMAL_VERI_AKISI.md).
+Et parcalama icin depo/birim kapsamli fiyat secimi, iskontolu maliyet, kalici hesap plani ve eski kayit uyumlulugu: [Et Parcalama Maliyet ve Tekrar Deneme Kurallari](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/ET_PARCALAMA_MALIYET_VE_TEKRAR_DENEME.md).
+Bu kontrol tum endpointlerin uctan uca canli onayi degildir. Yayin oncesi migration, acik riskler ve smoke testleri icin [Canliya Gecis Kontrol Listesi](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/CANLIYA_GECIS_KONTROL_LISTESI.md) kullanilmalidir.
 
 ## Firma Siparisi Onay Listesi
 
@@ -36,7 +36,7 @@ Bu kontrol tum endpointlerin uctan uca canli onayi degildir. Yayin oncesi migrat
 
 ## Anasayfa - Istege Bagli Tarih Araligi
 
-`GET /api/home/depo-oncelikleri` icin `date` davranisi degismez. Isteyen
+`GET /api/home/depo-oncelikleri` tarihsiz çağrıldığında bugün dahil son 30 günü gösterir. Yalnız `date` önceki davranışı korur. İsteyen
 istemci `startDate` ve `endDate` alanlarini birlikte gonderir; iki gun de
 dahildir, aralik verildiginde `date` yerine `endDate` esas alinir. Eksik/ters
 aralik `400` doner. Yanitta `startDate`, `endDate`, `isDateRange` uygulanan
@@ -44,7 +44,7 @@ kapsami bildirir. Aralikta gunluk kartlar donem toplamlarini gosterir;
 `todayShipment` / `todayReceiving` kodlari degismez. Liste baglantilari ayni
 tarih araligini tasir. Acik talepler/duyurular tarih filtresinden bagimsizdir.
 Standartta bekleyenler 01.11.2026'dan secili gune kadar, sevk/kabul yalniz
-secili gun icindir. Detay: [Panel veri kaynaklari](DEPO_OPERASYON_PANELI_VERI_KAYNAKLARI.md).
+secili gun icindir. Detay: [Panel veri kaynaklari](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/DEPO_OPERASYON_PANELI_VERI_KAYNAKLARI.md).
 
 ## SKT Raf Kontrolu - Tarih Bazli Takip
 
@@ -64,7 +64,7 @@ miktari kasa talebidir: kullanicinin girdigi `3`, Mikro siparisine `3` olarak
 yazilir ve siparisli sevkte `3 kasa istendi` diye gosterilir. Sevk miktari,
 okutulan etiketlerin gercek KG toplamidir. ADET urunlerde `3`, her yerde
 `3 ADET` olarak kalir; kasa referansi uretilmez ve Mikro siparis satiri bagi
-korunur. Tam ayar ve akis: [Manav Kasa Siparis ve Sevk Akisi](MANAV_KASA_SIPARIS_SEVK_AKISI.md).
+korunur. Tam ayar ve akis: [Manav Kasa Siparis ve Sevk Akisi](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/MANAV_KASA_SIPARIS_SEVK_AKISI.md).
 
 ## Genel Bilgiler
 
@@ -427,11 +427,18 @@ Endpoint ozeti:
 | Endpoint | Request kaynagi | Request modeli | Response | Yetki |
 |---|---|---|---|---|
 | `GET /api/home/depo-oncelikleri` | query | `HomeWarehousePrioritiesHttpRequest` | `HomeWarehousePrioritiesDto` | login |
+| `GET /api/home/depo-oncelikleri/evraklar` | query | `HomePriorityDocumentsHttpRequest` | `HomePriorityPageDto` | login ve ilgili modül kapsamı |
 
 Query:
 
 ```text
-date         opsiyonel; yyyy-MM-dd, bos ise bugun
+date         yalnız eski tek gün görünümü için yyyy-MM-dd
+startDate    endDate ile birlikte, dahil
+endDate      startDate ile birlikte, dahil
+refresh      true gönderilirse Mikro verisini yeniden oku
+priorityCode evraklar için özetin documentCodes alanındaki kart kodu veya carryOver
+page         evraklarda ilk sayfa 1
+pageSize     evraklarda varsayılan 50, en çok 100
 warehouseNo  opsiyonel; sadece `home.depo-oncelikleri.all-warehouses` yetkisi olan kullanicida tum depo/depoya gore filtreleme anlamlidir
 ```
 
@@ -1287,7 +1294,7 @@ Yetki ve kapsam:
 
 Bu bolum mobil uygulamanin offline iken olusturdugu fisleri kullanicinin acik `Kaydet` aksiyonuyla guvenli sekilde backend'e gondermesi icin create retry kurallarini anlatir. Internetin geri gelmesi tek basina otomatik create POST sebebi degildir.
 
-Terminal uygulama ekibi icin uygulanabilir kisa durum makinesi ve kabul kriterleri: [Terminal Guvenli Create Akisi](TERMINAL_GUVENLI_CREATE_AKISI.md).
+Terminal uygulama ekibi icin uygulanabilir kisa durum makinesi ve kabul kriterleri: [Terminal Guvenli Create Akisi](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/TERMINAL_GUVENLI_CREATE_AKISI.md).
 
 Create miktar guvenligi:
 
@@ -13600,7 +13607,7 @@ Notlar:
 - Uyumsoft cevabi kaybolursa veya basari Auth DB'ye yazilamadan surec kapanirsa kayit `Unknown` kalir. Worker kayitli UUID ile Uyumsoft'tan belge numarasini ve satirlarini sorgular. Dogrulanana kadar yeni e-irsaliye gonderilmez; UI otomatik yeni POST uretmemelidir. Servis belgeyi dogrulayamazsa durum belirsiz kalir ve operasyonel inceleme gerekir.
 - Belge bazli kilit ayni evraga cift tiklamayi engeller. Ortak numara kilidi yalniz FRM ayirma/kalici kayit adimindadir; Uyumsoft gonderimleri farkli belgeler icin ortak kilitte beklemez.
 - Yeni kurulumda `AddDurableEDespatchSubmissions` dahil tum Auth DB migration zinciri uygulanmalidir. `StartupTasks:ApplyAuthMigrations=true` ise acilista uygulanir; aksi halde migration deployment adiminda yeni binary baslatilmadan once uygulanmalidir.
-- Mevcut Production ayarinda `ApplyAuthMigrations=false` oldugundan yalniz DLL yayinlamak schema'yi guncellemez. `docs/DEPLOY_EDESPATCH_SUBMISSIONS.sql` sadece 2026-09-30 tarihli e-irsaliye tablosu gecisi icin tarihsel/tek migration scriptidir; guncel kurulumun tam migration araci olarak kullanilmamalidir. Guncel Auth DB seviyesi EF migration history ile kontrol edilmeli ve `20261002111146_HardenOfflineCreateRecovery` ile `20261002132927_HardenRefreshTokenRotation` dahil bekleyen migration'lar sirayla uygulanmalidir. Bu iki migration 2026-10-02'de mevcut canli Auth DB'ye uygulanmistir; baska ortamlarda ayrica dogrulanmalidir.
+- Production dosyasında `ApplyAuthMigrations=false`. Hedef AuthDb migration geçmişini kontrol edin. Uygulanacak sürümle ilgili adımları [yayın kontrol listesinden](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/CANLIYA_GECIS_KONTROL_LISTESI.md) izleyin.
 
 #### Sevkten PDF'ye Adim Adim Akis
 
@@ -13801,13 +13808,12 @@ Not:
 - response modeli `CashTurnoverOverviewDto` doner
 - `subeCirolari` listesi branch bazli toplamlari icerir
 - yeni kasa tarafinda `customerCount` alani yalnizca tamamlanmis (`status = 4`) `received_sales` fislerinden hesaplanir; fisler `receipt_number`, bu bos ise `uuid` bazinda ve gun/kasa kiriliminda tekillestirilir
-- yeni kasa tarafinda `discountCardCustomerCount`, `furparaCardCustomerCount`, `expenseNoteTotal`, `expenseNoteCount`, `futuresSalesTotal` ve `futuresSalesCount` alanlari kaynakta dogrudan olmadigi icin `0` doner
-- yeni kasa odeme kiriliminda `Nakit` nakit, yemek/gift kart tipleri `giftCardTotal`, diger tahsilat tipleri `creditTotal` tarafina yazilir
-- `overallTotal` ve `grossSalesTotal` satis/brut ciro toplamidir; `averageBasketAmount` bu toplam uzerinden hesaplanir.
-- `collectionTotal` tahsilat toplamidir; nakit, kredi/kart ve yemek/gift kart toplamlarindan olusur.
-- `comparisonTotal` icmal ile karsilastirilmesi gereken toplamdir. UI icmal farki hesaplarken `overallTotal` yerine bu alani kullanmalidir.
-- `futuresSalesTotal` veresiye/acik hesap gibi tahsilata girmeyen eski POS satisidir; satis analizinde gosterilebilir ama icmal farkina katilmamalidir.
-- yeni kasa tarafinda satis olup odeme satiri yoksa `paymentDataMissing=true` doner ve `comparisonTotal` 0 kalir; bu durumda fark "ciro eksik" degil, "odeme verisi eksik" olarak ele alinmalidir.
+- Yeni kasa satış ve ödemeleri aynı sorguda okunur. Şube kart sayaçları müşteri kodu ve grup bilgisine dayanır.
+- `overallTotal` ve `grossSalesTotal` brüt satış toplamıdır. `averageBasketAmount` brüt satış üzerinden hesaplanır.
+- Yeni kasa tahsilatına nakit, kart, yemek ve hediye çeki, online satış, mağaza kartı, diğer ve tanımsız ödemeler girer. Tahsilat dışı satırlar hariç tutulur. Eski kasa tahsilatı nakit, kart ve yemek veya hediye çeki toplamıdır. Eski kasa vadeli satışları ayrı izlenir.
+- Şubedeki `storeCardTotal`, `otherPaymentTotal`, `unknownPaymentTotal` alanlarının dönem toplamları sırasıyla `dailyStoreCardPayment`, `dailyOtherPayment`, `dailyUnknownPayment` alanlarıdır.
+- `netSalesTotal` ve `dailyNetSalesTotal` brüt satıştan dönemin iade veya gider pusulası tutarı çıkarılarak hesaplanır. Mutabakat farkı brüt satış eksi `comparisonTotal` olarak hesaplanır.
+- Bir yeni kasa fişinin geçerli ödemesi yoksa `paymentDataMissing=true` döner. Diğer fişlerin tahsilatı korunur. Şube bazında `receiptGaps` yeni kasadaki farkları fiş bazında gösterir. [Ödeme ve iade kuralları](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/YENI_KASA_ANALIZLERI.md).
 
 Response:
 
@@ -13945,6 +13951,8 @@ Yetki:
 
 - `kasa-islemleri.yeni-kasa-analizleri.list`
 
+Şube listesi parametre almaz. Kullanıcının depo kapsamına göre `branchNo` ve `branchName` döner. [Şube seçimi ve yetkiler](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/YENI_KASA_ANALIZLERI.md#şube-seçimi).
+
 Ortak query:
 
 ```text
@@ -13961,6 +13969,9 @@ Endpoint ozeti:
 
 | Endpoint | Request kaynagi | Request modeli | Response | Yetki |
 |---|---|---|---|---|
+| `GET /api/kasa-islemleri/yeni-kasa-analizleri/subeler` | — | — | `YeniKasaSubeDto[]` | `list` |
+| `GET /api/kasa-islemleri/yeni-kasa-analizleri/dashboard-ozet` | query | `YeniKasaAnalizHttpRequest` | `YeniKasaDashboardOzetDto` | `list` |
+| `GET /api/kasa-islemleri/yeni-kasa-analizleri/promosyon-analizi` | query | `YeniKasaAnalizHttpRequest` | `PromotionSales[]` | `list` ve `promosyon-analizi` |
 | `GET /api/kasa-islemleri/yeni-kasa-analizleri/ciro-ozeti` | query | `YeniKasaAnalizHttpRequest` | `YeniKasaCiroOzetItemDto[]` | `list` |
 | `GET /api/kasa-islemleri/yeni-kasa-analizleri/kasa-ozeti` | query | `YeniKasaAnalizHttpRequest` | `YeniKasaKasaOzetItemDto[]` | `list` |
 | `GET /api/kasa-islemleri/yeni-kasa-analizleri/fis-mutabakat` | query | `YeniKasaAnalizHttpRequest` | `YeniKasaFisMutabakatItemDto[]` | `list` |
@@ -13968,6 +13979,12 @@ Endpoint ozeti:
 | `GET /api/kasa-islemleri/yeni-kasa-analizleri/odeme-tipleri` | query | `YeniKasaAnalizHttpRequest` | `YeniKasaPaymentMethodItemDto[]` | `list` |
 | `GET /api/kasa-islemleri/yeni-kasa-analizleri/saglik-ozeti` | query | `YeniKasaAnalizHttpRequest` | `YeniKasaSaglikOzetItemDto[]` | `list` |
 | `GET /api/kasa-islemleri/yeni-kasa-analizleri/fis-detay` | query | `YeniKasaFisDetayHttpRequest` | `YeniKasaFisDetayDto` | `list` |
+
+#### Yeni Kasa Genel Özeti
+
+`GET /api/kasa-islemleri/yeni-kasa-analizleri/dashboard-ozet?startDate=2026-12-29&endDate=2026-12-29&warehouseNo=101`
+
+İlk yüklemede `registerHealth` sağlık sekmesini, `hourlyTotals` saatlik grafiği ve `silentRegisters` seçilen dönemde hiç fiş göndermeyen tanımlı kasaları verir. Ciro, kasa ve sağlık özetleri ile genel özet `refundCount` ve `refundTotal` döndürür. [Alanlar, filtre kuralları ve örnek yanıt](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/YENI_KASA_ANALIZLERI.md).
 
 #### Yeni Kasa Ciro Ozeti
 
@@ -13982,7 +13999,7 @@ Not:
 - Fis tekillestirme once `uuid`, yoksa `receipt_number`, o da yoksa satir `id` uzerinden yapilir.
 - `saleTotal` satis header toplamidir.
 - `productLineCount` ve `productQuantity` silinmemis/iade edilmemis `sale_items` satirlarindan gelir.
-- `paymentTotal` silinmemis/iade edilmemis, duplicate cozulmus ve tahsilata giren `payments` satirlarindan gelir. `Odemesiz` gibi tahsilata girmeyen tipler bu toplama dahil edilmez.
+- `paymentTotal` geçerli tahsilat satırlarının toplamıdır. Silinen, iade edilen ve tahsilat dışı satırlar hariç tutulur. Eşit tutarlı ayrı ödemeler korunur.
 - `difference = saleTotal - paymentTotal` olarak hesaplanir.
 
 Response:
@@ -18596,7 +18613,7 @@ Siparis detay ekraninda onerilen bolumler:
 
 Bu modul eski `OperationsController` davranisinin yeni API'ye uyarlanmis halidir. UI tarafinda bu ekran agirlikli olarak "dosya uret ve durumunu takip et" mantiginda calismalidir; liste/detay CRUD ekrani gibi dusunulmemelidir.
 
-Detayli teknik dokuman: [OPERASYON_ISLEMLERI_DETAYLI_API_DOKUMANI.md](OPERASYON_ISLEMLERI_DETAYLI_API_DOKUMANI.md)
+Detayli teknik dokuman: [OPERASYON_ISLEMLERI_DETAYLI_API_DOKUMANI.md](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/OPERASYON_ISLEMLERI_DETAYLI_API_DOKUMANI.md)
 
 Legacy farklarini okurken su noktalari esas alinmalidir:
 
@@ -20681,11 +20698,16 @@ AXATA import kisa route ozeti:
 | C01 import | `POST /api/integrations/axata-sync/c01/import` | `POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c01/import` |
 | C01 belge preview | `GET /api/integrations/axata-sync/c01/documents/{documentSerie}/{documentOrderNo}/preview?status=1` | `GET /api/integrations/axata-sync/live/axata/outbound-deliveries/c01/documents/{documentSerie}/{documentOrderNo}/preview` |
 | C01 belge import | `POST /api/integrations/axata-sync/c01/documents/{documentSerie}/{documentOrderNo}/import` | `POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c01/documents/{documentSerie}/{documentOrderNo}/import` |
-| C02 preview/import | `GET/POST /api/integrations/axata-sync/c02/preview|import` | `GET/POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c02/preview|import` |
-| C03 preview/import | `GET/POST /api/integrations/axata-sync/c03/preview|import` | `GET/POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c03/preview|import` |
-| C04 preview/import | `GET/POST /api/integrations/axata-sync/c04/preview|import` | `GET/POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c04/preview|import` |
-| G02 preview/import | `GET/POST /api/integrations/axata-sync/g02/preview|import` | `GET/POST /api/integrations/axata-sync/live/axata/inbound-deliveries/g02/preview|import` |
-| G02 belge preview/import | `GET/POST /api/integrations/axata-sync/g02/documents/{documentSerie}/{documentOrderNo}/preview|import` | `GET/POST /api/integrations/axata-sync/live/axata/inbound-deliveries/g02/documents/{documentSerie}/{documentOrderNo}/preview|import` |
+| C02 preview | `GET /api/integrations/axata-sync/c02/preview` | `GET /api/integrations/axata-sync/live/axata/outbound-deliveries/c02/preview` |
+| C02 import | `POST /api/integrations/axata-sync/c02/import` | `POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c02/import` |
+| C03 preview | `GET /api/integrations/axata-sync/c03/preview` | `GET /api/integrations/axata-sync/live/axata/outbound-deliveries/c03/preview` |
+| C03 import | `POST /api/integrations/axata-sync/c03/import` | `POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c03/import` |
+| C04 preview | `GET /api/integrations/axata-sync/c04/preview` | `GET /api/integrations/axata-sync/live/axata/outbound-deliveries/c04/preview` |
+| C04 import | `POST /api/integrations/axata-sync/c04/import` | `POST /api/integrations/axata-sync/live/axata/outbound-deliveries/c04/import` |
+| G02 preview | `GET /api/integrations/axata-sync/g02/preview` | `GET /api/integrations/axata-sync/live/axata/inbound-deliveries/g02/preview` |
+| G02 import | `POST /api/integrations/axata-sync/g02/import` | `POST /api/integrations/axata-sync/live/axata/inbound-deliveries/g02/import` |
+| G02 belge preview | `GET /api/integrations/axata-sync/g02/documents/{documentSerie}/{documentOrderNo}/preview` | `GET /api/integrations/axata-sync/live/axata/inbound-deliveries/g02/documents/{documentSerie}/{documentOrderNo}/preview` |
+| G02 belge import | `POST /api/integrations/axata-sync/g02/documents/{documentSerie}/{documentOrderNo}/import` | `POST /api/integrations/axata-sync/live/axata/inbound-deliveries/g02/documents/{documentSerie}/{documentOrderNo}/import` |
 
 C01/C02/C03/C04/G02 import preview response ortak ana alanlari:
 
@@ -21866,7 +21888,7 @@ Liste ve detay response'lari:
 
 ## Uyumsoft Entegrasyonu
 
-Detayli Uyumsoft ve e-belge akisi icin bkz. [E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md](E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md).
+Detayli Uyumsoft ve e-belge akisi icin bkz. [E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md](https://github.com/srdlzsy/MerkezAp-/blob/main/docs/E_FATURA_E_IRSALIYE_SERVIS_DOKUMANI.md).
 
 Bu bolum, Uyumsoft WCF client tabanli query modullerini anlatir. Bu moduller operasyonel sevk/iade ekranlarindaki mevcut `e-irsaliye gonder` ve `PDF getir` endpoint'lerinin yerine gecmez; onlar mevcut business akislari icin kullanilmaya devam eder. Yeni moduller, daha cok entegrasyon/operasyon destek ekibi icin "Uyumsoft'ta ne var, hangi GET operasyonlari acik, ilgili dokuman/paged query sonucu ne donuyor" ihtiyacini karsilar.
 
@@ -26384,7 +26406,8 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/green-grocer/reports/type-options` | JWT + green-grocer.reports.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;GreenGrocerTypeOptionDto&gt; |
 | GET | `/api/green-grocer/reports/urun` | JWT + green-grocer.reports.list | query: Date / string (date-time)<br>query: DateToGet / string (date-time)<br>query: WarehouseNo / integer (int32)<br>query: TypeCode / string<br>query: Search / string<br>query: IncludeLazyBranches / boolean<br>query: Take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;GreenGrocerProductReportGroupDto&gt;<br>400: ProblemDetails |
 | GET | `/api/green-grocer/reports/yesillik` | JWT + green-grocer.reports.list | query: Date / string (date-time)<br>query: DateToGet / string (date-time)<br>query: WarehouseNo / integer (int32)<br>query: TypeCode / string<br>query: Search / string<br>query: IncludeLazyBranches / boolean<br>query: Take / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;GreenGrocerGreenReportItemDto&gt;<br>400: ProblemDetails |
-| GET | `/api/home/depo-oncelikleri` | JWT | query: Date / string (date)<br>query: StartDate / string (date)<br>query: EndDate / string (date)<br>query: WarehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: HomeWarehousePrioritiesDto<br>400: ProblemDetails |
+| GET | `/api/home/depo-oncelikleri` | JWT | query: Refresh / boolean<br>query: Date / string (date)<br>query: StartDate / string (date)<br>query: EndDate / string (date)<br>query: WarehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: HomeWarehousePrioritiesDto<br>400: ProblemDetails |
+| GET | `/api/home/depo-oncelikleri/evraklar` | JWT | query: PriorityCode / string (zorunlu)<br>query: Page / integer (int32)<br>query: PageSize / integer (int32)<br>query: Refresh / boolean<br>query: Date / string (date)<br>query: StartDate / string (date)<br>query: EndDate / string (date)<br>query: WarehouseNo / integer (int32) | 401: ProblemDetails<br>403: ProblemDetails<br>200: HomePriorityPageDto<br>400: ProblemDetails |
 | GET | `/api/home/duyurular` | JWT | query: IncludeRead / boolean<br>query: Take / integer (int32) | 401: ProblemDetails<br>200: IReadOnlyCollection&lt;AnnouncementDto&gt;<br>400: ProblemDetails |
 | GET | `/api/home/duyurular/ozet` | JWT |  | 401: ProblemDetails<br>200: AnnouncementSummaryDto |
 | PATCH | `/api/home/duyurular/{id}/okundu` | JWT | path: id / string (uuid) (zorunlu) | 401: ProblemDetails<br>200: AnnouncementDto<br>404: ProblemDetails |
@@ -26669,12 +26692,14 @@ Bu bolum test hostundaki ApiExplorer ve Swagger metadata'sindan otomatik uretili
 | GET | `/api/kasa-islemleri/manav-mal-kabul-etiket/suppliers/by-name` | JWT + kasa-islemleri.manav-mal-kabul-etiket.list | query: name / string (zorunlu) | 401: ProblemDetails<br>403: ProblemDetails<br>200: ManavMalKabulVeEtiketSupplierSuggestionDto<br>404: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/anomaliler` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaAnomalyItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/ciro-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaCiroOzetItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/dashboard-ozet` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: YeniKasaDashboardOzetDto<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/fis-detay` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: Uuid / string<br>query: BusinessDate / string (date-time)<br>query: WarehouseNo / integer (int32)<br>query: CashRegisterNo / string<br>query: ReceiptNumber / string | 401: ProblemDetails<br>403: ProblemDetails<br>200: YeniKasaFisDetayDto<br>400: ProblemDetails<br>404: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/fis-mutabakat` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaFisMutabakatItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/kasa-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaKasaOzetItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/odeme-tipleri` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaPaymentMethodItemDto&gt;<br>400: ProblemDetails |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/promosyon-analizi` | JWT + kasa-islemleri.yeni-kasa-analizleri.list + kasa-islemleri.yeni-kasa-analizleri.promosyon-analizi | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: List&lt;PromotionSales&gt; |
 | GET | `/api/kasa-islemleri/yeni-kasa-analizleri/saglik-ozeti` | JWT + kasa-islemleri.yeni-kasa-analizleri.list | query: WarehouseNo / integer (int32)<br>query: StartDate / string (date-time) (zorunlu)<br>query: EndDate / string (date-time) (zorunlu)<br>query: CashRegisterNo / string<br>query: CashierCode / string<br>query: ReceiptNumber / string<br>query: PromotionId / integer (int32)<br>query: Take / integer (int32)<br>query: OnlyProblematic / boolean | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaSaglikOzetItemDto&gt;<br>400: ProblemDetails |
+| GET | `/api/kasa-islemleri/yeni-kasa-analizleri/subeler` | JWT + kasa-islemleri.yeni-kasa-analizleri.list |  | 401: ProblemDetails<br>403: ProblemDetails<br>200: IReadOnlyCollection&lt;YeniKasaSubeDto&gt; |
 | GET | `/api/kullanici-islemleri/kullanicilar` | JWT + kullanici-islemleri.kullanicilar.manage |  | 200: IReadOnlyCollection&lt;UserDto&gt; |
 | GET | `/api/kullanici-islemleri/kullanicilar/{id}` | JWT + kullanici-islemleri.kullanicilar.manage | path: id / string (uuid) (zorunlu) | 200: UserDto<br>404: ProblemDetails |
 | PUT | `/api/kullanici-islemleri/kullanicilar/{id}` | JWT + kullanici-islemleri.kullanicilar.manage | path: id / string (uuid) (zorunlu)<br>body: request / UpdateUserBody (zorunlu) | 200: UserDto<br>400: ProblemDetails<br>404: ProblemDetails<br>409: ProblemDetails |
@@ -32462,6 +32487,22 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `typeCode` | string | Hayir | nullable |
 | `typeName` | string | Hayir | nullable |
 
+### FurpaMerkezApi.Application.Modules.Home.DepoOncelikleri.HomePriorityDocumentDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `documentDate` | string (date) | Hayir |  |
+| `documentOrderNo` | integer (int32) | Hayir |  |
+| `documentSerie` | string | Hayir | nullable |
+| `documentType` | string | Hayir | nullable |
+| `flowId` | string (uuid) | Hayir | nullable |
+| `flowKey` | string | Hayir | nullable |
+| `module` | string | Hayir | nullable |
+| `sourceWarehouseNo` | integer (int32) | Hayir |  |
+| `status` | string | Hayir | nullable |
+| `targetWarehouseNo` | integer (int32) | Hayir | nullable |
+| `waitingDays` | integer (int32) | Hayir |  |
+
 ### FurpaMerkezApi.Application.Modules.Home.DepoOncelikleri.HomePriorityItemDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -32483,6 +32524,18 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `severity` | string | Hayir | nullable |
 | `value` | integer (int32) | Hayir |  |
 
+### FurpaMerkezApi.Application.Modules.Home.DepoOncelikleri.HomePriorityPageDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `generatedAtUtc` | string (date-time) | Hayir |  |
+| `items` | FurpaMerkezApi.Application.Modules.Home.DepoOncelikleri.HomePriorityDocumentDto[] | Hayir | nullable |
+| `page` | integer (int32) | Hayir |  |
+| `pageSize` | integer (int32) | Hayir |  |
+| `priorityCode` | string | Hayir | nullable |
+| `totalCount` | integer (int32) | Hayir |  |
+| `warnings` | string[] | Hayir | nullable |
+
 ### FurpaMerkezApi.Application.Modules.Home.DepoOncelikleri.HomeQuickActionDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -32497,7 +32550,9 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | JSON alani | Tip | Zorunlu | Sinirlar |
 |---|---|---|---|
 | `date` | string (date) | Hayir |  |
+| `documentCodes` | string[] | Hayir | nullable |
 | `endDate` | string (date) | Hayir |  |
+| `fromCache` | boolean | Hayir |  |
 | `generatedAtUtc` | string (date-time) | Hayir |  |
 | `headline` | string | Hayir | nullable |
 | `isDateRange` | boolean | Hayir |  |
@@ -32505,9 +32560,11 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `overallStatus` | string | Hayir | nullable |
 | `priorities` | FurpaMerkezApi.Application.Modules.Home.DepoOncelikleri.HomePriorityItemDto[] | Hayir | nullable |
 | `quickActions` | FurpaMerkezApi.Application.Modules.Home.DepoOncelikleri.HomeQuickActionDto[] | Hayir | nullable |
+| `snapshotAtUtc` | string (date-time) | Hayir | nullable |
 | `startDate` | string (date) | Hayir |  |
 | `warehouseName` | string | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir | nullable |
+| `warnings` | string[] | Hayir | nullable |
 
 ### FurpaMerkezApi.Application.Modules.IadeIslemleri.DepoIadeleri.Create.CreateWarehouseReturnResponse
 
@@ -32859,11 +32916,16 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `giftCardTotal` | number (double) | Hayir |  |
 | `grossSalesTotal` | number (double) | Hayir |  |
 | `lastBillTime` | string | Hayir | nullable |
+| `netSalesTotal` | number (double) | Hayir |  |
+| `otherPaymentTotal` | number (double) | Hayir |  |
 | `overallTotal` | number (double) | Hayir |  |
 | `paymentDataMissing` | boolean | Hayir |  |
 | `paymentMethods` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaPaymentMethodItemDto[] | Hayir | nullable |
+| `receiptGaps` | FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverReceiptGapDto[] | Hayir | nullable |
 | `region` | string | Hayir | nullable |
+| `storeCardTotal` | number (double) | Hayir |  |
 | `trend` | FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto[] | Hayir | nullable |
+| `unknownPaymentTotal` | number (double) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverDetailDto
 
@@ -32936,9 +32998,13 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `dailyFuturesSalesTotal` | number (double) | Hayir |  |
 | `dailyGiftCardPayment` | number (double) | Hayir |  |
 | `dailyGrossSalesTotal` | number (double) | Hayir |  |
+| `dailyNetSalesTotal` | number (double) | Hayir |  |
+| `dailyOtherPayment` | number (double) | Hayir |  |
 | `dailyPaymentDataMissingBranchCount` | integer (int32) | Hayir |  |
+| `dailyStoreCardPayment` | number (double) | Hayir |  |
 | `dailyTotal` | number (double) | Hayir |  |
 | `dailyTotals` | FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto[] | Hayir | nullable |
+| `dailyUnknownPayment` | number (double) | Hayir |  |
 | `hourlyTotals` | FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto[] | Hayir | nullable |
 | `missingBranches` | FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCiroAktarimi.KasaCiroBranchDto[] | Hayir | nullable |
 | `paymentMethods` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaPaymentMethodItemDto[] | Hayir | nullable |
@@ -32957,6 +33023,17 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `paymentTypeName` | string | Hayir | nullable |
 | `paymentTypeNo` | integer (int32) | Hayir |  |
 | `source` | string | Hayir | nullable |
+
+### FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverReceiptGapDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `collectionAmount` | number (double) | Hayir |  |
+| `difference` | number (double) | Hayir |  |
+| `receiptNo` | string | Hayir | nullable |
+| `receivedAt` | string (date-time) | Hayir |  |
+| `registerNo` | string | Hayir | nullable |
+| `salesAmount` | number (double) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.KasaIslemleri.KasaCirolari.CashTurnoverTrendDto
 
@@ -34416,10 +34493,44 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `productLineCount` | integer (int32) | Hayir |  |
 | `productQuantity` | number (double) | Hayir |  |
 | `receiptCount` | integer (int32) | Hayir |  |
+| `refundCount` | integer (int32) | Hayir |  |
+| `refundTotal` | number (double) | Hayir |  |
 | `saleRowCount` | integer (int32) | Hayir |  |
 | `saleTotal` | number (double) | Hayir |  |
 | `warehouseName` | string | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaDashboardOzetDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `anomalyCount` | integer (int32) | Hayir |  |
+| `cashierSummaryCount` | integer (int32) | Hayir |  |
+| `criticalProblemCount` | integer (int32) | Hayir |  |
+| `criticalRegisterCount` | integer (int32) | Hayir |  |
+| `differenceTotal` | number (double) | Hayir |  |
+| `endDate` | string (date-time) | Hayir |  |
+| `healthyRegisterCount` | integer (int32) | Hayir |  |
+| `hourlyTotals` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaHourlyTotalDto[] | Hayir | nullable |
+| `lastSaleAt` | string (date-time) | Hayir | nullable |
+| `netDifference` | number (double) | Hayir |  |
+| `paymentMethodCount` | integer (int32) | Hayir |  |
+| `paymentTotal` | number (double) | Hayir |  |
+| `problemReceiptCount` | integer (int32) | Hayir |  |
+| `receiptCount` | integer (int32) | Hayir |  |
+| `refundCount` | integer (int32) | Hayir |  |
+| `refundTotal` | number (double) | Hayir |  |
+| `registerCount` | integer (int32) | Hayir |  |
+| `registerHealth` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaSaglikOzetItemDto[] | Hayir | nullable |
+| `saleTotal` | number (double) | Hayir |  |
+| `silentRegisterCount` | integer (int32) | Hayir |  |
+| `silentRegisters` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaSilentRegisterDto[] | Hayir | nullable |
+| `startDate` | string (date-time) | Hayir |  |
+| `topIssues` | FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaIssueCountDto[] | Hayir | nullable |
+| `unknownPaymentMethodCount` | integer (int32) | Hayir |  |
+| `unknownPaymentReceiptCount` | integer (int32) | Hayir |  |
+| `unknownPaymentTotal` | number (double) | Hayir |  |
+| `warningRegisterCount` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaFisDetayDto
 
@@ -34533,6 +34644,24 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `totalPrice` | number (double) | Hayir |  |
 | `unitPrice` | number (double) | Hayir | nullable |
 
+### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaHourlyTotalDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `hour` | integer (int32) | Hayir |  |
+| `paymentTotal` | number (double) | Hayir |  |
+| `problemReceiptCount` | integer (int32) | Hayir |  |
+| `receiptCount` | integer (int32) | Hayir |  |
+| `saleTotal` | number (double) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaIssueCountDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `count` | integer (int32) | Hayir |  |
+| `severity` | string | Hayir | nullable |
+| `type` | string | Hayir | nullable |
+
 ### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaKasaOzetItemDto
 
 | JSON alani | Tip | Zorunlu | Sinirlar |
@@ -34550,6 +34679,8 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `otherPaymentTotal` | number (double) | Hayir |  |
 | `paymentTotal` | number (double) | Hayir |  |
 | `receiptCount` | integer (int32) | Hayir |  |
+| `refundCount` | integer (int32) | Hayir |  |
+| `refundTotal` | number (double) | Hayir |  |
 | `saleRowCount` | integer (int32) | Hayir |  |
 | `saleTotal` | number (double) | Hayir |  |
 | `storeCardTotal` | number (double) | Hayir |  |
@@ -34585,11 +34716,28 @@ Enum degerleri JSON sozlesmesinde bulunur.
 | `paymentTotal` | number (double) | Hayir |  |
 | `problemReceiptCount` | integer (int32) | Hayir |  |
 | `receiptCount` | integer (int32) | Hayir |  |
+| `refundCount` | integer (int32) | Hayir |  |
+| `refundTotal` | number (double) | Hayir |  |
 | `riskLevel` | string | Hayir | nullable |
 | `saleTotal` | number (double) | Hayir |  |
 | `topIssues` | string[] | Hayir | nullable |
 | `warehouseName` | string | Hayir | nullable |
 | `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaSilentRegisterDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `cashRegisterNo` | string | Hayir | nullable |
+| `warehouseName` | string | Hayir | nullable |
+| `warehouseNo` | integer (int32) | Hayir |  |
+
+### FurpaMerkezApi.Application.Modules.KasaIslemleri.YeniKasaAnalizleri.YeniKasaSubeDto
+
+| JSON alani | Tip | Zorunlu | Sinirlar |
+|---|---|---|---|
+| `branchName` | string | Hayir | nullable |
+| `branchNo` | integer (int32) | Hayir |  |
 
 ### FurpaMerkezApi.Application.Modules.MalKabulIslemleri.Common.EIrsaliyeLookup.InboundDespatchCustomerSuggestionDto
 
