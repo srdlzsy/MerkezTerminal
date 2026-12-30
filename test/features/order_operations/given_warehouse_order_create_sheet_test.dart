@@ -17,6 +17,82 @@ import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  for (final edit in [false, true]) {
+    testWidgets(
+      'search then alternate barcode requires confirmation, edit=$edit',
+      (tester) async {
+        WarehouseOrderCreateRequest? sent;
+        await _openOrder(tester, (request) => sent = request);
+        await _pickWarehouse(tester);
+        for (final entry in [('COCA COLA', '24'), ('5000112672039', '12')]) {
+          final field = find
+              .widgetWithText(TextFormField, 'Barkod / stok / urun')
+              .first;
+          await tester.ensureVisible(field);
+          await tester.enterText(field, entry.$1);
+          await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+          await tester.pumpAndSettle();
+          await tester.enterText(
+            find.widgetWithText(TextFormField, 'Miktar').first,
+            entry.$2,
+          );
+          await _confirmPendingProduct(tester);
+        }
+
+        expect(find.text('Mevcut miktar: 24 ADET'), findsOneWidget);
+        expect(find.text('Eklenen miktar: 12 ADET'), findsOneWidget);
+        expect(find.text('Yeni toplam: 36 ADET'), findsOneWidget);
+        expect(sent, isNull);
+        await tester.tap(find.text('Vazgeç'));
+        await tester.pumpAndSettle();
+        await _confirmPendingProduct(tester);
+        expect(find.text('Yeni toplam: 36 ADET'), findsOneWidget);
+        if (edit) {
+          await tester.tap(find.text('Mevcut miktarı düzenle'));
+          await tester.pumpAndSettle();
+          final input = find.widgetWithText(TextFormField, 'Son miktar (ADET)');
+          await tester.enterText(input, '23');
+          await tester.tap(find.text('Miktarı kaydet'));
+          await tester.pumpAndSettle();
+          expect(find.textContaining('koli katinda'), findsOneWidget);
+          await tester.enterText(input, '30');
+          await tester.tap(find.text('Miktarı kaydet'));
+        } else {
+          await tester.tap(find.text('Miktarı ekle'));
+        }
+        await tester.pumpAndSettle();
+        await tester.pump(const Duration(seconds: 6));
+        await tester.pumpAndSettle();
+        await _saveOrder(tester);
+        expect(sent!.lines.single.stockCode, '031720');
+        expect(sent!.lines.single.quantity, edit ? 30 : 36);
+      },
+    );
+  }
+
+  testWidgets('restored duplicate stock cannot be submitted', (tester) async {
+    final now = DateTime.now();
+    final draft = CreateDraft(
+      id: 'duplicate',
+      moduleKey: 'given-warehouse-orders',
+      userId: 'user',
+      warehouseNo: '143',
+      title: 'Siparis',
+      createdAt: now,
+      updatedAt: now,
+      payload: {
+        'outWarehouseNo': '50',
+        'lines': [
+          for (final quantity in ['24', '12'])
+            {'stockCode': '031720', 'quantity': quantity},
+        ],
+      },
+    );
+    await _openOrder(tester, (_) => fail('duplicate submitted'), draft: draft);
+    await _saveOrder(tester);
+    expect(find.textContaining('031720 ürünü 1. ve 2.'), findsOneWidget);
+  });
+
   testWidgets('passes selected source warehouse while resolving a stock code', (
     tester,
   ) async {
@@ -1357,6 +1433,90 @@ class _FakeGreenGrocerProductCasesRepository
       isUsable: true,
       warnings: const <String>[],
       errors: const <String>[],
+    );
+  }
+}
+
+Future<void> _openOrder(
+  WidgetTester tester,
+  void Function(WarehouseOrderCreateRequest) onSubmit, {
+  CreateDraft? draft,
+}) async {
+  tester.view.physicalSize = const Size(410, 1150);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Builder(
+        builder: (context) => Scaffold(
+          body: FilledButton(
+            onPressed: () {
+              openTerminalCreatePage<WarehouseOrderCreateRequest>(
+                context: context,
+                title: 'Yeni Siparis',
+                builder: (context) => GivenWarehouseOrderCreateSheet(
+                  repository: _AlternateBarcodeRepository(),
+                  accessToken: 'test',
+                  defaultWarehouseNo: '143',
+                  draft: draft,
+                  mobileWarehouseCatalogRepository:
+                      MobileWarehouseCatalogLocalRepository(
+                        database: MemoryLocalDatabase(),
+                      ),
+                ),
+                onSubmit: (r) async {
+                  onSubmit(r);
+                  return false;
+                },
+              );
+            },
+            child: const Text('Ac'),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Ac'));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _saveOrder(WidgetTester tester) async {
+  final save = find.widgetWithText(FilledButton, 'Kaydet');
+  await tester.ensureVisible(save);
+  await tester.tap(save);
+  await tester.pumpAndSettle();
+}
+
+class _AlternateBarcodeRepository extends _FakeWarehouseOrdersRepository
+    implements BarcodeResolutionRepository {
+  _AlternateBarcodeRepository()
+    : super(
+        product: const ProductLookupItem(
+          warehouseNo: 143,
+          barcode: '5449000000439',
+          stockCode: '031720',
+          stockName: 'COCA COLA 1.5LT',
+          price: 1,
+          unitName: 'ADET',
+          unitMultiplier: 6,
+          isOrderBlocked: false,
+        ),
+      );
+
+  @override
+  Future<BarcodeResolutionResult> resolveBarcode({
+    required String accessToken,
+    required BarcodeResolutionRequest request,
+  }) async {
+    return buildBarcodeResolutionResult(
+      barcode: request.barcode,
+      stockCode: product.stockCode,
+      stockName: product.stockName,
+      warehouseNo: 143,
+      unitName: 'ADET',
+      unitMultiplier: 6,
+      operationType: 'order',
     );
   }
 }

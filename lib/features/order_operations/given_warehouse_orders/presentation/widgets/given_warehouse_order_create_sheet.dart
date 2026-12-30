@@ -22,6 +22,8 @@ import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.da
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
+import 'warehouse_order_quantity_dialog.dart';
+
 const Set<int> _givenWarehouseOrderSourceProductWarehouseNos = <int>{
   50,
   53,
@@ -82,7 +84,7 @@ class _GivenWarehouseOrderCreateSheetState
   bool _isProductLookupBusy = false;
   final ScrollController _scrollController = ScrollController();
   late final CreateDraftSession _draftSession;
-  String? _lastAddedProductKey;
+  bool _confirmingQuantity = false;
 
   bool get _hasWarehouseSelection {
     return _selectedWarehouse != null ||
@@ -415,7 +417,6 @@ class _GivenWarehouseOrderCreateSheetState
     setState(() {
       if (shouldClearLines) {
         _replaceLinesWithFreshEntry();
-        _lastAddedProductKey = null;
         _isGreenGrocerPreviewEnabled = true;
       }
       _selectedWarehouse = warehouse;
@@ -887,77 +888,27 @@ class _GivenWarehouseOrderCreateSheetState
     return entryLine;
   }
 
-  bool _isSameProduct(ProductLookupItem first, ProductLookupItem second) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
-  }
+  bool _sameUnit(ProductLookupItem first, ProductLookupItem second) =>
+      first.unitName.trim().toUpperCase() ==
+          second.unitName.trim().toUpperCase() &&
+      first.unitMultiplier == second.unitMultiplier;
 
-  Future<bool> _confirmDuplicateIncrease(
-    _CreateLineDraft line,
-    ProductLookupItem product,
-  ) async {
-    final existingLine = productEntryController.findDuplicateLine(
-      ProductEntryDuplicateMergePolicy<_CreateLineDraft>(
-        currentLine: line,
-        targetBarcode: product.barcode,
-        targetStockCode: product.stockCode,
-        lines: _lines,
-        lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
-        lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
-      ),
-    );
-    final key = _productKey(
-      stockCode: product.stockCode,
-      barcode: product.barcode,
-    );
-    if (existingLine == null ||
-        !productEntryController.shouldConfirmDuplicateIncrease(
-          existingQuantityText: existingLine.quantityController.text,
-          productKey: key,
-          lastAddedProductKey: _lastAddedProductKey,
-        )) {
-      return true;
+  bool _isSameProduct(ProductLookupItem first, ProductLookupItem second) =>
+      first.stockCode.trim().isNotEmpty &&
+      first.stockCode.trim().toUpperCase() ==
+          second.stockCode.trim().toUpperCase() &&
+      _sameUnit(first, second);
+
+  _CreateLineDraft? _existingLine(_CreateLineDraft entry, String stockCode) {
+    final code = stockCode.trim().toUpperCase();
+    if (code.isEmpty) return null;
+    for (final item in _lines) {
+      if (item != entry &&
+          item.stockCodeController.text.trim().toUpperCase() == code) {
+        return item;
+      }
     }
-
-    unawaited(TerminalFeedback.warning());
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: const Text('Urun listede var'),
-          content: Text(
-            '${product.stockName} daha once eklenmis. Miktar artirilsin mi?',
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Vazgec'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Artir'),
-            ),
-          ],
-        );
-      },
-    );
-
-    return confirmed == true;
-  }
-
-  void _rememberAddedProduct(ProductLookupItem product) {
-    final key = _productKey(
-      stockCode: product.stockCode,
-      barcode: product.barcode,
-    );
-    if (key.isNotEmpty) {
-      _lastAddedProductKey = key;
-    }
+    return null;
   }
 
   String _productKey({required String stockCode, required String barcode}) {
@@ -971,6 +922,7 @@ class _GivenWarehouseOrderCreateSheetState
       _lines.isNotEmpty && !_isBlankLine(_lines.first);
 
   Future<void> _commitEntryLine(_CreateLineDraft line) async {
+    if (_confirmingQuantity || !_lines.contains(line)) return;
     final product = line.selectedProduct;
     if (product == null) {
       _refocusLine(line.barcodeFocusNode);
@@ -995,22 +947,63 @@ class _GivenWarehouseOrderCreateSheetState
       return;
     }
 
-    if (!await _confirmDuplicateIncrease(line, product)) {
-      return;
+    final existing = _existingLine(line, product.stockCode);
+    var finalQuantity = quantity;
+    if (existing != null) {
+      final selected = existing.selectedProduct;
+      if (selected == null || !_sameUnit(selected, product)) {
+        setState(
+          () => _validationMessage =
+              '${product.stockCode} listede var. Birim veya koli bilgisi uyuşmuyor. Mevcut satırı kontrol edin.',
+        );
+        unawaited(TerminalFeedback.warning());
+        return;
+      }
+      final current = productEntryController.readQuantity(
+        existing.quantityController.text,
+        fallback: 0,
+      );
+      if (current > 0) {
+        unawaited(TerminalFeedback.warning());
+        _confirmingQuantity = true;
+        try {
+          final result = await confirmWarehouseOrderQuantity(
+            context,
+            product: '${product.stockCode} - ${product.stockName}',
+            unit: _greenGrocerUnitLabel(existing, selected),
+            current: current,
+            incoming: quantity,
+            validate: (value) => _centralWarehousePackageError(selected, value),
+          );
+          if (!mounted ||
+              result == null ||
+              !_lines.contains(existing) ||
+              !_lines.contains(line)) {
+            return;
+          }
+          finalQuantity = result;
+        } finally {
+          _confirmingQuantity = false;
+        }
+      }
     }
 
-    var mergedIntoExisting = false;
     setState(() {
-      mergedIntoExisting = _applyProductToLine(line, product);
+      if (existing != null) {
+        existing.quantityController.text = productEntryController
+            .formatQuantity(finalQuantity);
+        _recycleMergedLine(line, createReplacement: _createLine);
+      } else {
+        line.barcodeController.clear();
+      }
       _ensureFreshEntryLine();
       _validationMessage = null;
     });
     _draftSession.scheduleSave();
     _focusFreshEntryLine();
-    _rememberAddedProduct(product);
-    if (mergedIntoExisting) {
+    if (existing != null) {
       _showFeedback(
-        'Ayni barkod mevcut satira eklendi; miktar artirildi.',
+        '${product.stockCode} miktarı ${productEntryController.formatQuantity(finalQuantity)} olarak güncellendi.',
         tone: TerminalFeedbackTone.success,
       );
     }
@@ -1065,49 +1058,6 @@ class _GivenWarehouseOrderCreateSheetState
 
   int get _emptyQuantityLineCount {
     return _lines.skip(1).where(_isEmptyQuantityLine).length;
-  }
-
-  bool _applyProductToLine(_CreateLineDraft line, ProductLookupItem product) {
-    final existingLine = productEntryController.findDuplicateLine(
-      ProductEntryDuplicateMergePolicy<_CreateLineDraft>(
-        currentLine: line,
-        targetBarcode: product.barcode,
-        targetStockCode: product.stockCode,
-        lines: _lines,
-        lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
-        lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
-      ),
-    );
-
-    if (existingLine == null) {
-      final sameStock =
-          line.selectedProduct?.stockCode.trim() == product.stockCode.trim();
-      final preservedResolution = sameStock ? line.productCaseResolution : null;
-      final preservedMessage = sameStock ? line.productCaseStatusMessage : null;
-      final preservedLoading = sameStock && line.isProductCaseStatusLoading;
-      final preservedWarning = sameStock && line.isProductCaseStatusWarning;
-      final preservedError = sameStock && line.isProductCaseStatusError;
-      line.applyProduct(product);
-      if (sameStock &&
-          (preservedResolution != null || preservedMessage != null)) {
-        line.productCaseResolution = preservedResolution;
-        line.productCaseStatusMessage = preservedMessage;
-        line.isProductCaseStatusLoading = preservedLoading;
-        line.isProductCaseStatusWarning = preservedWarning;
-        line.isProductCaseStatusError = preservedError;
-      }
-      return false;
-    }
-
-    existingLine.quantityController.text = productEntryController
-        .mergedQuantityText(
-          existingQuantityText: existingLine.quantityController.text,
-          incomingQuantityText: line.quantityController.text,
-          unitMultiplier: product.unitMultiplier,
-        );
-    _recycleMergedLine(line, createReplacement: _createLine);
-    return true;
   }
 
   void _recycleMergedLine(
@@ -1208,9 +1158,20 @@ class _GivenWarehouseOrderCreateSheetState
       return;
     }
 
+    final firstLineByStock = <String, int>{};
     for (var index = 0; index < activeLines.length; index += 1) {
       final line = activeLines[index];
-      if (line.stockCodeController.text.trim().isEmpty) {
+      final code = line.stockCodeController.text.trim().toUpperCase();
+      final first = firstLineByStock.putIfAbsent(code, () => index + 1);
+      if (first != index + 1) {
+        setState(
+          () => _validationMessage =
+              '$code ürünü $first. ve ${index + 1}. satırlarda var. Miktarı kontrol edip tek satır bırakın.',
+        );
+        unawaited(TerminalFeedback.warning());
+        return;
+      }
+      if (code.isEmpty) {
         setState(
           () => _validationMessage = '${index + 1}. satir icin urun secin.',
         );
