@@ -17,8 +17,41 @@ class PdaCreateScreenScenario {
   final bool hideKeyboardBeforeSave;
 }
 
+// Usable logical sizes reported by the terminals (system bars excluded).
+const fieldPdaProfiles = [
+  PdaCreateScreenScenario(
+    name: 'TC20 130%',
+    size: Size(320, 461),
+    textScale: 1.3,
+  ),
+  PdaCreateScreenScenario(name: 'TC20', size: Size(320, 461)),
+  PdaCreateScreenScenario(
+    name: 'EDA51 130%',
+    size: Size(360, 616),
+    textScale: 1.3,
+  ),
+  PdaCreateScreenScenario(name: 'EDA51', size: Size(360, 616)),
+  PdaCreateScreenScenario(name: 'Z1', size: Size(360, 648)),
+  PdaCreateScreenScenario(name: 'Phone', size: Size(393, 809)),
+];
+
 const List<PdaCreateScreenScenario> defaultPdaCreateScreenScenarios =
     <PdaCreateScreenScenario>[
+      ...fieldPdaProfiles,
+      PdaCreateScreenScenario(
+        name: 'TC20 130% keyboard',
+        size: Size(320, 461),
+        textScale: 1.3,
+        keyboardInset: 220,
+        hideKeyboardBeforeSave: true,
+      ),
+      PdaCreateScreenScenario(
+        name: 'EDA51 130% keyboard',
+        size: Size(360, 616),
+        textScale: 1.3,
+        keyboardInset: 240,
+        hideKeyboardBeforeSave: true,
+      ),
       PdaCreateScreenScenario(name: '320x640', size: Size(320, 640)),
       PdaCreateScreenScenario(name: '360x640', size: Size(360, 640)),
       PdaCreateScreenScenario(name: '320x568', size: Size(320, 568)),

@@ -17,6 +17,94 @@ import '../../support/memory_local_database.dart';
 import '../../support/pda_create_screen_contract.dart';
 
 void main() {
+  testWidgets('central warehouse repeats the package step before adding', (
+    tester,
+  ) async {
+    WarehouseOrderCreateRequest? sent;
+    await _openOrder(tester, (request) => sent = request);
+    await _pickWarehouse(tester);
+    await _lookupOrderProduct(tester, 'COCA COLA');
+    expect(_pendingQuantity(tester), '6');
+    await _lookupOrderProduct(tester, '5000112672039');
+    expect(_pendingQuantity(tester), '12');
+    await _lookupOrderProduct(tester, 'COCA COLA');
+    expect(_pendingQuantity(tester), '18');
+    await _confirmPendingProduct(tester);
+    await _saveOrder(tester);
+    expect(sent!.lines.single.quantity, 18);
+  });
+
+  for (final profile in [
+    ...fieldPdaProfiles,
+    const PdaCreateScreenScenario(name: '320x480', size: Size(320, 480)),
+    const PdaCreateScreenScenario(name: '320x533', size: Size(320, 533)),
+  ]) {
+    testWidgets('duplicate quantity limits and keyboard on ${profile.name}', (
+      tester,
+    ) async {
+      WarehouseOrderCreateRequest? sent;
+      await _openOrder(tester, (request) => sent = request);
+      await _pickWarehouse(tester);
+      tester.view.physicalSize = profile.size;
+      tester.platformDispatcher.textScaleFactorTestValue = profile.textScale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      addTearDown(tester.view.resetViewInsets);
+      await tester.pumpAndSettle();
+      await _lookupOrderProduct(tester, 'COCA COLA');
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Miktar').first,
+        '99996',
+      );
+      await _lookupOrderProduct(tester, '5000112672039');
+      expect(_pendingQuantity(tester), '99996');
+      await _confirmPendingProduct(tester);
+      await _lookupOrderProduct(tester, '5000112672039');
+      await _confirmPendingProduct(tester);
+      expect(find.text('Yeni toplam: 100002 ADET'), findsOneWidget);
+      await tester.tap(find.text('Miktarı ekle'));
+      await tester.pumpAndSettle();
+      expect(find.text('En fazla 100000'), findsOneWidget);
+      await tester.tap(find.text('Mevcut miktarı düzenle'));
+      await tester.pumpAndSettle();
+      tester.view.viewInsets = const FakeViewPadding(bottom: 220);
+      await tester.pumpAndSettle();
+      final input = find.widgetWithText(TextFormField, 'Son miktar (ADET)');
+      final save = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(FilledButton),
+      );
+      expect(input.hitTestable(), findsOneWidget);
+      expect(save.hitTestable(), findsOneWidget);
+      await tester.enterText(input, '100002');
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      final error = find.text('En fazla 100000');
+      expect(error, findsOneWidget);
+      final content = tester.getRect(
+        find
+            .ancestor(of: error, matching: find.byType(SingleChildScrollView))
+            .first,
+      );
+      final message = tester.getRect(error);
+      expect(message.top, greaterThanOrEqualTo(content.top));
+      expect(message.bottom, lessThanOrEqualTo(content.bottom + 0.1));
+      expect(
+        tester.getBottomLeft(save).dy,
+        lessThanOrEqualTo(profile.size.height - 220),
+      );
+      await tester.enterText(input, '36');
+      await tester.tap(save);
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(find.text('Ürün siparişte var'), findsNothing);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      await _saveOrder(tester);
+      expect(sent!.lines.single.quantity, 36);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final edit in [false, true]) {
     testWidgets(
       'search then alternate barcode requires confirmation, edit=$edit',
@@ -70,6 +158,32 @@ void main() {
     );
   }
 
+  testWidgets('screen numbering does not reverse the API order', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final draft = CreateDraft(
+      id: 'ordered',
+      moduleKey: 'given-warehouse-orders',
+      userId: 'user',
+      warehouseNo: '143',
+      title: 'Siparis',
+      createdAt: now,
+      updatedAt: now,
+      payload: {
+        'outWarehouseNo': '50',
+        'lines': [
+          {'stockCode': 'NEW', 'quantity': '6'},
+          {'stockCode': 'OLD', 'quantity': '12'},
+        ],
+      },
+    );
+    WarehouseOrderCreateRequest? sent;
+    await _openOrder(tester, (request) => sent = request, draft: draft);
+    await _saveOrder(tester);
+    expect(sent!.lines.map((line) => line.stockCode), ['OLD', 'NEW']);
+  });
+
   testWidgets('restored duplicate stock cannot be submitted', (tester) async {
     final now = DateTime.now();
     final draft = CreateDraft(
@@ -85,6 +199,7 @@ void main() {
         'lines': [
           for (final quantity in ['24', '12'])
             {'stockCode': '031720', 'quantity': quantity},
+          {'stockCode': 'OTHER', 'quantity': '1'},
         ],
       },
     );
@@ -1244,6 +1359,24 @@ Future<void> _pickWarehouseOrderProduct(WidgetTester tester) async {
 
   expect(find.text('Urun Ara'), findsNothing);
   await _confirmPendingProduct(tester);
+}
+
+String _pendingQuantity(WidgetTester tester) => tester
+    .widget<TextFormField>(find.widgetWithText(TextFormField, 'Miktar').first)
+    .controller!
+    .text;
+
+Future<void> _lookupOrderProduct(WidgetTester tester, String query) async {
+  final input = find
+      .ancestor(
+        of: find.textContaining('Barkod '),
+        matching: find.byType(TextFormField),
+      )
+      .first;
+  await tester.ensureVisible(input);
+  await tester.enterText(input, query);
+  await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+  await tester.pumpAndSettle();
 }
 
 Future<void> _confirmPendingProduct(WidgetTester tester) async {

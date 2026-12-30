@@ -4982,6 +4982,40 @@ class TerminalCollapsibleHeaderSummary extends StatelessWidget {
   }
 }
 
+/// Keeps the scanner pinned while the list scrolls. A pending product can
+/// occupy more than the remaining height when the keyboard is visible.
+class TerminalCreateLineArea extends StatelessWidget {
+  const TerminalCreateLineArea({
+    super.key,
+    required this.hasPendingEntry,
+    required this.dock,
+    required this.list,
+  });
+
+  final bool hasPendingEntry;
+  final Widget dock;
+  final Widget list;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, space) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (hasPendingEntry)
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: space.maxHeight),
+              child: SingleChildScrollView(primary: false, child: dock),
+            )
+          else
+            dock,
+          Expanded(child: list),
+        ],
+      ),
+    );
+  }
+}
+
 class TerminalCreateInputDock extends StatefulWidget {
   const TerminalCreateInputDock({
     super.key,

@@ -2169,23 +2169,25 @@ class _CompanyAcceptanceCreateSheetState
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        TerminalCreateInputDock(
-          padding: const EdgeInsets.only(bottom: 4),
-          compactChild: _buildEntryLineCard(),
-          status: _lookupError == null
-              ? null
-              : Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: TerminalMessageBlock.error(message: _lookupError!),
-                ),
-          children: <Widget>[
-            _buildLineStepSummary(),
-            const SizedBox(height: 4),
-          ],
-        ),
-        const SizedBox(height: 4),
         Expanded(
-          child: CustomScrollView(slivers: <Widget>[_buildLazyLineSliver()]),
+          child: TerminalCreateLineArea(
+            hasPendingEntry: _hasPendingEntryLine,
+            dock: TerminalCreateInputDock(
+              padding: const EdgeInsets.only(bottom: 8),
+              compactChild: _buildEntryLineCard(),
+              status: _lookupError == null
+                  ? null
+                  : Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: TerminalMessageBlock.error(message: _lookupError!),
+                    ),
+              children: <Widget>[
+                _buildLineStepSummary(),
+                const SizedBox(height: 4),
+              ],
+            ),
+            list: CustomScrollView(slivers: <Widget>[_buildLazyLineSliver()]),
+          ),
         ),
         const SizedBox(height: 4),
         if (!_hasPendingEntryLine) _buildLineStepActions(),

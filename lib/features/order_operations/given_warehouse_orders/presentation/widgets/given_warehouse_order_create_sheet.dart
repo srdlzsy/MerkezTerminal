@@ -852,16 +852,25 @@ class _GivenWarehouseOrderCreateSheetState
       return false;
     }
 
+    final step = _quantityStepForProduct(product, fallback: addedQuantity);
+    final next =
+        productEntryController.readQuantity(
+          line.quantityController.text,
+          fallback: 0,
+        ) +
+        step;
+    final error = _quantityRangeError(next);
+    if (error != null) {
+      setState(() => _validationMessage = error);
+      unawaited(TerminalFeedback.warning());
+      return true;
+    }
     setState(() {
       line.quantityController.text = productEntryController.formatQuantity(
-        productEntryController.readQuantity(
-              line.quantityController.text,
-              fallback: 0,
-            ) +
-            addedQuantity,
+        next,
       );
       line.barcodeController.clear();
-      line.quantityStep = addedQuantity;
+      line.quantityStep = step;
       _validationMessage = null;
     });
     unawaited(TerminalFeedback.success());
@@ -933,16 +942,9 @@ class _GivenWarehouseOrderCreateSheetState
       line.quantityController.text,
       fallback: 0,
     );
-    if (quantity <= 0) {
-      setState(() {
-        _validationMessage = 'Miktar sifirdan buyuk olmali.';
-      });
-      return;
-    }
-
-    final packageError = _centralWarehousePackageError(product, quantity);
-    if (packageError != null) {
-      setState(() => _validationMessage = packageError);
+    final quantityError = _orderQuantityError(product, quantity);
+    if (quantityError != null) {
+      setState(() => _validationMessage = quantityError);
       unawaited(TerminalFeedback.warning());
       return;
     }
@@ -973,7 +975,7 @@ class _GivenWarehouseOrderCreateSheetState
             unit: _greenGrocerUnitLabel(existing, selected),
             current: current,
             incoming: quantity,
-            validate: (value) => _centralWarehousePackageError(selected, value),
+            validate: (value) => _orderQuantityError(selected, value),
           );
           if (!mounted ||
               result == null ||
@@ -1182,21 +1184,10 @@ class _GivenWarehouseOrderCreateSheetState
         line.quantityController.text,
         fallback: 0,
       );
-      if (quantity <= 0) {
-        setState(
-          () => _validationMessage =
-              '${index + 1}. satir icin miktar sifirdan buyuk olmali.',
-        );
+      final error = _orderQuantityError(line.selectedProduct, quantity);
+      if (error != null) {
+        setState(() => _validationMessage = '${index + 1}. satir: $error');
         return;
-      }
-
-      final product = line.selectedProduct;
-      if (product != null) {
-        final packageError = _centralWarehousePackageError(product, quantity);
-        if (packageError != null) {
-          setState(() => _validationMessage = packageError);
-          return;
-        }
       }
     }
 
@@ -1223,7 +1214,8 @@ class _GivenWarehouseOrderCreateSheetState
       orderDate: _orderDate,
       deliveryDate: _deliveryDate,
       description: '',
-      lines: activeLines
+      // Validate in screen order, but send the oldest entry first.
+      lines: oldestEntryFirst(activeLines)
           .map(
             (line) => WarehouseOrderCreateLine(
               stockCode: line.stockCodeController.text.trim(),
@@ -1636,12 +1628,20 @@ class _GivenWarehouseOrderCreateSheetState
     return fallback > 0 ? fallback : 1;
   }
 
-  String? _centralWarehousePackageError(
-    ProductLookupItem product,
-    double quantity,
-  ) {
-    if (_selectedSourceWarehouseNo != 50) {
-      return null;
+  String? _quantityRangeError(double quantity) {
+    if (!quantity.isFinite || quantity <= 0) {
+      return 'Sıfırdan büyük bir miktar girin.';
+    }
+    if (quantity > terminalCreateMaximumQuantity) {
+      return 'En fazla ${productEntryController.formatQuantity(terminalCreateMaximumQuantity)}';
+    }
+    return null;
+  }
+
+  String? _orderQuantityError(ProductLookupItem? product, double quantity) {
+    final error = _quantityRangeError(quantity);
+    if (error != null || product == null || _selectedSourceWarehouseNo != 50) {
+      return error;
     }
 
     final factor = product.unitMultiplier.abs();
@@ -1773,41 +1773,46 @@ class _GivenWarehouseOrderCreateSheetState
                     elevated: true,
                   ),
 
-                  TerminalCreateInputDock(
-                    padding: EdgeInsets.fromLTRB(
-                      8,
-                      compactHeight ? 2 : 4,
-                      8,
-                      compactHeight ? 2 : 4,
-                    ),
-                    compactChild: _buildEntryLineCard(theme),
-                    children: <Widget>[
-                      _buildWarehouseSection(
-                        theme,
-                        compactHeight: compactHeight,
-                      ),
-                      if (_isGreenGrocerOrderFlow) ...<Widget>[
-                        SizedBox(height: compactHeight ? 2 : 4),
-                        _buildGreenGrocerModeBanner(
-                          theme,
-                          compactHeight: compactHeight,
-                        ),
-                      ],
-                      if (_emptyQuantityLineCount > 0) ...<Widget>[
-                        SizedBox(height: compactHeight ? 2 : 5),
-                        _buildLinesToolbar(theme, compactHeight: compactHeight),
-                        SizedBox(height: compactHeight ? 2 : 4),
-                      ],
-                    ],
-                  ),
-
                   Expanded(
-                    child: CustomScrollView(
-                      controller: _scrollController,
-                      slivers: <Widget>[
-                        _buildLazyLineSliver(theme),
-                        const SliverToBoxAdapter(child: SizedBox(height: 6)),
-                      ],
+                    child: TerminalCreateLineArea(
+                      hasPendingEntry: _hasPendingEntryLine,
+                      dock: TerminalCreateInputDock(
+                        padding: EdgeInsets.fromLTRB(
+                          8,
+                          compactHeight ? 2 : 4,
+                          8,
+                          compactHeight ? 2 : 4,
+                        ),
+                        compactChild: _buildEntryLineCard(theme),
+                        children: <Widget>[
+                          _buildWarehouseSection(
+                            theme,
+                            compactHeight: compactHeight,
+                          ),
+                          if (_isGreenGrocerOrderFlow) ...<Widget>[
+                            SizedBox(height: compactHeight ? 2 : 4),
+                            _buildGreenGrocerModeBanner(
+                              theme,
+                              compactHeight: compactHeight,
+                            ),
+                          ],
+                          if (_emptyQuantityLineCount > 0) ...<Widget>[
+                            SizedBox(height: compactHeight ? 2 : 5),
+                            _buildLinesToolbar(
+                              theme,
+                              compactHeight: compactHeight,
+                            ),
+                            SizedBox(height: compactHeight ? 2 : 4),
+                          ],
+                        ],
+                      ),
+                      list: CustomScrollView(
+                        controller: _scrollController,
+                        slivers: <Widget>[
+                          _buildLazyLineSliver(theme),
+                          const SliverToBoxAdapter(child: SizedBox(height: 6)),
+                        ],
+                      ),
                     ),
                   ),
                   if (_validationMessage != null)
@@ -2176,10 +2181,10 @@ class _GivenWarehouseOrderCreateSheetState
   }
 
   List<_CreateLineDraft> _committedLines() {
-    return oldestEntryFirst(<_CreateLineDraft>[
+    return <_CreateLineDraft>[
       for (var index = 0; index < _lines.length; index++)
         if (index != 0 && !_isBlankLine(_lines[index])) _lines[index],
-    ]);
+    ];
   }
 
   Widget _buildLineCard({

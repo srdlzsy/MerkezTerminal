@@ -823,34 +823,37 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
               padding: EdgeInsets.zero,
             ),
             const SizedBox(height: 4),
-            TerminalCreateInputDock(
-              padding: EdgeInsets.zero,
-              compactChild: _buildEntryLineCard(),
-              children: <Widget>[
-                if (canCollapseHeader) ...<Widget>[
-                  TerminalCollapsibleHeaderSummary(
-                    icon: Icons.assignment_ind_outlined,
-                    title: '$creatorText / $acceptorText',
-                    subtitle: _descriptionController.text.trim(),
-                    expanded: _isHeaderExpanded,
-                    onTap: () =>
-                        setState(() => _isHeaderExpanded = !_isHeaderExpanded),
-                  ),
-                  const SizedBox(height: 4),
-                ],
-                if (!showCompactHeader) ...<Widget>[
-                  _buildReceiptSetupSection(),
-                  const SizedBox(height: 4),
-                ],
-              ],
-            ),
-            const SizedBox(height: 4),
             Expanded(
-              child: CustomScrollView(
-                slivers: <Widget>[
-                  _buildLazyLineSliver(),
-                  const SliverToBoxAdapter(child: SizedBox(height: 8)),
-                ],
+              child: TerminalCreateLineArea(
+                hasPendingEntry: hasPendingEntry,
+                dock: TerminalCreateInputDock(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  compactChild: _buildEntryLineCard(),
+                  children: <Widget>[
+                    if (canCollapseHeader) ...<Widget>[
+                      TerminalCollapsibleHeaderSummary(
+                        icon: Icons.assignment_ind_outlined,
+                        title: '$creatorText / $acceptorText',
+                        subtitle: _descriptionController.text.trim(),
+                        expanded: _isHeaderExpanded,
+                        onTap: () => setState(
+                          () => _isHeaderExpanded = !_isHeaderExpanded,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    if (!showCompactHeader) ...<Widget>[
+                      _buildReceiptSetupSection(),
+                      const SizedBox(height: 4),
+                    ],
+                  ],
+                ),
+                list: CustomScrollView(
+                  slivers: <Widget>[
+                    _buildLazyLineSliver(),
+                    const SliverToBoxAdapter(child: SizedBox(height: 8)),
+                  ],
+                ),
               ),
             ),
             if (_lookupError != null)

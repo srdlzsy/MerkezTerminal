@@ -22,9 +22,7 @@ Future<double?> confirmWarehouseOrderQuantity(
           final value = editing
               ? productEntryController.readQuantity(input, fallback: 0)
               : total;
-          final message = !value.isFinite || value <= 0
-              ? 'Sıfırdan büyük bir miktar girin.'
-              : validate(value);
+          final message = validate(value);
           if (message != null) {
             refresh(() => error = message);
             return;
@@ -32,21 +30,33 @@ Future<double?> confirmWarehouseOrderQuantity(
           Navigator.of(context).pop(value);
         }
 
+        final narrow = MediaQuery.sizeOf(context).width <= 360;
         return AlertDialog(
           scrollable: true,
           insetPadding: const EdgeInsets.symmetric(
             horizontal: 16,
             vertical: 12,
           ),
-          title: const Text('Ürün siparişte var'),
+          title: editing ? null : const Text('Ürün siparişte var'),
+          titlePadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          actionsPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
           content: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(product),
+              Tooltip(
+                message: product,
+                child: Text(
+                  product,
+                  maxLines: editing ? 1 : null,
+                  overflow: editing ? TextOverflow.ellipsis : null,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
               const SizedBox(height: 10),
-              Text('Mevcut miktar: ${format(current)} $unit'),
               if (!editing) ...[
+                Text('Mevcut miktar: ${format(current)} $unit'),
                 Text('Eklenen miktar: ${format(incoming)} $unit'),
                 Text(
                   'Yeni toplam: ${format(total)} $unit',
@@ -60,7 +70,10 @@ Future<double?> confirmWarehouseOrderQuantity(
                   keyboardType: const TextInputType.numberWithOptions(
                     decimal: true,
                   ),
-                  onChanged: (value) => input = value,
+                  onChanged: (value) {
+                    input = value;
+                    if (error != null) refresh(() => error = null);
+                  },
                   onFieldSubmitted: (_) => confirm(),
                 ),
               if (error != null)
@@ -71,10 +84,17 @@ Future<double?> confirmWarehouseOrderQuantity(
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: const Text('Vazgeç'),
-            ),
+            if (editing && narrow)
+              IconButton(
+                tooltip: 'Vazgeç',
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+              )
+            else
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Vazgeç'),
+              ),
             if (!editing)
               TextButton(
                 onPressed: () => refresh(() {
@@ -85,7 +105,11 @@ Future<double?> confirmWarehouseOrderQuantity(
               ),
             FilledButton(
               onPressed: confirm,
-              child: Text(editing ? 'Miktarı kaydet' : 'Miktarı ekle'),
+              child: Text(
+                editing
+                    ? (narrow ? 'Kaydet' : 'Miktarı kaydet')
+                    : 'Miktarı ekle',
+              ),
             ),
           ],
         );
