@@ -28,6 +28,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 enum _CompanyAcceptanceCreateStep { document, lines }
@@ -1696,6 +1697,23 @@ class _CompanyAcceptanceCreateSheetState
           .toList(growable: false),
     );
 
+    if (!_retryWithSnapshot) {
+      final summary = TerminalSaveSummary.receiving(
+        customer: _customerController.text.trim().isEmpty
+            ? customerCode
+            : _customerController.text.trim(),
+        document: '${request.documentSerie}.${request.documentOrderNo}',
+        lines: [
+          for (final l in activeLines)
+            (
+              dispatch: l.dispatchQuantity,
+              accepted: l.acceptedQuantity,
+              unit: l.selectedProduct?.unitName,
+            ),
+        ],
+      );
+      if (!await summary.confirm(context) || !mounted) return;
+    }
     final onSubmitRequest = widget.onSubmitRequest;
     if (onSubmitRequest == null) {
       await _draftSession.complete();

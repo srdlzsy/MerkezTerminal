@@ -20,6 +20,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 const int _deliveryInfoMaxLength = 25;
@@ -1033,6 +1034,18 @@ class _GivenCompanyOrderCreateSheetState
       completed = await TerminalCreateSubmitScope.submit(
         context,
         request,
+        summary: TerminalSaveSummary(
+          operation: 'Firma Siparişi',
+          lineCount: activeLines.length,
+          details: {
+            'Cari':
+                '${customer.customerCode} · ${customer.customerDisplayName}',
+            'Miktar': TerminalSaveSummary.quantities([
+              for (final (i, l) in activeLines.indexed)
+                (requestLines[i].quantity, l.selectedProduct?.unitName),
+            ]),
+          },
+        ),
         prepare: _draftSession.complete,
       );
     } finally {

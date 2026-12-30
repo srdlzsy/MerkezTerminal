@@ -322,6 +322,7 @@ void main() {
 
     draftRepository.blockNextSave();
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pump();
 
     expect(find.text('Hazirlaniyor...'), findsOneWidget);

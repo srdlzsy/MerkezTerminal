@@ -199,6 +199,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     final now = DateTime.now();

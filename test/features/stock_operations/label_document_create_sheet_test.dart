@@ -40,6 +40,8 @@ void main() {
       await _scan(tester, '101');
       await _scan(tester, '202');
       await _tap(tester, 'Kaydet');
+      await confirmDocumentSave(tester);
+      await tester.pumpAndSettle();
 
       expect(repository.requests, hasLength(document));
       final json = repository.requests.last.toJson();
@@ -88,12 +90,15 @@ void main() {
     // Both taps arrive before the submitting overlay is drawn.
     await tester.tap(find.text('Kaydet'));
     await tester.tap(find.text('Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pump();
     final first = repository.requests.single;
     expect(first.clientRequestId, id);
     pending.completeError(TimeoutException('No response'));
     await tester.pumpAndSettle();
     await _tap(tester, 'Kaydet');
+    await confirmDocumentSave(tester);
+    await tester.pumpAndSettle();
     expect(repository.requests, hasLength(2));
     expect(repository.requests.last.toJson(), first.toJson());
 
@@ -102,6 +107,8 @@ void main() {
     await _tap(tester, 'Devam Et');
     repository.beforeCreate = null;
     await _tap(tester, 'Kaydet');
+    await confirmDocumentSave(tester);
+    await tester.pumpAndSettle();
     expect(repository.requests, hasLength(3));
     expect(repository.requests.last.toJson(), first.toJson());
     expect(find.byType(LabelDocumentCreateSheet), findsNothing);

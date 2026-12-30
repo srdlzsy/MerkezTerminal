@@ -20,6 +20,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 class VirmanCreateSheet extends StatefulWidget {
@@ -1046,6 +1047,23 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
       completed = await TerminalCreateSubmitScope.submit(
         context,
         request,
+        summary: TerminalSaveSummary(
+          operation: 'Virman',
+          lineCount: activeLines.length,
+          details: {
+            'Depo': widget.defaultWarehouseNo,
+            'Çıkış': TerminalSaveSummary.quantities([
+              for (final (i, l) in activeLines.indexed)
+                if (requestLines[i].movementType == 1)
+                  (requestLines[i].quantity, l.selectedProduct?.unitName),
+            ]),
+            'Giriş': TerminalSaveSummary.quantities([
+              for (final (i, l) in activeLines.indexed)
+                if (requestLines[i].movementType == 0)
+                  (requestLines[i].quantity, l.selectedProduct?.unitName),
+            ]),
+          },
+        ),
         prepare: _draftSession.complete,
       );
     } finally {

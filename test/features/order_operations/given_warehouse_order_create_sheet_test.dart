@@ -30,6 +30,14 @@ void main() {
     await _lookupOrderProduct(tester, 'COCA COLA');
     expect(_pendingQuantity(tester), '18');
     await _confirmPendingProduct(tester);
+    await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Kayıt Özeti'), findsOneWidget);
+    expect(sent, isNull);
+    await tester.tap(find.text('Geri Dön'));
+    await tester.pumpAndSettle();
+    expect(sent, isNull);
     await _saveOrder(tester);
     expect(sent!.lines.single.quantity, 18);
   });
@@ -204,7 +212,7 @@ void main() {
       },
     );
     await _openOrder(tester, (_) => fail('duplicate submitted'), draft: draft);
-    await _saveOrder(tester);
+    await _saveOrder(tester, valid: false);
     expect(find.textContaining('031720 ürünü 1. ve 2.'), findsOneWidget);
   });
 
@@ -387,6 +395,7 @@ void main() {
     );
 
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     expect(find.text('Hazirlaniyor'), findsNothing);
@@ -466,6 +475,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     final today = DateTime.now();
@@ -1079,6 +1089,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     expect(greenGrocerRepository.requests, isNotEmpty);
@@ -1614,10 +1625,11 @@ Future<void> _openOrder(
   await tester.pumpAndSettle();
 }
 
-Future<void> _saveOrder(WidgetTester tester) async {
+Future<void> _saveOrder(WidgetTester tester, {bool valid = true}) async {
   final save = find.widgetWithText(FilledButton, 'Kaydet');
   await tester.ensureVisible(save);
   await tester.tap(save);
+  if (valid) await confirmDocumentSave(tester);
   await tester.pumpAndSettle();
 }
 

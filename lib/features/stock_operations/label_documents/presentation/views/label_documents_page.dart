@@ -17,6 +17,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 enum _LabelDocumentsMode { recent, all }
@@ -840,6 +841,18 @@ class _LabelDocumentCreateSheetState extends State<LabelDocumentCreateSheet> {
       completed = await TerminalCreateSubmitScope.submit(
         context,
         request,
+        summary: TerminalSaveSummary(
+          operation: 'Etiket Belgesi',
+          lineCount: activeLines.length,
+          details: {
+            'Farklı ürün': request.lines
+                .map((l) => l.productCode)
+                .toSet()
+                .length
+                .toString(),
+            'Etiket': request.lines.length.toString(),
+          },
+        ),
         prepare: _draftSession.complete,
       );
     } finally {

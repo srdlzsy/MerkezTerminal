@@ -25,6 +25,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 class OfflineInventoryCountsPage extends StatefulWidget {
@@ -1189,6 +1190,18 @@ class _OfflineInventoryCountCreateSheetState
     final completed = await TerminalCreateSubmitScope.submit(
       context,
       draft,
+      summary: TerminalSaveSummary(
+        operation: 'Stok Sayımı',
+        lineCount: activeLines.length,
+        localOnly: true,
+        details: {
+          'Depo': widget.defaultWarehouseNo,
+          'Sayım': _nameController.text.trim(),
+          'Miktar': TerminalSaveSummary.quantities([
+            for (final l in activeLines) (l.quantity, l.unitName),
+          ]),
+        },
+      ),
       prepare: _draftSession.complete,
     );
     if (!completed) _draftSession.resumeAfterFailedSubmit();

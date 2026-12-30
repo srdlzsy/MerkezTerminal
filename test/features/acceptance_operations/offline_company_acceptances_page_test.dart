@@ -131,6 +131,7 @@ void main() {
       final save = find.widgetWithText(FilledButton, 'Cihaza Kaydet');
       await tester.ensureVisible(save);
       await tester.tap(save);
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
       expect(queue.drafts, hasLength(1));
       expect(
@@ -253,6 +254,7 @@ void main() {
           final save = find.widgetWithText(FilledButton, 'Cihaza Kaydet');
           await tester.ensureVisible(save);
           await tester.tap(save);
+          if (scenario.valid) await confirmDocumentSave(tester);
           await tester.pumpAndSettle();
         }
         if (scenario.valid) {
@@ -518,6 +520,7 @@ void main() {
         final save = find.widgetWithText(FilledButton, 'Cihaza Kaydet');
         await tester.ensureVisible(save);
         await tester.tap(save);
+        await confirmDocumentSave(tester);
         await tester.pumpAndSettle();
         expect(queue.drafts.single.id, id);
         expect(queue.drafts.single.lines.single.acceptedQuantity, 0);

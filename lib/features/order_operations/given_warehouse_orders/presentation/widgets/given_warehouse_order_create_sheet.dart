@@ -20,6 +20,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 import 'warehouse_order_quantity_dialog.dart';
@@ -1238,6 +1239,25 @@ class _GivenWarehouseOrderCreateSheetState
       completed = await TerminalCreateSubmitScope.submit(
         context,
         request,
+        summary: TerminalSaveSummary(
+          operation: 'Depo Siparişi',
+          lineCount: activeLines.length,
+          details: {
+            'Kaynak depo': '$outWarehouseNo',
+            'Miktar': TerminalSaveSummary.quantities([
+              for (final l in activeLines)
+                (
+                  productEntryController.readQuantity(
+                    l.quantityController.text,
+                    fallback: 0,
+                  ),
+                  l.selectedProduct == null
+                      ? null
+                      : _greenGrocerUnitLabel(l, l.selectedProduct!),
+                ),
+            ]),
+          },
+        ),
         prepare: _draftSession.complete,
       );
     } finally {

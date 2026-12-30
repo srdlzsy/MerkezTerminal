@@ -18,6 +18,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_document_line_order.
 import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 class InventoryCountCreateSheet extends StatefulWidget {
@@ -796,6 +797,18 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
       completed = await TerminalCreateSubmitScope.submit(
         context,
         request,
+        summary: TerminalSaveSummary(
+          operation: 'Stok Sayımı',
+          lineCount: activeLines.length,
+          details: {
+            'Depo': widget.defaultWarehouseNo,
+            'Sayım': _nameController.text.trim(),
+            'Miktar': TerminalSaveSummary.quantities([
+              for (final (i, l) in activeLines.indexed)
+                (requestLines[i].quantity, l.selectedProduct?.unitName),
+            ]),
+          },
+        ),
         prepare: _draftSession.complete,
       );
     } catch (error, stackTrace) {

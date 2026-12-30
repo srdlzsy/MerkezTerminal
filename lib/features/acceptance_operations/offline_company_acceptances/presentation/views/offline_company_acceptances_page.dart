@@ -33,6 +33,7 @@ import 'package:furpa_merkez_terminal/shared/utils/terminal_feedback.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 class OfflineCompanyAcceptancesPage extends StatefulWidget {
@@ -1918,6 +1919,19 @@ class _OfflineCompanyAcceptanceCreateSheetState
     final completed = await TerminalCreateSubmitScope.submit(
       context,
       draft,
+      summary: TerminalSaveSummary.receiving(
+        localOnly: true,
+        customer: '$customerCode · ${draft.customerDisplayName}',
+        document: '$documentSerie.$documentOrderNo',
+        lines: [
+          for (final l in activeLines)
+            (
+              dispatch: l.dispatchQuantity,
+              accepted: l.acceptedQuantity,
+              unit: l.selectedProduct?.unitName,
+            ),
+        ],
+      ),
       prepare: _draftSession.complete,
     );
     if (!completed) _draftSession.resumeAfterFailedSubmit();

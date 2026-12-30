@@ -25,6 +25,7 @@ import 'package:furpa_merkez_terminal/shared/widgets/barcode_camera_scan_page.da
 import 'package:furpa_merkez_terminal/shared/widgets/section_card.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_create_page.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_line_filters.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 import 'package:furpa_merkez_terminal/shared/widgets/terminal_ui_parts.dart';
 
 enum _ShipmentCreateMode { manual, orderLinked }
@@ -1975,6 +1976,9 @@ class _OutgoingWarehouseShipmentCreateSheetState
     }
 
     _refreshAutomaticDates();
+    final linkedLines = _mode == _ShipmentCreateMode.orderLinked
+        ? _committedLinkedLines()
+        : null;
     final request = WarehouseShipmentCreateRequest(
       clientRequestId: _clientRequestId,
       targetWarehouseNo: targetWarehouseNo,
@@ -1991,6 +1995,25 @@ class _OutgoingWarehouseShipmentCreateSheetState
       completed = await TerminalCreateSubmitScope.submit(
         context,
         request,
+        summary: TerminalSaveSummary(
+          operation: 'Depo Sevk',
+          lineCount: requestLines.length,
+          details: {
+            'Hedef depo': '$targetWarehouseNo',
+            if (linkedLines != null)
+              'Bekleyen':
+                  '${linkedLines.where((l) => l.actualQuantity <= 0).length} kalem',
+            'Miktar': TerminalSaveSummary.quantities([
+              if (linkedLines != null) ...[
+                for (final l in linkedLines)
+                  if (l.actualQuantity > 0) (l.actualQuantity, l.unitName),
+              ] else ...[
+                for (final (i, l) in _committedManualLines().indexed)
+                  (requestLines[i].quantity, l.selectedProduct?.unitName),
+              ],
+            ]),
+          },
+        ),
         prepare: _draftSession.complete,
       );
     } finally {

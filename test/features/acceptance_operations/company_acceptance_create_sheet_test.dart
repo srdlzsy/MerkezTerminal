@@ -103,6 +103,7 @@ void main() {
       final save = find.widgetWithText(FilledButton, 'Kaydet');
       await tester.ensureVisible(save);
       await tester.tap(save);
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
       expect(requests, hasLength(1));
       expect(requests.single.lines, hasLength(2));
@@ -175,6 +176,7 @@ void main() {
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await confirmDocumentSave(tester);
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 100));
       expect(
@@ -1058,6 +1060,7 @@ void main() {
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Kaydet'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     expect(capturedRequest, isNotNull);

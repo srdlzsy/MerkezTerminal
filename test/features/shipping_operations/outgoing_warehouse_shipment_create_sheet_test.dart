@@ -380,6 +380,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     expect(request, isNotNull);
@@ -582,6 +583,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     expect(request, isNotNull);
@@ -689,6 +691,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
 
       expect(request, isNotNull);
@@ -812,6 +815,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
 
       expect(request, isNotNull);
@@ -936,6 +940,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
 
       expect(request, isNotNull);
@@ -1069,6 +1074,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
 
       expect(request, isNotNull);
@@ -1290,6 +1296,7 @@ void main() {
 
       // Submit -> single order-linked line with quantity 2 and preserved lineGuid!
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
 
       expect(submittedRequest, isNotNull);
@@ -1396,6 +1403,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+      await confirmDocumentSave(tester);
       await tester.pumpAndSettle();
 
       expect(submittedRequest, isNotNull);
@@ -1573,6 +1581,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Kaydet'));
+    await confirmDocumentSave(tester);
     await tester.pumpAndSettle();
 
     final now = DateTime.now();

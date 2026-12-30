@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:furpa_merkez_terminal/shared/widgets/terminal_save_summary.dart';
 
 typedef TerminalCreateSubmitHandler<TResult> =
     Future<bool> Function(TResult result);
@@ -35,17 +36,20 @@ abstract final class TerminalCreateSubmitScope {
   static Future<bool> submit<TResult>(
     BuildContext context,
     TResult result, {
+    TerminalSaveSummary? summary,
     Future<void> Function()? prepare,
   }) async {
     final scope = context
         .dependOnInheritedWidgetOfExactType<_TerminalCreateSubmitInherited>();
     if (scope == null) {
+      if (summary != null && !await summary.confirm(context)) return false;
+      if (!context.mounted) return false;
       await prepare?.call();
       if (!context.mounted) return false;
       Navigator.of(context).pop(result);
       return true;
     }
-    return scope.submit(result, prepare);
+    return scope.submit(result, prepare, summary);
   }
 }
 
@@ -133,7 +137,11 @@ class _TerminalCreatePageState<TResult>
     super.dispose();
   }
 
-  Future<bool> _submit(Object? value, Future<void> Function()? prepare) async {
+  Future<bool> _submit(
+    Object? value,
+    Future<void> Function()? prepare,
+    TerminalSaveSummary? summary,
+  ) async {
     if (_pendingLookups > 0) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -143,15 +151,21 @@ class _TerminalCreatePageState<TResult>
       return false;
     }
     final submit = widget.onSubmit;
-    if (value is! TResult) {
+    if (value is! TResult || _isSubmitting) {
       return false;
+    }
+    if (summary != null) {
+      if (!await summary.confirm(context) ||
+          !mounted ||
+          _pendingLookups > 0 ||
+          _isSubmitting) {
+        return false;
+      }
     }
     if (submit == null) {
       Navigator.of(context).pop(value);
       return true;
     }
-    if (_isSubmitting) return false;
-
     _phaseTimer?.cancel();
     setState(() {
       _isSubmitting = true;
@@ -467,7 +481,11 @@ class _TerminalCreateSubmitInherited extends InheritedWidget {
     required super.child,
   });
 
-  final Future<bool> Function(Object? value, Future<void> Function()? prepare)
+  final Future<bool> Function(
+    Object? value,
+    Future<void> Function()? prepare,
+    TerminalSaveSummary? summary,
+  )
   submit;
   final bool hasPendingLookup;
   final Future<void> Function(Future<void> Function()) runLookup;

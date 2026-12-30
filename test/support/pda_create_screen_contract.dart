@@ -1,6 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+Future<void> confirmDocumentSave(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+  final confirm = find.byKey(const ValueKey('confirm-document-save'));
+  expect(confirm.hitTestable(), findsOneWidget);
+  await tester.tap(confirm);
+}
+
 class PdaCreateScreenScenario {
   const PdaCreateScreenScenario({
     required this.name,
