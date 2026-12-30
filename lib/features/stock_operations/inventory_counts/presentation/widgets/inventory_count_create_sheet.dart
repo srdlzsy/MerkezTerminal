@@ -378,11 +378,11 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
     await _searchProduct(line);
   }
 
-  bool _applyProductToLine(
+  _InventoryLineDraft? _findMergeTarget(
     _InventoryLineDraft line,
     InventoryCountProductLookupItem product,
   ) {
-    final existingLine = productEntryController.findDuplicateLine(
+    return productEntryController.findDuplicateLine(
       ProductEntryDuplicateMergePolicy<_InventoryLineDraft>(
         currentLine: line,
         targetBarcode: product.barcode,
@@ -390,9 +390,19 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
         lines: _lines,
         lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
         lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
+        canMergeLine: (candidate) => productEntryController.sameUnit(
+          candidate.selectedProduct?.unitName,
+          line.selectedProduct?.unitName,
+        ),
       ),
     );
+  }
+
+  bool _applyProductToLine(
+    _InventoryLineDraft line,
+    InventoryCountProductLookupItem product,
+  ) {
+    final existingLine = _findMergeTarget(line, product);
 
     if (existingLine == null) {
       line.applyProduct(product);
@@ -483,29 +493,20 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
     InventoryCountProductLookupItem first,
     InventoryCountProductLookupItem second,
   ) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
+    return productEntryController.sameUnit(first.unitName, second.unitName) &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   Future<bool> _confirmDuplicateIncrease(
     _InventoryLineDraft line,
     InventoryCountProductLookupItem product,
   ) async {
-    final existingLine = productEntryController.findDuplicateLine(
-      ProductEntryDuplicateMergePolicy<_InventoryLineDraft>(
-        currentLine: line,
-        targetBarcode: product.barcode,
-        targetStockCode: product.stockCode,
-        lines: _lines,
-        lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
-        lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
-      ),
-    );
+    final existingLine = _findMergeTarget(line, product);
     final key = _productKey(
       stockCode: product.stockCode,
       barcode: product.barcode,
@@ -572,17 +573,7 @@ class _InventoryCountCreateSheetState extends State<InventoryCountCreateSheet>
     _InventoryLineDraft currentLine,
     InventoryCountProductLookupItem product,
   ) {
-    final existingLine = productEntryController.findDuplicateLine(
-      ProductEntryDuplicateMergePolicy<_InventoryLineDraft>(
-        currentLine: currentLine,
-        targetBarcode: product.barcode,
-        targetStockCode: product.stockCode,
-        lines: _lines,
-        lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
-        lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
-      ),
-    );
+    final existingLine = _findMergeTarget(currentLine, product);
     if (existingLine == null) {
       return null;
     }

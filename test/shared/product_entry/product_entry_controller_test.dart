@@ -4,16 +4,90 @@ import 'package:furpa_merkez_terminal/shared/product_entry/product_entry_control
 void main() {
   const controller = ProductEntryController();
 
-  test('builds product identity from barcode before stock code', () {
+  test(
+    'prefers stock code and only falls back to barcode without a stock code',
+    () {
+      expect(
+        controller.productIdentity(barcode: ' 8691 ', stockCode: 'STK-1'),
+        'S:STK-1',
+      );
+      expect(
+        controller.productIdentity(barcode: '', stockCode: ' STK-1 '),
+        'S:STK-1',
+      );
+      expect(controller.productIdentity(barcode: '', stockCode: ''), isNull);
+    },
+  );
+
+  test('lookup, duplicate detection and confirmation share one identity', () {
+    for (final (a, b, c, d, expected) in [
+      ('031720', '5449000000439', '031720', '5000112664911', true),
+      (' abc ', '', 'ABC', '123', true),
+      ('031720', '123', '31720', '123', false),
+      ('A', '123', '', '123', false),
+      ('', '123', '', ' 123 ', true),
+      ('', '', '', '', false),
+    ]) {
+      final first = ProductEntryLine(
+        stockCode: a,
+        barcode: b,
+        quantityText: '24',
+      );
+      final next = ProductEntryLine(
+        stockCode: c,
+        barcode: d,
+        quantityText: '12',
+      );
+      final found = controller.findDuplicateLine(
+        ProductEntryDuplicateMergePolicy<ProductEntryLine>(
+          currentLine: next,
+          lines: [next, first],
+          targetBarcode: d,
+          targetStockCode: c,
+          lineStockCode: (line) => line.stockCode,
+          lineBarcode: (line) => line.barcode,
+        ),
+      );
+      expect(found, expected ? first : null);
+      expect(
+        controller.isSameProduct(
+          firstStockCode: a,
+          firstBarcode: b,
+          secondStockCode: c,
+          secondBarcode: d,
+        ),
+        expected,
+      );
+      final key = controller.productKey(stockCode: a, barcode: b);
+      expect(
+        key.isNotEmpty &&
+            key == controller.productKey(stockCode: c, barcode: d),
+        expected,
+      );
+    }
+  });
+
+  test('checks units without applying the case multiplier twice', () {
+    expect(controller.sameUnit(' kg ', 'KG'), isTrue);
+    expect(controller.sameUnit('KG', 'AD'), isFalse);
+    expect(controller.sameUnit('AD', 'Adet'), isTrue);
+    expect(controller.sameUnit(null, null), isFalse);
     expect(
-      controller.productIdentity(barcode: ' 8691 ', stockCode: 'STK-1'),
-      'b:8691',
+      controller.mergedQuantityText(
+        existingQuantityText: '1',
+        incomingQuantityText: '12',
+        unitMultiplier: 12,
+      ),
+      '13',
     );
     expect(
-      controller.productIdentity(barcode: '', stockCode: ' STK-1 '),
-      's:STK-1',
+      controller.mergedQuantityText(
+        existingQuantityText: '1,25',
+        incomingQuantityText: '0,375',
+        unitMultiplier: 1,
+      ),
+      '1,625',
     );
-    expect(controller.productIdentity(barcode: '', stockCode: ''), isNull);
   });
 
   test('compares products and creates scoped product keys', () {

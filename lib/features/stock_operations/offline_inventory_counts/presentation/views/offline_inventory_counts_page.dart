@@ -805,11 +805,7 @@ class _OfflineInventoryCountCreateSheetState
     _OfflineLineDraft line,
     InventoryCountProductLookupItem product,
   ) {
-    final existingLine = _findDuplicateLine(
-      currentLine: line,
-      barcode: product.barcode,
-      stockCode: product.stockCode,
-    );
+    final existingLine = _findDuplicateLine(line);
 
     if (existingLine == null) {
       line.applyLookup(product);
@@ -826,31 +822,23 @@ class _OfflineInventoryCountCreateSheetState
     return true;
   }
 
-  _OfflineLineDraft? _findDuplicateLine({
-    required _OfflineLineDraft currentLine,
-    required String barcode,
-    required String stockCode,
-  }) {
-    final targetKey = _productIdentity(barcode: barcode, stockCode: stockCode);
-    if (targetKey == null) {
-      return null;
-    }
-
-    for (final candidate in _lines) {
-      if (identical(candidate, currentLine)) {
-        continue;
-      }
-
-      final candidateKey = _productIdentity(
-        barcode: candidate.barcodeController.text,
-        stockCode: candidate.stockCodeController.text,
-      );
-      if (candidateKey == targetKey) {
-        return candidate;
-      }
-    }
-
-    return null;
+  _OfflineLineDraft? _findDuplicateLine(_OfflineLineDraft line) {
+    return productEntryController.findDuplicateLine(
+      ProductEntryDuplicateMergePolicy<_OfflineLineDraft>(
+        currentLine: line,
+        targetBarcode: line.barcodeController.text,
+        targetStockCode: line.stockCodeController.text,
+        lines: _lines,
+        lineBarcode: (candidate) => candidate.barcodeController.text,
+        lineStockCode: (candidate) => candidate.stockCodeController.text,
+        canMergeLine: (candidate) =>
+            productEntryController.sameUnit(
+              candidate.unitName,
+              line.unitName,
+            ) &&
+            candidate.unitPointer == line.unitPointer,
+      ),
+    );
   }
 
   void _recycleMergedLine(_OfflineLineDraft line) {
@@ -941,20 +929,20 @@ class _OfflineInventoryCountCreateSheetState
     _OfflineLineDraft line,
     InventoryCountProductLookupItem product,
   ) {
-    return productEntryController.isSameProduct(
-      firstStockCode: line.stockCodeController.text,
-      firstBarcode: line.barcodeController.text,
-      secondStockCode: product.stockCode,
-      secondBarcode: product.barcode,
-    );
+    return productEntryController.sameUnit(
+          line.unitName,
+          product.unitName.trim().isEmpty ? 'ADET' : product.unitName,
+        ) &&
+        productEntryController.isSameProduct(
+          firstStockCode: line.stockCodeController.text,
+          firstBarcode: line.barcodeController.text,
+          secondStockCode: product.stockCode,
+          secondBarcode: product.barcode,
+        );
   }
 
   double? _existingQuantityForProduct(_OfflineLineDraft currentLine) {
-    final existingLine = _findDuplicateLine(
-      currentLine: currentLine,
-      barcode: currentLine.barcodeController.text,
-      stockCode: currentLine.stockCodeController.text,
-    );
+    final existingLine = _findDuplicateLine(currentLine);
     return existingLine?.quantity;
   }
 
@@ -962,11 +950,7 @@ class _OfflineInventoryCountCreateSheetState
     _OfflineLineDraft line,
     InventoryCountProductLookupItem product,
   ) async {
-    final existingLine = _findDuplicateLine(
-      currentLine: line,
-      barcode: product.barcode,
-      stockCode: product.stockCode,
-    );
+    final existingLine = _findDuplicateLine(line);
     final key = _productIdentity(
       barcode: product.barcode,
       stockCode: product.stockCode,

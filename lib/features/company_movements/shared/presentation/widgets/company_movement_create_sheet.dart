@@ -706,10 +706,7 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
   ) {
     final existingLine = _findMergeTarget(line, product);
 
-    if (existingLine == null) {
-      line.applyProduct(product, useProductPrice: !_isCompanyReturn);
-      return false;
-    }
+    if (existingLine == null) return false;
 
     existingLine.quantityController.text = productEntryController
         .mergedQuantityText(
@@ -717,15 +714,6 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
           incomingQuantityText: line.quantityController.text,
           unitMultiplier: product.unitMultiplier,
         );
-
-    if (productEntryController.readQuantity(
-          existingLine.unitPriceController.text,
-          fallback: 0,
-        ) <=
-        0) {
-      line.applyProduct(product, useProductPrice: !_isCompanyReturn);
-      existingLine.unitPriceController.text = line.unitPriceController.text;
-    }
 
     _recycleMergedLine(line, createReplacement: _createLine);
     return true;
@@ -743,7 +731,25 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
         lines: _lines,
         lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
         lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
+        canMergeLine: (candidate) =>
+            productEntryController.sameUnit(
+              candidate.selectedProduct?.unitName,
+              line.selectedProduct?.unitName,
+            ) &&
+            candidate.partyCodeController.text.trim() ==
+                line.partyCodeController.text.trim() &&
+            candidate.lotNoController.text.trim() ==
+                line.lotNoController.text.trim() &&
+            candidate.descriptionController.text.trim() ==
+                line.descriptionController.text.trim() &&
+            candidate.projectCodeController.text.trim() ==
+                line.projectCodeController.text.trim() &&
+            candidate.customerRcController.text.trim() ==
+                line.customerRcController.text.trim() &&
+            candidate.productRcController.text.trim() ==
+                line.productRcController.text.trim() &&
+            candidate.unitPrice == line.unitPrice &&
+            candidate.unitPointer == line.unitPointer,
       ),
     );
   }
@@ -862,7 +868,7 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
       line.lookupController.clear();
       line.quantityStep = addedQuantity;
       line.setLookupStatus(
-        'Ayni barkod okutuldu. +${AppFormatters.quantity(addedQuantity)} eklendi.',
+        'Aynı ürün okutuldu. +${AppFormatters.quantity(addedQuantity)} eklendi.',
       );
       _lookupError = null;
     });
@@ -894,12 +900,14 @@ class _CompanyMovementCreateSheetState extends State<CompanyMovementCreateSheet>
     SearchProductLookupItem first,
     SearchProductLookupItem second,
   ) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
+    return productEntryController.sameUnit(first.unitName, second.unitName) &&
+        (_isCompanyReturn || first.price == second.price) &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   bool get _hasPendingEntryLine =>

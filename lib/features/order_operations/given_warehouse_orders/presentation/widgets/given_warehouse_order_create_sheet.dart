@@ -1165,6 +1165,12 @@ class _GivenWarehouseOrderCreateSheetState
     for (var index = 0; index < activeLines.length; index += 1) {
       final line = activeLines[index];
       final code = line.stockCodeController.text.trim().toUpperCase();
+      if (code.isEmpty) {
+        setState(
+          () => _validationMessage = '${index + 1}. satir icin urun secin.',
+        );
+        return;
+      }
       final first = firstLineByStock.putIfAbsent(code, () => index + 1);
       if (first != index + 1) {
         setState(
@@ -1172,12 +1178,6 @@ class _GivenWarehouseOrderCreateSheetState
               '$code ürünü $first. ve ${index + 1}. satırlarda var. Miktarı kontrol edip tek satır bırakın.',
         );
         unawaited(TerminalFeedback.warning());
-        return;
-      }
-      if (code.isEmpty) {
-        setState(
-          () => _validationMessage = '${index + 1}. satir icin urun secin.',
-        );
         return;
       }
 

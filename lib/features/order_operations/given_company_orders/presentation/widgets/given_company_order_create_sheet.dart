@@ -596,11 +596,11 @@ class _GivenCompanyOrderCreateSheetState
     await _searchProduct(line);
   }
 
-  bool _applyProductToLine(
+  _CompanyOrderLineDraft? _findMergeTarget(
     _CompanyOrderLineDraft line,
     CompanyOrderProductLookupItem product,
   ) {
-    final existingLine = productEntryController.findDuplicateLine(
+    return productEntryController.findDuplicateLine(
       ProductEntryDuplicateMergePolicy<_CompanyOrderLineDraft>(
         currentLine: line,
         targetBarcode: product.barcode,
@@ -608,14 +608,32 @@ class _GivenCompanyOrderCreateSheetState
         lines: _lines,
         lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
         lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
+        canMergeLine: (candidate) =>
+            productEntryController.sameUnit(
+              candidate.selectedProduct?.unitName,
+              line.selectedProduct?.unitName,
+            ) &&
+            candidate.selectedProduct?.unitPointer ==
+                line.selectedProduct?.unitPointer &&
+            productEntryController.readQuantity(
+                  candidate.unitPriceController.text,
+                  fallback: 0,
+                ) ==
+                productEntryController.readQuantity(
+                  line.unitPriceController.text,
+                  fallback: 0,
+                ),
       ),
     );
+  }
 
-    if (existingLine == null) {
-      line.applyProduct(product);
-      return false;
-    }
+  bool _applyProductToLine(
+    _CompanyOrderLineDraft line,
+    CompanyOrderProductLookupItem product,
+  ) {
+    final existingLine = _findMergeTarget(line, product);
+
+    if (existingLine == null) return false;
 
     existingLine.quantityController.text = productEntryController
         .mergedQuantityText(
@@ -623,15 +641,6 @@ class _GivenCompanyOrderCreateSheetState
           incomingQuantityText: line.quantityController.text,
           unitMultiplier: product.unitMultiplier,
         );
-
-    if (productEntryController.readQuantity(
-          existingLine.unitPriceController.text,
-          fallback: 0,
-        ) <=
-        0) {
-      line.applyProduct(product);
-      existingLine.unitPriceController.text = line.unitPriceController.text;
-    }
 
     _recycleMergedLine(line, createReplacement: _createLine);
     return true;
@@ -679,7 +688,7 @@ class _GivenCompanyOrderCreateSheetState
       line.barcodeController.clear();
       line.quantityStep = addedQuantity;
       line.setLookupStatus(
-        'Ayni barkod okutuldu. +${AppFormatters.quantity(addedQuantity)} eklendi.',
+        'Aynı ürün okutuldu. +${AppFormatters.quantity(addedQuantity)} eklendi.',
       );
       _validationMessage = null;
     });
@@ -711,29 +720,22 @@ class _GivenCompanyOrderCreateSheetState
     CompanyOrderProductLookupItem first,
     CompanyOrderProductLookupItem second,
   ) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
+    return productEntryController.sameUnit(first.unitName, second.unitName) &&
+        first.price == second.price &&
+        first.unitPointer == second.unitPointer &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   Future<bool> _confirmDuplicateIncrease(
     _CompanyOrderLineDraft line,
     CompanyOrderProductLookupItem product,
   ) async {
-    final existingLine = productEntryController.findDuplicateLine(
-      ProductEntryDuplicateMergePolicy<_CompanyOrderLineDraft>(
-        currentLine: line,
-        targetBarcode: product.barcode,
-        targetStockCode: product.stockCode,
-        lines: _lines,
-        lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
-        lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
-      ),
-    );
+    final existingLine = _findMergeTarget(line, product);
     final key = _productKey(
       stockCode: product.stockCode,
       barcode: product.barcode,
@@ -826,7 +828,7 @@ class _GivenCompanyOrderCreateSheetState
     _rememberAddedProduct(product);
     if (mergedIntoExisting) {
       _showFeedback(
-        'Ayni barkod mevcut satira eklendi; miktar artirildi.',
+        'Ürün mevcut satıra eklendi. Miktar artırıldı.',
         tone: TerminalFeedbackTone.success,
       );
     }

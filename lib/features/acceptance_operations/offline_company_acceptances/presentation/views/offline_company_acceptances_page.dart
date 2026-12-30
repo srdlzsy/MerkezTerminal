@@ -1227,7 +1227,10 @@ class _OfflineCompanyAcceptanceCreateSheetState
     SearchProductLookupItem product,
   ) {
     final selectedProduct = line.selectedProduct;
-    if (selectedProduct == null || !_isSameProduct(selectedProduct, product)) {
+    if (selectedProduct == null ||
+        !_isSameProduct(selectedProduct, product) ||
+        selectedProduct.companyAcceptanceUnitPrice !=
+            product.companyAcceptanceUnitPrice) {
       return false;
     }
 
@@ -1319,23 +1322,20 @@ class _OfflineCompanyAcceptanceCreateSheetState
     SearchProductLookupItem first,
     SearchProductLookupItem second,
   ) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
+    return productEntryController.sameUnit(first.unitName, second.unitName) &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   Future<bool> _confirmDuplicateIncrease(
     _OfflineCompanyAcceptanceLineDraft line,
     SearchProductLookupItem product,
   ) async {
-    final existingLine = _findDuplicateLine(
-      currentLine: line,
-      barcode: product.barcode,
-      stockCode: product.stockCode,
-    );
+    final existingLine = _findDuplicateLine(line);
     final key = _productIdentity(
       barcode: product.barcode,
       stockCode: product.stockCode,
@@ -1428,7 +1428,7 @@ class _OfflineCompanyAcceptanceCreateSheetState
     unawaited(TerminalFeedback.success());
     if (mergedIntoExisting) {
       _showFeedback(
-        'Ayni barkod mevcut satira eklendi; miktar artirildi.',
+        'Ürün mevcut satıra eklendi. Miktar artırıldı.',
         tone: TerminalFeedbackTone.success,
       );
     }
@@ -1458,20 +1458,13 @@ class _OfflineCompanyAcceptanceCreateSheetState
     _OfflineCompanyAcceptanceLineDraft line,
     SearchProductLookupItem product,
   ) {
-    final existingLine = _findDuplicateLine(
-      currentLine: line,
-      barcode: product.barcode,
-      stockCode: product.stockCode,
-    );
+    final existingLine = _findDuplicateLine(line);
 
-    if (existingLine == null) {
-      line.applyProduct(product);
-      return false;
-    }
+    if (existingLine == null) return false;
 
     existingLine.dispatchQuantityController.text = _formatQuantity(
       _readDouble(existingLine.dispatchQuantityController.text, fallback: 0) +
-          _quantityInputOrOne(line.dispatchQuantityController.text),
+          line.dispatchQuantity,
     );
     if (existingLine.requiresZeroAcceptance ||
         line.requiresZeroAcceptance ||
@@ -1484,44 +1477,42 @@ class _OfflineCompanyAcceptanceCreateSheetState
       );
     }
 
-    if (_readDouble(existingLine.unitPriceController.text, fallback: 0) <= 0) {
-      line.applyProduct(product);
-      existingLine.unitPriceController.text = line.unitPriceController.text;
-    }
-
     _recycleMergedLine(line);
     return true;
   }
 
-  _OfflineCompanyAcceptanceLineDraft? _findDuplicateLine({
-    required _OfflineCompanyAcceptanceLineDraft currentLine,
-    required String barcode,
-    required String stockCode,
-  }) {
-    if (currentLine.orderGuid != null) {
-      return null;
-    }
-
-    final targetKey = _productIdentity(barcode: barcode, stockCode: stockCode);
-    if (targetKey == null) {
-      return null;
-    }
-
-    for (final candidate in _lines) {
-      if (identical(candidate, currentLine) || candidate.orderGuid != null) {
-        continue;
-      }
-
-      final candidateKey = _productIdentity(
-        barcode: candidate.barcodeController.text,
-        stockCode: candidate.stockCodeController.text,
-      );
-      if (candidateKey == targetKey) {
-        return candidate;
-      }
-    }
-
-    return null;
+  _OfflineCompanyAcceptanceLineDraft? _findDuplicateLine(
+    _OfflineCompanyAcceptanceLineDraft line,
+  ) {
+    if (line.orderGuid != null) return null;
+    return productEntryController.findDuplicateLine(
+      ProductEntryDuplicateMergePolicy<_OfflineCompanyAcceptanceLineDraft>(
+        currentLine: line,
+        targetBarcode: line.barcodeController.text,
+        targetStockCode: line.stockCodeController.text,
+        lines: _lines,
+        lineBarcode: (candidate) => candidate.barcodeController.text,
+        lineStockCode: (candidate) => candidate.stockCodeController.text,
+        canMergeLine: (candidate) =>
+            productEntryController.sameUnit(
+              candidate.selectedProduct?.unitName,
+              line.selectedProduct?.unitName,
+            ) &&
+            candidate.orderGuid == null &&
+            candidate.partyCodeController.text.trim() ==
+                line.partyCodeController.text.trim() &&
+            candidate.lotNoController.text.trim() ==
+                line.lotNoController.text.trim() &&
+            candidate.descriptionController.text.trim() ==
+                line.descriptionController.text.trim() &&
+            candidate.projectCodeController.text.trim() ==
+                line.projectCodeController.text.trim() &&
+            candidate.lastConsumingDateController.text.trim() ==
+                line.lastConsumingDateController.text.trim() &&
+            candidate.unitPrice == line.unitPrice &&
+            candidate.unitPointer == line.unitPointer,
+      ),
+    );
   }
 
   void _recycleMergedLine(_OfflineCompanyAcceptanceLineDraft line) {
@@ -2807,10 +2798,6 @@ String? _productIdentity({required String barcode, required String stockCode}) {
     barcode: barcode,
     stockCode: stockCode,
   );
-}
-
-double _quantityInputOrOne(String raw) {
-  return productEntryController.quantityInputOrUnitMultiplier(raw, 1);
 }
 
 String _formatQuantity(double value) {

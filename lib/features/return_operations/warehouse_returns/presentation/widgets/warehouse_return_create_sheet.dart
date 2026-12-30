@@ -659,7 +659,7 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
       );
       line.lookupController.clear();
       line.setLookupStatus(
-        'Ayni barkod okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
+        'Aynı ürün okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
       );
       _validationMessage = null;
     });
@@ -688,12 +688,14 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
   }
 
   bool _isSameProduct(ProductLookupItem first, ProductLookupItem second) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
+    return productEntryController.sameUnit(first.unitName, second.unitName) &&
+        first.price == second.price &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   bool get _hasPendingEntryLine =>
@@ -750,10 +752,7 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
   bool _applyProductToLine(_ReturnLineDraft line, ProductLookupItem product) {
     final existingLine = _findMergeTarget(line, product);
 
-    if (existingLine == null) {
-      line.applyProduct(product);
-      return false;
-    }
+    if (existingLine == null) return false;
 
     existingLine.quantityController.text = productEntryController
         .mergedQuantityText(
@@ -777,7 +776,21 @@ class _WarehouseReturnCreateSheetState extends State<WarehouseReturnCreateSheet>
         lines: _lines,
         lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
         lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
+        canMergeLine: (candidate) =>
+            productEntryController.sameUnit(
+              candidate.selectedProduct?.unitName,
+              line.selectedProduct?.unitName,
+            ) &&
+            candidate.partyCodeController.text.trim() ==
+                line.partyCodeController.text.trim() &&
+            candidate.lotNoController.text.trim() ==
+                line.lotNoController.text.trim() &&
+            candidate.descriptionController.text.trim() ==
+                line.descriptionController.text.trim() &&
+            candidate.projectCodeController.text.trim() ==
+                line.projectCodeController.text.trim() &&
+            candidate.unitPrice == line.unitPrice &&
+            candidate.unitPointer == line.unitPointer,
       ),
     );
   }

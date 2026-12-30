@@ -463,11 +463,11 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
     await _searchProduct(line);
   }
 
-  bool _applyProductToLine(
+  _StockReceiptLineDraft? _findMergeTarget(
     _StockReceiptLineDraft line,
     SearchProductLookupItem product,
   ) {
-    final existingLine = productEntryController.findDuplicateLine(
+    return productEntryController.findDuplicateLine(
       ProductEntryDuplicateMergePolicy<_StockReceiptLineDraft>(
         currentLine: line,
         targetBarcode: product.barcode,
@@ -475,9 +475,29 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
         lines: _lines,
         lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
         lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
+        canMergeLine: (candidate) =>
+            productEntryController.sameUnit(
+              candidate.selectedProduct?.unitName,
+              line.selectedProduct?.unitName,
+            ) &&
+            candidate.partyCodeController.text.trim() ==
+                line.partyCodeController.text.trim() &&
+            candidate.lotNoController.text.trim() ==
+                line.lotNoController.text.trim() &&
+            candidate.descriptionController.text.trim() ==
+                line.descriptionController.text.trim() &&
+            candidate.projectCodeController.text.trim() ==
+                line.projectCodeController.text.trim() &&
+            candidate.unitPointer == line.unitPointer,
       ),
     );
+  }
+
+  bool _applyProductToLine(
+    _StockReceiptLineDraft line,
+    SearchProductLookupItem product,
+  ) {
+    final existingLine = _findMergeTarget(line, product);
 
     if (existingLine == null) {
       line.applyProduct(product);
@@ -532,7 +552,7 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
       );
       line.lookupController.clear();
       line.setLookupStatus(
-        'Ayni barkod okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
+        'Aynı ürün okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
       );
       _lookupError = null;
     });
@@ -564,29 +584,20 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
     SearchProductLookupItem first,
     SearchProductLookupItem second,
   ) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
+    return productEntryController.sameUnit(first.unitName, second.unitName) &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   Future<bool> _confirmDuplicateIncrease(
     _StockReceiptLineDraft line,
     SearchProductLookupItem product,
   ) async {
-    final existingLine = productEntryController.findDuplicateLine(
-      ProductEntryDuplicateMergePolicy<_StockReceiptLineDraft>(
-        currentLine: line,
-        targetBarcode: product.barcode,
-        targetStockCode: product.stockCode,
-        lines: _lines,
-        lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
-        lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
-      ),
-    );
+    final existingLine = _findMergeTarget(line, product);
     final key = _productKey(
       stockCode: product.stockCode,
       barcode: product.barcode,
@@ -677,7 +688,7 @@ class _StockReceiptCreateSheetState extends State<StockReceiptCreateSheet>
     unawaited(TerminalFeedback.success());
     _showFeedback(
       mergedIntoExisting
-          ? 'Ayni barkod mevcut satira eklendi; miktar artirildi.'
+          ? 'Ürün mevcut satıra eklendi. Miktar artırıldı.'
           : 'Kaleme eklendi: ${product.stockName}.',
       tone: TerminalFeedbackTone.success,
     );

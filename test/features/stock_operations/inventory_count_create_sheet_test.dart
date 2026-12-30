@@ -66,10 +66,7 @@ void main() {
       ),
     );
 
-    final lookup = find.widgetWithText(
-      TextFormField,
-      'Barkod / stok / urun',
-    );
+    final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
     await tester.enterText(lookup, '8690000000012');
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
@@ -235,6 +232,42 @@ void main() {
     },
   );
 
+  testWidgets(
+    'committed inventory quantity follows the stock across two barcodes',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: InventoryCountCreateSheet(
+              repository: _FakeInventoryCountsRepository(),
+              accessToken: 'token',
+              defaultWarehouseNo: '110',
+              mobileProductCatalogRepository:
+                  MobileProductCatalogLocalRepository(
+                    database: MemoryLocalDatabase(),
+                  ),
+            ),
+          ),
+        ),
+      );
+      for (final barcode in ['5449000000439', '5000112664911']) {
+        await tester.enterText(
+          find.widgetWithText(TextFormField, 'Barkod / stok / urun').first,
+          barcode,
+        );
+        await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
+        await tester.pumpAndSettle();
+        final add = find.widgetWithText(FilledButton, 'Ekle').first;
+        await tester.ensureVisible(add);
+        await tester.pumpAndSettle();
+        await tester.tap(add);
+        await tester.pumpAndSettle();
+      }
+      expect(find.text('Test Urun'), findsOneWidget);
+      expect(find.text('2'), findsOneWidget);
+    },
+  );
+
   testWidgets('keeps pending-line actions visible on a small terminal', (
     tester,
   ) async {
@@ -262,10 +295,7 @@ void main() {
       find.widgetWithText(TextFormField, 'Sayim Adi*'),
       'Terminal Sayimi',
     );
-    final lookup = find.widgetWithText(
-      TextFormField,
-      'Barkod / stok / urun',
-    );
+    final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
     await tester.enterText(lookup, '8690000000012');
     await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
     await tester.pumpAndSettle();
@@ -341,10 +371,7 @@ void main() {
 }
 
 Future<void> _addInventoryCountLine(WidgetTester tester) async {
-  final lookup = find.widgetWithText(
-    TextFormField,
-    'Barkod / stok / urun',
-  );
+  final lookup = find.widgetWithText(TextFormField, 'Barkod / stok / urun');
   await tester.enterText(lookup.first, '8690000000012');
   await tester.tap(find.widgetWithText(FilledButton, 'Urun').first);
   await tester.pumpAndSettle();

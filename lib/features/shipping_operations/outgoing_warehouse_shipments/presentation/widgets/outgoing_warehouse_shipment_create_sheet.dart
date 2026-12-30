@@ -1066,7 +1066,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       line.barcodeController.clear();
       line.quantityStep = quantityStep ?? line.quantityStep;
       line.setLookupStatus(
-        'Ayni barkod okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
+        'Aynı ürün okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
       );
       _validationMessage = null;
     });
@@ -1098,7 +1098,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       line.barcodeController.clear();
       line.quantityStep = quantityStep ?? line.quantityStep;
       line.setLookupStatus(
-        'Ayni barkod okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
+        'Aynı ürün okutuldu. +${AppFormatters.quantity(increment)} eklendi.',
       );
       _validationMessage = null;
     });
@@ -1107,12 +1107,14 @@ class _OutgoingWarehouseShipmentCreateSheetState
   }
 
   bool _isSameProduct(ProductLookupItem first, ProductLookupItem second) {
-    return productEntryController.isSameProduct(
-      firstStockCode: first.stockCode,
-      firstBarcode: first.barcode,
-      secondStockCode: second.stockCode,
-      secondBarcode: second.barcode,
-    );
+    return first.price == second.price &&
+        productEntryController.sameUnit(first.unitName, second.unitName) &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   Future<_ManualShipmentLineDraft?> _commitPendingManualEntryBeforeNextProduct(
@@ -1210,6 +1212,22 @@ class _OutgoingWarehouseShipmentCreateSheetState
     }
 
     final mergeTarget = _findLinkedMergeTarget(line, product);
+    if (mergeTarget != null &&
+        mergeTarget.isOrderLinked &&
+        (!productEntryController.sameUnit(
+              mergeTarget.unitName,
+              product.unitName,
+            ) ||
+            (mergeTarget.actualQuantity > 0 &&
+                mergeTarget.selectedProduct != null &&
+                mergeTarget.selectedProduct!.price != product.price))) {
+      setState(
+        () => _validationMessage =
+            'Sipariş satırının birimi veya okutulan ürünün fiyatı uyuşmuyor. Satırı kontrol edin.',
+      );
+      unawaited(TerminalFeedback.warning());
+      return;
+    }
     if (mergeTarget != null && _isLinkedLineQuantityLimited(mergeTarget)) {
       final existingQuantity = productEntryController.readQuantity(
         mergeTarget.quantityController.text,
@@ -1615,7 +1633,12 @@ class _OutgoingWarehouseShipmentCreateSheetState
         lines: _manualLines,
         lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
         lineStockCode: (line) => line.selectedProduct?.stockCode ?? '',
-        canMergeLine: (line) => line.selectedProduct != null,
+        canMergeLine: (candidate) =>
+            candidate.selectedProduct?.price == product.price &&
+            productEntryController.sameUnit(
+              candidate.selectedProduct?.unitName,
+              product.unitName,
+            ),
       ),
     );
   }
@@ -1660,6 +1683,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
     _LinkedShipmentLineDraft line,
     ProductLookupItem product,
   ) {
+    if (line.isOrderLinked) return null;
     return _findOrderLinkedLineForProduct(line, product) ??
         productEntryController.findDuplicateLine(
           ProductEntryDuplicateMergePolicy<_LinkedShipmentLineDraft>(
@@ -1669,8 +1693,18 @@ class _OutgoingWarehouseShipmentCreateSheetState
             lines: _linkedLines,
             lineBarcode: (line) => line.selectedProduct?.barcode ?? '',
             lineStockCode: (line) => line.stockCode,
-            canMergeLine: (line) =>
-                !line.isOrderLinked && line.selectedProduct != null,
+            canMergeLine: (candidate) =>
+                !candidate.isOrderLinked &&
+                candidate.partyCode == line.partyCode &&
+                candidate.lotNo == line.lotNo &&
+                candidate.description == line.description &&
+                candidate.projectCode == line.projectCode &&
+                candidate.unitPointer == line.unitPointer &&
+                candidate.selectedProduct?.price == product.price &&
+                productEntryController.sameUnit(
+                  candidate.selectedProduct?.unitName,
+                  product.unitName,
+                ),
           ),
         );
   }
@@ -1679,37 +1713,31 @@ class _OutgoingWarehouseShipmentCreateSheetState
     _LinkedShipmentLineDraft currentLine,
     ProductLookupItem product,
   ) {
-    final normalizedStockCode = product.stockCode.trim().toLowerCase();
-    final normalizedBarcode = product.barcode.trim().toLowerCase();
-    if (normalizedStockCode.isEmpty && normalizedBarcode.isEmpty) {
-      return null;
-    }
-
     _LinkedShipmentLineDraft? firstMatch;
+    _LinkedShipmentLineDraft? incompatible;
     for (final candidate in _linkedLines) {
       if (identical(candidate, currentLine) || !candidate.isOrderLinked) {
         continue;
       }
 
-      final candidateStockCode = candidate.stockCode.trim().toLowerCase();
-      final candidateBarcode =
-          (candidate.selectedProduct?.barcode ??
-                  candidate.barcodeController.text)
-              .trim()
-              .toLowerCase();
-
-      final matchesStockCode =
-          normalizedStockCode.isNotEmpty &&
-          candidateStockCode == normalizedStockCode;
-      final matchesBarcode =
-          normalizedBarcode.isNotEmpty &&
-          candidateBarcode.isNotEmpty &&
-          candidateBarcode == normalizedBarcode;
-
-      if (!matchesStockCode && !matchesBarcode) {
+      if (!productEntryController.isSameProduct(
+        firstStockCode: candidate.stockCode,
+        firstBarcode:
+            candidate.selectedProduct?.barcode ??
+            candidate.barcodeController.text,
+        secondStockCode: product.stockCode,
+        secondBarcode: product.barcode,
+      )) {
         continue;
       }
 
+      if (!productEntryController.sameUnit(
+        candidate.unitName,
+        product.unitName,
+      )) {
+        incompatible ??= candidate;
+        continue;
+      }
       firstMatch ??= candidate;
       if (!_isLinkedLineQuantityLimited(candidate)) {
         return candidate;
@@ -1724,7 +1752,7 @@ class _OutgoingWarehouseShipmentCreateSheetState
       }
     }
 
-    return firstMatch;
+    return firstMatch ?? incompatible;
   }
 
   void _recycleMergedManualLine(

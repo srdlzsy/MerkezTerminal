@@ -1,3 +1,5 @@
+import '../utils/quantity_unit_rules.dart';
+
 class ProductEntryLine {
   const ProductEntryLine({
     required this.barcode,
@@ -37,17 +39,10 @@ class ProductEntryController {
     required String barcode,
     required String stockCode,
   }) {
-    final normalizedBarcode = barcode.trim();
-    if (normalizedBarcode.isNotEmpty) {
-      return 'b:$normalizedBarcode';
-    }
-
-    final normalizedStockCode = stockCode.trim();
-    if (normalizedStockCode.isNotEmpty) {
-      return 's:$normalizedStockCode';
-    }
-
-    return null;
+    final stock = stockCode.trim().toUpperCase();
+    if (stock.isNotEmpty) return 'S:$stock';
+    final fallback = barcode.trim().toUpperCase();
+    return fallback.isEmpty ? null : 'B:$fallback';
   }
 
   bool isSameProduct({
@@ -56,38 +51,31 @@ class ProductEntryController {
     required String secondStockCode,
     required String secondBarcode,
   }) {
-    final normalizedFirstStockCode = firstStockCode.trim().toUpperCase();
-    final normalizedSecondStockCode = secondStockCode.trim().toUpperCase();
-    if (normalizedFirstStockCode.isNotEmpty &&
-        normalizedFirstStockCode == normalizedSecondStockCode) {
-      return true;
-    }
-
-    final normalizedFirstBarcode = firstBarcode.trim().toUpperCase();
-    final normalizedSecondBarcode = secondBarcode.trim().toUpperCase();
-    return normalizedFirstBarcode.isNotEmpty &&
-        normalizedFirstBarcode == normalizedSecondBarcode;
+    final first = productIdentity(
+      stockCode: firstStockCode,
+      barcode: firstBarcode,
+    );
+    return first != null &&
+        first ==
+            productIdentity(stockCode: secondStockCode, barcode: secondBarcode);
   }
+
+  // Quantities have already been resolved by the scanner. Never multiply them again.
+  bool sameUnit(String? first, String? second) =>
+      first != null &&
+      second != null &&
+      first.trim().isNotEmpty &&
+      (first.trim().toUpperCase() == second.trim().toUpperCase() ||
+          (isPieceQuantityUnit(first) && isPieceQuantityUnit(second)));
 
   String productKey({
     required String stockCode,
     required String barcode,
     String scope = '',
   }) {
+    final identity = productIdentity(barcode: barcode, stockCode: stockCode);
+    if (identity == null) return '';
     final normalizedScope = scope.trim().toUpperCase();
-    final normalizedStockCode = stockCode.trim().toUpperCase();
-    final normalizedBarcode = barcode.trim().toUpperCase();
-
-    final identity = normalizedStockCode.isNotEmpty
-        ? 'S:$normalizedStockCode'
-        : normalizedBarcode.isNotEmpty
-        ? 'B:$normalizedBarcode'
-        : '';
-
-    if (identity.isEmpty) {
-      return '';
-    }
-
     return normalizedScope.isEmpty ? identity : '$normalizedScope|$identity';
   }
 
@@ -159,17 +147,13 @@ class ProductEntryController {
         continue;
       }
 
-      final canMergeLine = policy.canMergeLine;
-      if (canMergeLine != null && !canMergeLine(candidate)) {
-        continue;
-      }
-
       final candidateIdentity = productIdentity(
         barcode: policy.lineBarcode(candidate),
         stockCode: policy.lineStockCode(candidate),
       );
 
-      if (candidateIdentity == targetIdentity) {
+      if (candidateIdentity == targetIdentity &&
+          (policy.canMergeLine?.call(candidate) ?? true)) {
         return candidate;
       }
     }

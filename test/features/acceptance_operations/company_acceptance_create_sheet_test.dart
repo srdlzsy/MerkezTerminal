@@ -437,6 +437,83 @@ void main() {
     },
   );
 
+  testWidgets(
+    'alternate barcode adds dispatch but preserves an explicit zero received quantity',
+    (tester) async {
+      final repository = _FakeCompanyAcceptancesRepository()
+        ..barcodeResolution = buildBarcodeResolutionResult(
+          barcode: '5449000000439',
+          stockCode: '031720',
+        );
+      await _pumpCompanyAcceptance(tester, repository);
+      await _pickProduct(tester);
+      repository.barcodeResolution = buildBarcodeResolutionResult(
+        barcode: '5000112664911',
+        stockCode: '031720',
+      );
+      await _selectProductWithoutConfirm(tester);
+      await tester.enterText(
+        find.widgetWithText(TextFormField, 'Fiili Miktar*').first,
+        '0',
+      );
+      await tester.pumpAndSettle();
+      await _confirmPendingProduct(tester);
+      expect(find.text('Test Urun'), findsOneWidget);
+      await tester.tap(find.text('Test Urun'));
+      await tester.pumpAndSettle();
+      expect(_quantityText(tester, 'Irs. Miktar*'), '2');
+      expect(_quantityText(tester, 'Fiili Miktar*'), '1');
+    },
+  );
+
+  testWidgets(
+    'same stock with incompatible units stays separate, with zero policy on both lines',
+    (tester) async {
+      final repository = _FakeCompanyAcceptancesRepository()
+        ..products = [
+          _buildProduct(
+            operationDecisionCode: 'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED',
+          ),
+        ];
+      await _pumpCompanyAcceptance(tester, repository);
+      await _pickProduct(tester);
+      repository.barcodeResolution = buildBarcodeResolutionResult(
+        unitName: 'AD',
+      );
+      await _selectProductWithoutConfirm(tester);
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+      await _confirmPendingProduct(tester);
+      expect(find.text('Test Urun'), findsNWidgets(2));
+    },
+  );
+
+  testWidgets('different purchase prices keep separate receipt lines', (
+    tester,
+  ) async {
+    final repository = _FakeCompanyAcceptancesRepository()
+      ..products = [_buildProduct(purchasePrice: 35)];
+    await _pumpCompanyAcceptance(tester, repository);
+    await _pickProduct(tester);
+    repository.products = [_buildProduct(purchasePrice: 40)];
+    await _pickProduct(tester);
+    expect(find.text('Test Urun'), findsNWidgets(2));
+  });
+
+  testWidgets('one barcode never combines different stock codes', (
+    tester,
+  ) async {
+    final repository = _FakeCompanyAcceptancesRepository()
+      ..barcodeResolution = buildBarcodeResolutionResult(stockCode: '031720');
+    await _pumpCompanyAcceptance(tester, repository);
+    await _pickProduct(tester);
+    repository.barcodeResolution = buildBarcodeResolutionResult(
+      stockCode: '031721',
+    );
+    await _pickProduct(tester);
+    expect(find.text('031720'), findsOneWidget);
+    expect(find.text('031721'), findsOneWidget);
+  });
+
   testWidgets('starts product name selection from one base unit', (
     tester,
   ) async {
@@ -587,6 +664,33 @@ void main() {
   );
 
   testWidgets(
+    'a later depot decision locks zero acceptance across pending scans and add',
+    (tester) async {
+      final repository = _FakeCompanyAcceptancesRepository()
+        ..barcodeResolution = buildBarcodeResolutionResult();
+      await _pumpCompanyAcceptance(tester, repository);
+      await _selectProductWithoutConfirm(tester);
+      expect(_quantityText(tester, 'Fiili Miktar*'), '1');
+
+      repository.barcodeResolution = buildBarcodeResolutionResult(
+        barcode: '5000112664911',
+        operationDecisionCode: 'COMPANY_RECEIVING_ZERO_ACCEPTANCE_REQUIRED',
+      );
+      await _selectProductWithoutConfirm(tester);
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+
+      repository.barcodeResolution = buildBarcodeResolutionResult();
+      await _selectProductWithoutConfirm(tester);
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+      await _confirmPendingProduct(tester);
+      await tester.tap(find.text('Test Urun'));
+      await tester.pumpAndSettle();
+      expect(_quantityText(tester, 'Irs. Miktar*'), '3');
+      expect(_quantityText(tester, 'Fiili Miktar*'), '0');
+    },
+  );
+
+  testWidgets(
     'inherits zero acceptance policy when repeated barcode omits decision code',
     (tester) async {
       final repository = _FakeCompanyAcceptancesRepository()
@@ -600,7 +704,10 @@ void main() {
       await _pumpCompanyAcceptance(tester, repository);
       await _pickProduct(tester);
 
-      repository.barcodeResolution = buildBarcodeResolutionResult();
+      // Keep the same unit as the search result to isolate the decision code.
+      repository.barcodeResolution = buildBarcodeResolutionResult(
+        unitName: 'KL',
+      );
       await _selectProductWithoutConfirm(tester);
 
       expect(_quantityText(tester, 'Irs. Miktar*'), '1');

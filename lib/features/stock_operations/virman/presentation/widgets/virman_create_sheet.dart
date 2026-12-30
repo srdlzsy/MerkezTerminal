@@ -608,24 +608,47 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
     await _searchProduct(line);
   }
 
-  bool _applyProductToLine(
+  _VirmanDraftLine? _findMergeTarget(
     _VirmanDraftLine line,
     SearchProductLookupItem product,
   ) {
-    final existingLine = productEntryController.findDuplicateLine(
+    return productEntryController.findDuplicateLine(
       ProductEntryDuplicateMergePolicy<_VirmanDraftLine>(
         currentLine: line,
         targetBarcode: product.barcode,
         targetStockCode: product.stockCode,
-        lines: _lines
-            .where(
-              (item) => item == line || item.movementType == line.movementType,
-            )
-            .toList(growable: false),
+        lines: _lines,
         lineBarcode: (line) => line.barcode,
         lineStockCode: (line) => line.stockCodeController.text,
+        canMergeLine: (candidate) =>
+            productEntryController.sameUnit(
+              candidate.selectedProduct?.unitName,
+              line.selectedProduct?.unitName,
+            ) &&
+            candidate.partyCodeController.text.trim() ==
+                line.partyCodeController.text.trim() &&
+            candidate.lotNoController.text.trim() ==
+                line.lotNoController.text.trim() &&
+            candidate.descriptionController.text.trim() ==
+                line.descriptionController.text.trim() &&
+            candidate.projectCodeController.text.trim() ==
+                line.projectCodeController.text.trim() &&
+            candidate.unitPointerController.text.trim() ==
+                line.unitPointerController.text.trim() &&
+            candidate.movementType == line.movementType &&
+            candidate.isConversionSuggestion == line.isConversionSuggestion &&
+            candidate.conversionSourceStockCode ==
+                line.conversionSourceStockCode &&
+            candidate.conversionMultiplier == line.conversionMultiplier,
       ),
     );
+  }
+
+  bool _applyProductToLine(
+    _VirmanDraftLine line,
+    SearchProductLookupItem product,
+  ) {
+    final existingLine = _findMergeTarget(line, product);
 
     if (existingLine == null) {
       line.applyProduct(product);
@@ -739,15 +762,13 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
     SearchProductLookupItem first,
     SearchProductLookupItem second,
   ) {
-    final firstStockCode = first.stockCode.trim().toUpperCase();
-    final secondStockCode = second.stockCode.trim().toUpperCase();
-    if (firstStockCode.isNotEmpty && firstStockCode == secondStockCode) {
-      return true;
-    }
-
-    final firstBarcode = first.barcode.trim().toUpperCase();
-    final secondBarcode = second.barcode.trim().toUpperCase();
-    return firstBarcode.isNotEmpty && firstBarcode == secondBarcode;
+    return productEntryController.sameUnit(first.unitName, second.unitName) &&
+        productEntryController.isSameProduct(
+          firstStockCode: first.stockCode,
+          firstBarcode: first.barcode,
+          secondStockCode: second.stockCode,
+          secondBarcode: second.barcode,
+        );
   }
 
   bool get _hasPendingEntryLine =>
@@ -788,7 +809,7 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
 
     if (mergedIntoExisting) {
       _showFeedback(
-        'Ayni barkod mevcut satira eklendi; miktar artirildi.',
+        'Ürün mevcut satıra eklendi. Miktar artırıldı.',
         tone: TerminalFeedbackTone.success,
       );
     }
@@ -854,20 +875,7 @@ class _VirmanCreateSheetState extends State<VirmanCreateSheet>
     _VirmanDraftLine line,
     SearchProductLookupItem product,
   ) async {
-    final existingLine = productEntryController.findDuplicateLine(
-      ProductEntryDuplicateMergePolicy<_VirmanDraftLine>(
-        currentLine: line,
-        targetBarcode: product.barcode,
-        targetStockCode: product.stockCode,
-        lines: _lines
-            .where(
-              (item) => item == line || item.movementType == line.movementType,
-            )
-            .toList(growable: false),
-        lineBarcode: (line) => line.barcode,
-        lineStockCode: (line) => line.stockCodeController.text,
-      ),
-    );
+    final existingLine = _findMergeTarget(line, product);
     final key = _productKey(
       stockCode: product.stockCode,
       barcode: product.barcode,
